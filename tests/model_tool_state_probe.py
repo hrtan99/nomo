@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """MODEL-TOOL-001 pure contracts and pre-adapter boundary checks on normal Etas."""
 import hashlib
+import argparse
 import importlib.util
 import io
 import json
@@ -80,15 +81,18 @@ def finish_group(result):
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--domain-closure', action='store_true', help='Exact transitive model/tool domain; whole-root static checks remain separate.')
+    options = parser.parse_args()
     directory = Path(tempfile.mkdtemp(prefix='model-tool-state-', dir=os.environ.get('NOMO_TEST_EVIDENCE', '/tmp')))
     print('EVIDENCE ' + str(directory), flush=True)
     result = {}
     with recording(directory, result):
-        probe(directory, result)
+        probe(directory, result, domain_closure=options.domain_closure)
     print('PASS model-tool pure/state cases ' + str(len(result['passed'])), flush=True)
 
 
-def probe(directory, result):
+def probe(directory, result, domain_closure=False):
     spec = importlib.util.spec_from_file_location('normal_bootstrap', ROOT / 'scripts/etas-0013-cli-bootstrap.py')
     bootstrap = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(bootstrap)
@@ -96,7 +100,14 @@ def probe(directory, result):
     cache_mount = next(line for line in Path('/proc/self/mountinfo').read_text().splitlines()
                        if line.split()[4] == '/home/nomo/.cargo')
     assert 'ro' in cache_mount.split()[5].split(',')
-    shutil.copytree(ROOT / 'src', directory / 'src')
+    closure = ['conversation.es', 'text.es', 'path_policy.es', 'workspace.es',
+               'loop.es', 'stub.es', 'model_tool_contract.es', 'model_tool.es']
+    if domain_closure:
+        (directory / 'src/nomo').mkdir(parents=True)
+        for name in closure:
+            shutil.copyfile(ROOT / 'src/nomo' / name, directory / 'src/nomo' / name)
+    else:
+        shutil.copytree(ROOT / 'src', directory / 'src')
     fixture = ROOT / 'tests/fixtures/model_tool001_state.es'
     shutil.copyfile(fixture, directory / 'src/nomo/model_tool_test.es')
     shutil.copyfile(Path(__file__), directory / 'driver.py')
@@ -143,6 +154,7 @@ profile = "pure"
     protected = {str(path.relative_to(ROOT)): digest(path) for path in (ROOT / 'src').rglob('*.es')}
     sources = {str(path.relative_to(directory)): digest(path) for path in (directory / 'src').rglob('*.es')}
     result.update(identity=identity, cache_mount=cache_mount, protected=protected, sources=sources,
+                  source_scope='exact eight-module transitive model/tool domain; full-root checks separately required' if domain_closure else 'full product root',
                   fixture_sha256=digest(fixture), driver_sha256=digest(directory / 'driver.py'),
                   bootstrap_sha256=digest(directory / 'bootstrap.py'), manifest=manifest)
     save_result(directory, result)
@@ -319,5 +331,4 @@ if __name__ == '__main__':
     if sys.argv[1:] == ['--recorder-self-test']:
         recorder_self_test()
     else:
-        assert not sys.argv[1:], 'only --recorder-self-test is supported'
         main()

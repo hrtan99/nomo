@@ -34,6 +34,10 @@ flow identifier(value: string) -> bool {
 flow valid_caps(caps: Caps, mode: string) -> bool {
     if caps.steps < 1 || caps.steps > 16 || caps.turn_steps < 1 || caps.turn_steps > 16 { return false; }
     if mode == "stub" { return caps.attempts == 0 && caps.tokens == 0 && caps.scan_bytes == 0; }
+    if mode == "model-tool" {
+        return caps.steps <= 6 && caps.turn_steps <= 3 && caps.attempts >= 0 && caps.attempts <= 4 &&
+            caps.tokens >= 0 && caps.tokens <= 8192 && caps.scan_bytes >= 0 && caps.scan_bytes <= 8192;
+    }
     if mode == "text-model" {
         return caps.attempts >= 0 && caps.attempts <= 4 && caps.tokens >= 0 && caps.tokens <= 8192 && caps.scan_bytes == 0;
     }
@@ -57,7 +61,7 @@ flow event_valid(event: Event, mode: string) -> bool {
     if event.role == "assistant" { return event.kind == "final" && event.name == ""; }
     if event.role == "error" { return event.kind == "error" && event.name == ""; }
     if event.role == "model" {
-        if mode == "text-model" { return event.kind == "text" && event.name == "qwen"; }
+        if mode == "text-model" || (mode == "model-tool" && event.kind == "text") { return event.kind == "text" && event.name == "qwen"; }
         return event.kind == "request" && identifier(event.name);
     }
     return mode != "text-model" && event.role == "tool" &&
@@ -67,7 +71,7 @@ flow event_valid(event: Event, mode: string) -> bool {
 // All diagnostics are fixed strings; no supplied identifier/content is echoed.
 public flow validate(saved: Snapshot, requested: Request) -> Result<Projection, string> {
     if saved.format != 1 { return Err("unsupported session format"); }
-    if saved.mode != "stub" && saved.mode != "text-model" && saved.mode != "scripted-read" {
+    if saved.mode != "stub" && saved.mode != "text-model" && saved.mode != "scripted-read" && saved.mode != "model-tool" {
         return Err("unsupported session mode");
     }
     if saved.mode != requested.mode { return Err("session mode mismatch"); }
@@ -107,6 +111,8 @@ public flow validate(saved: Snapshot, requested: Request) -> Result<Projection, 
     if saved.mode == "text-model" && (saved.history.spent != ledger.attempts || ledger.tokens != ledger.attempts * 2048) {
         return Err("model reservation mismatch");
     }
+    if saved.mode == "model-tool" && (ledger.tokens != ledger.attempts * 2048 || ledger.scan_bytes % 4096 != 0 ||
+        saved.history.spent != ledger.attempts + ledger.scan_bytes / 4096) { return Err("combined reservation mismatch"); }
     if count(saved.history.events) > 32 || count(saved.references) != count(saved.history.events) || count(saved.operations) > 32 {
         return Err("event or operation count invalid");
     }
@@ -141,6 +147,11 @@ public flow validate(saved: Snapshot, requested: Request) -> Result<Projection, 
             if operation.attempts != 1 || operation.tokens != 2048 || operation.scan_bytes != 0 {
                 return Err("invalid model operation reservation");
             }
+        } else if saved.mode == "model-tool" {
+            if !((operation.attempts == 1 && operation.tokens == 2048 && operation.scan_bytes == 0) ||
+                (operation.attempts == 0 && operation.tokens == 0 && operation.scan_bytes == 4096)) {
+                return Err("invalid combined operation reservation");
+            }
         } else {
             if operation.attempts != 0 || operation.tokens != 0 { return Err("cross-mode operation reservation"); }
             if saved.mode == "stub" && operation.scan_bytes != 0 { return Err("cross-mode operation reservation"); }
@@ -161,7 +172,7 @@ public flow validate(saved: Snapshot, requested: Request) -> Result<Projection, 
         event_index = event_index + 1;
         if reference.operation == "" {
             if reference.phase != "" || event.role == "model" || event.role == "tool" ||
-                (saved.mode == "text-model" && event.role == "assistant") {
+                ((saved.mode == "text-model" || saved.mode == "model-tool") && event.role == "assistant") {
                 return Err("missing operation reference");
             }
         } else {
@@ -181,7 +192,8 @@ public flow validate(saved: Snapshot, requested: Request) -> Result<Projection, 
                 if event.role != "model" { return Err("contradictory request reference"); }
             } else {
                 if reference.phase != "outcome" || (event.role != "tool" && event.role != "error" &&
-                    !(saved.mode == "text-model" && event.role == "assistant")) {
+                    !((saved.mode == "text-model" || saved.mode == "model-tool") && event.role == "assistant") &&
+                    !(saved.mode == "model-tool" && event.role == "model" && event.kind == "request")) {
                     return Err("contradictory outcome reference");
                 }
             }
@@ -205,7 +217,7 @@ public flow validate(saved: Snapshot, requested: Request) -> Result<Projection, 
                 } else {
                     outcomes = outcomes + 1;
                     if event.role == "tool" { tool_outcomes = tool_outcomes + 1; }
-                    if event.role == "tool" && (requests != 1 || event.name != request_name) {
+                    if saved.mode != "model-tool" && event.role == "tool" && (requests != 1 || event.name != request_name) {
                         return Err("tool outcome does not match request");
                     }
                 }
@@ -215,7 +227,11 @@ public flow validate(saved: Snapshot, requested: Request) -> Result<Projection, 
             (operation.status != "completed" && outcomes != 0) {
             return Err("operation status and events disagree");
         }
-        if saved.mode != "scripted-read" && operation.status == "completed" && requests != 1 {
+        if saved.mode == "model-tool" && ((operation.attempts == 1 && requests != 1) ||
+            (operation.attempts == 0 && (requests != 0 || tool_outcomes != outcomes))) {
+            return Err("combined operation event association mismatch");
+        }
+        if saved.mode != "scripted-read" && saved.mode != "model-tool" && operation.status == "completed" && requests != 1 {
             return Err("completed operation missing request");
         }
         // Scripted reads reserve before input validation; a completed preflight error
@@ -226,7 +242,7 @@ public flow validate(saved: Snapshot, requested: Request) -> Result<Projection, 
     if required_steps > saved.history.spent { return Err("operation step counter mismatch"); }
     let caps = constrain(saved.current_caps, requested.caps);
     var stopped = saved.history.stopped || unresolved || saved.history.spent >= caps.steps;
-    if saved.mode == "text-model" && (ledger.attempts >= caps.attempts || ledger.tokens + 2048 > caps.tokens) { stopped = true; }
+    if (saved.mode == "text-model" || saved.mode == "model-tool") && (ledger.attempts >= caps.attempts || ledger.tokens + 2048 > caps.tokens) { stopped = true; }
     if saved.mode == "scripted-read" && ledger.scan_bytes + 4096 > caps.scan_bytes { stopped = true; }
     var disposition = "validated";
     if unresolved { disposition = "recovery-required"; }

@@ -112,6 +112,45 @@ rules = ["console=allow", "memory=allow", "session=allow"]
 [runtime.profiles.session-demo-existing.approval]
 mode = "deny"
 
+[runtime.profiles.model-session]
+boundary_policy = "nomo-model-session"
+
+[runtime.profiles.model-session.model]
+adapter = "omlx-openai"
+model = "Qwen3.5-9B-MLX-4bit"
+base_url = "http://model-gateway:8080/v1"
+api_key_env = "NOMO_GATEWAY_CLIENT_TOKEN"
+allow_private = true
+enable_thinking = false
+
+[runtime.profiles.model-session.model.timeout]
+request_deadline_ms = 120000
+connect_timeout_ms = 2000
+
+[runtime.profiles.model-session.model.retry]
+attempts = 1
+delay_ms = 0
+
+[runtime.profiles.model-session.filesystem.regions."nomo.workspace.ReadOnlyRoot"]
+root = "/model-tool-fixture"
+read = true
+write = false
+
+[runtime.profiles.model-session.memory]
+backend = "sqlite"
+path = "file:memory.sqlite3?mode=rw"
+
+[runtime.profiles.model-session.session]
+backend = "sqlite"
+path = "file:session.sqlite3?mode=rw"
+
+[runtime.profiles.model-session.policy]
+mode = "local-static"
+rules = ["console=allow", "memory=allow", "session=allow", "model=allow", "filesystem=allow"]
+
+[runtime.profiles.model-session.approval]
+mode = "deny"
+
 [[bin]]
 name = "nomo"
 module = "nomo.main"

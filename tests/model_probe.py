@@ -12,10 +12,19 @@ import time
 import tomllib
 from http.server import ThreadingHTTPServer
 
+from retained_static import reports_from_env
+
 ROOT = Path(__file__).resolve().parent.parent
 SPEC = importlib.util.spec_from_file_location("etas003_mock", ROOT / "tests/fixtures/etas003/mock_omlx.py")
 MOCK = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MOCK)
+
+
+def _guard_runtime_case(reports, operation):
+    def guarded(*args, **kwargs):
+        reports.require_runtime_limit()
+        return operation(*args, **kwargs)
+    return guarded
 
 
 class Handler(MOCK.Handler):
@@ -65,13 +74,21 @@ class Handler(MOCK.Handler):
 
 
 def main():
+    reports = reports_from_env(
+        ROOT, observer=Path(__file__), label="model-probe",
+        inventory=["opt_in_profile_and_exact_actions"],
+        profiles=["tests/fixtures/model001/etas.toml"],
+        drivers=["scripts/model-001-verify.sh"],
+    )
     configuration = tomllib.loads((ROOT / "etas.toml").read_text())
     assert configuration["runtime"]["default_profile"] == "foundation"
     profile = configuration["runtime"]["profiles"]["gateway-qwen"]
     assert profile["model"] == {"adapter": "omlx-openai", "model": "Qwen3.5-9B-MLX-4bit", "base_url": "http://model-gateway:8080/v1", "api_key_env": "NOMO_GATEWAY_CLIENT_TOKEN", "allow_private": True, "enable_thinking": False, "timeout": {"request_deadline_ms": 120000, "connect_timeout_ms": 2000}, "retry": {"attempts": 1, "delay_ms": 0}}
     assert profile["policy"] == {"mode": "local-static", "rules": ["console=allow", "model=allow"]}
     assert profile["approval"] == {"mode": "deny"}
-    effects = subprocess.run(["etas", "effects", str(ROOT), "--flow", "model"], capture_output=True, text=True, timeout=12, check=True)
+    effects = reports.run(["effects", str(ROOT), "--flow", "model"], project=ROOT,
+                          case_ids=["opt_in_profile_and_exact_actions"], text=True,
+                          timeout=12, check=True)
     actions = next(line.strip()[len("requested actions: ["):-1] for line in effects.stdout.splitlines() if line.strip().startswith("requested actions: ["))
     selected = os.environ.get("NOMO_NORMAL_GRAPH", "etas0013")
     assert selected in ("legacy", "etas0013"), selected
@@ -80,6 +97,10 @@ def main():
     # The new graph prints the result type, whose comma is not an action separator.
     assert actions == "Console.stdin_read_line, Console.stdout_write, " + model_action, actions
     print("PASS opt_in_profile_and_exact_actions (static, not live)", flush=True)
+    if reports.producing:
+        print("STATIC ONLY model report retained; no Model Host or runtime cases executed", flush=True)
+        return
+    reports.require_runtime_limit()
     server = ThreadingHTTPServer(("127.0.0.1", 18848), Handler)
     server.daemon_threads = True
     server.requests, server.mode, server.response = [], "ok", "MODEL_OK"
@@ -123,6 +144,7 @@ def main():
                 print(f"PASS {name} exit={result.returncode} requests={calls}", flush=True)
                 return result, list(server.requests), time.monotonic() - started
 
+            case = _guard_runtime_case(reports, case)
             case("text_response", expected=transcript())
             result, requests, _ = case("two_turn_context", ["--model", "qwen", "--budget", "2"], banner + transcript("first", "FIRST_RESULT") + transcript("recall", "remembered: FIRST_RESULT") + eof, calls=2, mode="context", data="first\nrecall\n")
             context = json.loads(requests[1]["messages"][1]["content"])

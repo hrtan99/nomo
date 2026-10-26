@@ -9,8 +9,16 @@ import subprocess
 import tempfile
 
 from normal_graph_identity import digest, verify_cli
+from retained_static import reports_from_env
 
 ROOT = Path(__file__).resolve().parent.parent
+
+
+def _guard_runtime_case(reports, operation):
+    def guarded(*args, **kwargs):
+        reports.require_runtime_limit()
+        return operation(*args, **kwargs)
+    return guarded
 
 
 def snapshot(root):
@@ -19,17 +27,28 @@ def snapshot(root):
 
 
 def main():
+    reports = reports_from_env(
+        ROOT, observer=Path(__file__), label='tool-workspace-probe',
+        inventory=['product_check_all', 'exact_readonly_actions_no_model_command_or_write',
+                   'named_path_projection'],
+        profiles=['tests/fixtures/tool001a/compose.yaml'],
+        drivers=['scripts/tool-001a-verify.py', 'patches/etas-003/Cargo.lock',
+                 'tests/fixtures/tool001a/state_probe.es',
+                 'tests/fixtures/tool001a/name_projection.es'],
+    )
     verify_cli()
-    mounts = Path('/proc/self/mountinfo').read_text().splitlines()
-    for point in ['/workspace', '/home/nomo/.cargo']:
-        row = next(line.split() for line in mounts if line.split()[4] == point)
-        assert 'ro' in row[5].split(','), row
-    status = dict(line.split(':', 1) for line in Path('/proc/self/status').read_text().splitlines() if ':' in line)
-    assert os.getuid() == 10001 and int(status['CapEff'].strip(), 16) == 0
-    assert status['NoNewPrivs'].strip() == '1' and status['Seccomp'].strip() == '2'
-    assert len(Path('/proc/net/route').read_text().splitlines()) == 1
-    assert [p.name for p in Path('/sys/class/net').iterdir() if p.is_dir() and int((p / 'flags').read_text(), 16) & 1] == ['lo']
-    print('PASS guarded_binary_and_effective_readonly_mounts', flush=True)
+    if not reports.producing:
+        reports.require_runtime_limit()
+        mounts = Path('/proc/self/mountinfo').read_text().splitlines()
+        for point in ['/workspace', '/home/nomo/.cargo']:
+            row = next(line.split() for line in mounts if line.split()[4] == point)
+            assert 'ro' in row[5].split(','), row
+        status = dict(line.split(':', 1) for line in Path('/proc/self/status').read_text().splitlines() if ':' in line)
+        assert os.getuid() == 10001 and int(status['CapEff'].strip(), 16) == 0
+        assert status['NoNewPrivs'].strip() == '1' and status['Seccomp'].strip() == '2'
+        assert len(Path('/proc/net/route').read_text().splitlines()) == 1
+        assert [p.name for p in Path('/sys/class/net').iterdir() if p.is_dir() and int((p / 'flags').read_text(), 16) & 1] == ['lo']
+        print('PASS guarded_binary_and_effective_readonly_mounts', flush=True)
     original = {str(p): digest(p) for p in [ROOT / 'etas.lock', ROOT / 'patches/etas-003/Cargo.lock']}
     results = []
     with tempfile.TemporaryDirectory(prefix='nomo-tool001a-') as directory:
@@ -50,11 +69,14 @@ rules = ["console=allow", "filesystem=allow"]
 mode = "deny"
 '''
         (project / 'etas.toml').write_text(manifest)
-        checked = subprocess.run(['etas', 'check', '--all', str(project)], capture_output=True, text=True, timeout=30)
+        checked = reports.run(['check', '--all', str(project)], project=project,
+                              case_ids=['product_check_all'], text=True, timeout=30)
         print(checked.stdout + checked.stderr, end='', flush=True)
         assert checked.returncode == 0, 'product check failed'
         print('PASS product_check_all', flush=True)
-        effects = subprocess.run(['etas', 'effects', str(project), '--flow', 'tools'], capture_output=True, text=True, timeout=15, check=True)
+        effects = reports.run(['effects', str(project), '--flow', 'tools'], project=project,
+                              case_ids=['exact_readonly_actions_no_model_command_or_write'],
+                              text=True, timeout=15, check=True)
         actions = [line.strip() for line in effects.stdout.splitlines() if line.strip().startswith('requested actions:')]
         assert actions == ['requested actions: [Console.stdout_write, Fs.read[nomo.workspace.ReadOnlyRoot], Fs.list[nomo.workspace.ReadOnlyRoot]]'], effects.stdout
         print('PASS exact_readonly_actions_no_model_command_or_write', flush=True)
@@ -88,6 +110,22 @@ mode = "deny"
         assert len(list((fixture / 'docs').iterdir())) == 2
         assert len(list((fixture / 'many').iterdir())) == 17
         print('PASS bounded_synthetic_tree_preflight', flush=True)
+        if reports.producing:
+            # Reproduce the exact source additions and final selected manifest
+            # used by the original compile-negative command after its runtime cases.
+            shutil.copyfile(ROOT / 'tests/fixtures/tool001a/state_probe.es', project / 'src/nomo/tool_test.es')
+            state_manifest = manifest.replace('module = "nomo.main"', 'module = "nomo.tool_test"')
+            (project / 'etas.toml').write_text(state_manifest)
+            shutil.copyfile(ROOT / 'tests/fixtures/tool001a/name_projection.es', project / 'src/nomo/name_projection.es')
+            projection = reports.run(['check', '--all', str(project)], project=project,
+                                     case_ids=['named_path_projection'], text=True, timeout=15)
+            assert projection.returncode != 0 and 'relative' in projection.stderr, projection
+            print('BLOCKED named_path_projection (compile-negative evidence):\n' + projection.stderr, flush=True)
+            assert (project / 'outside.txt').read_text() == 'OUTSIDE_SENTINEL'
+            assert snapshot(fixture) == before
+            assert all(digest(Path(p)) == value for p, value in original.items())
+            print('STATIC ONLY tool reports retained; no guarded runtime cases executed', flush=True)
+            return
 
         def case(name, request=None, code=0, contains=(), absent=(), options=(), profile='read-only',
                  flow='tools', args=None, config=None, stdout=None):
@@ -110,6 +148,7 @@ mode = "deny"
             print('PASS ' + name, flush=True)
             return result
 
+        case = _guard_runtime_case(reports, case)
         demo = case('read_roundtrip', 'read:docs/a.txt', contains=['tool: read: complete: alpha NEEDLE<LF>second line<LF>', 'assistant: read-only result: complete:'])
         print('DEMO\n' + demo.stdout, end='', flush=True)
         case('literal_search_two_files', 'search:docs/a.txt,docs/b.txt:NEEDLE', contains=['docs/a.txt:1<LF>docs/b.txt:1<LF>'])
@@ -175,7 +214,8 @@ mode = "deny"
         case('state_capacity_before_host', flow='capacity', args=['x' * 1000], config=state_manifest, contains=['CAPACITY_OK'])
         case('state_scan_budget_before_host', flow='scan_budget', args=[], config=state_manifest, contains=['SCAN_BUDGET_OK', 'scan reservation exhausted'], absent=['No such file'])
         shutil.copyfile(ROOT / 'tests/fixtures/tool001a/name_projection.es', project / 'src/nomo/name_projection.es')
-        projection = subprocess.run(['etas', 'check', '--all', str(project)], capture_output=True, text=True, timeout=15)
+        projection = reports.run(['check', '--all', str(project)], project=project,
+                                 case_ids=['named_path_projection'], text=True, timeout=15)
         assert projection.returncode != 0 and 'relative' in projection.stderr, projection
         print('BLOCKED named_path_projection (compile-negative evidence):\n' + projection.stderr, flush=True)
         assert (project / 'outside.txt').read_text() == 'OUTSIDE_SENTINEL'

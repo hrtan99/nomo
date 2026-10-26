@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Ordinary Docker demo observer; no generated manifest, test Host or product policy."""
 import argparse
+import ast
 from contextlib import closing
 from copy import deepcopy
 import hashlib
@@ -95,6 +96,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--project-root', type=Path, default=Path(__file__).resolve().parent.parent)
     parser.add_argument('--evidence-parent', type=Path, default=Path(tempfile.gettempdir()))
+    parser.add_argument('--static-helper-compose', type=Path,
+                        help='explicit static-only Compose override (dev.mem_limit: 8g) for the main effects report')
     options = parser.parse_args()
     root = options.project_root.resolve()
     launcher = root / 'scripts/session-demo.sh'
@@ -112,6 +115,7 @@ def main():
               '-f', str(root / 'tests/fixtures/etas013/compose.yaml'),
               '-f', str(root / 'config/etas-runtime-cache-compose.yaml'),
               'run', '--rm', '--no-deps', '--tty=false', 'dev']
+    static_override = None
 
     def save():
         (evidence / 'results.json').write_text(json.dumps(summary, ensure_ascii=False, indent=2))
@@ -124,6 +128,8 @@ def main():
         paths += list((root / 'src').rglob('*.es'))
         paths += [root / 'patches/etas-0013' / (name + '.Cargo.lock')
                   for name in ('core', 'frontend', 'interpreter', 'cli')]
+        if static_override is not None:
+            paths += [static_override, root / 'tests/retained_static.py']
         return {str(p.relative_to(root)): digest(p) for p in sorted(set(paths))}
 
     def local_index():
@@ -144,6 +150,73 @@ def main():
         item.update(exit=result.returncode, stdout=result.stdout.decode(), stderr=result.stderr.decode())
         save()
         assert result.returncode in allowed, item
+        return item
+
+    def retained_effects(provenance):
+        """Produce one real static report, then consume its exact retained inputs."""
+        import sys
+        sys.path.insert(0, str(root / 'tests'))
+        from retained_static import StaticReports
+
+        prefix = 'PASS installed normal CLI: '
+        identities = [line[len(prefix):] for line in provenance['stdout'].splitlines() if line.startswith(prefix)]
+        if len(identities) != 1:
+            raise RuntimeError('one independently verified normal CLI identity is required')
+        identity = ast.literal_eval(identities[0])
+        verified_sha256 = identity.get('sha256') if isinstance(identity, dict) else None
+        if not isinstance(verified_sha256, str) or len(verified_sha256) != 64 or any(
+                character not in '0123456789abcdef' for character in verified_sha256):
+            raise RuntimeError('normal provenance did not report a valid verified CLI SHA-256')
+        profiles = ['compose.yaml', 'tests/fixtures/etas013/compose.yaml',
+                    'config/etas-runtime-cache-compose.yaml', str(static_override.relative_to(root))]
+        drivers = ['scripts/session-demo.sh', 'scripts/etas-0013-cli-bootstrap.py']
+        inventory = ['default-console-only']
+        arguments = ['effects', '/workspace', '--flow', 'main']
+        reports_directory = evidence / 'static-reports'
+        reports_directory.mkdir()
+        # The parent remains private (0700); only this explicit evidence bind is
+        # writable by the ordinary unprivileged container user during production.
+        reports_directory.chmod(0o777)
+        summary['static_transport'] = {
+            'kind': 'verified-retained-static-result', 'label': 'session-demo-001b',
+            'inventory': inventory, 'case_ids': inventory, 'profiles': profiles, 'drivers': drivers,
+            'override': str(static_override.relative_to(root)), 'override_sha256': digest(static_override),
+            'reports_directory': reports_directory.name, 'requested_limit_bytes': 8 * 1024 ** 3,
+            'normal_provenance_command': provenance['label'], 'verified_cli_sha256': verified_sha256,
+            'runtime_compose': docker, 'actual_arguments': arguments,
+        }
+        save()
+        helper = docker[:-5] + ['-f', str(static_override), 'run', '--rm', '--no-deps', '--tty=false',
+                                '--volume', str(reports_directory) + ':/validation:rw', 'dev']
+        producer = ['python3', '-B', '/workspace/tests/retained_static.py', 'produce',
+                    '--root', '/workspace', '--project', '/workspace', '--output', '/validation',
+                    '--observer', 'scripts/session-demo-001b-verify.py', '--label', 'session-demo-001b',
+                    '--inventory', inventory[0], '--case', inventory[0], '--timeout', '180']
+        for profile in profiles:
+            producer += ['--profile', profile]
+        for driver in drivers:
+            producer += ['--driver', driver]
+        try:
+            run('default-console-only-static-producer', helper + producer + ['--', *arguments], timeout=240)
+        finally:
+            reports_directory.chmod(0o700)
+        reports = StaticReports(root, Path('/home/nomo/.cargo/bin/etas'), Path(__file__).resolve(),
+                                'session-demo-001b', inventory, consume=reports_directory,
+                                profiles=profiles, drivers=drivers, host_consumer=True,
+                                verified_cli_sha256=verified_sha256)
+        item = {'label': inventory[0], 'command': ['etas', *arguments], 'cwd': '/workspace', 'timeout': 180,
+                'transport': 'verified-retained-static-result',
+                'producer_label': 'default-console-only-static-producer',
+                'reports_directory': reports_directory.name}
+        summary['commands'].append(item)
+        save()
+        completed = reports.run(arguments, project=root, case_ids=inventory, timeout=180, text=False)
+        item.update(exit=completed.returncode, stdout=completed.stdout.decode(), stderr=completed.stderr.decode())
+        summary['static_transport']['retained_files'] = {
+            str(path.relative_to(reports_directory)): digest(path)
+            for path in sorted(reports_directory.rglob('*')) if path.is_file()}
+        save()
+        assert completed.returncode == 0, item
         return item
 
     def fresh(name):
@@ -195,6 +268,18 @@ def main():
         print('PASS ' + name, flush=True)
 
     try:
+        if options.static_helper_compose is not None:
+            candidate = options.static_helper_compose
+            if not candidate.is_absolute():
+                candidate = root / candidate
+            if candidate.is_symlink():
+                raise RuntimeError('static-only Compose override must not be a symlink')
+            static_override = candidate.resolve()
+            static_override.relative_to(root)
+            lines = [line for line in static_override.read_text().splitlines()
+                     if line.strip() and not line.lstrip().startswith('#')]
+            if lines != ['services:', '  dev:', '    mem_limit: 8g']:
+                raise RuntimeError('static-only Compose override must change only dev.mem_limit to 8g')
         shutil.copyfile(__file__, evidence / 'driver.py')
         summary['driver_sha256'] = digest(evidence / 'driver.py')
         summary['local_index_before'] = local_index()
@@ -226,10 +311,13 @@ if stat.st_uid != 10001 or stat.st_gid != 10001 or stat.st_mode & 0o777 != 0o700
     raise RuntimeError('project cache must be owned, private and empty in each fresh container')
 '''
         run('effective-read-only-helper-mounts', docker + ['python3', '-B', '-c', mount_probe])
-        run('normal-provenance', docker + ['python3', '-B', '/workspace/scripts/etas-0013-cli-bootstrap.py', 'verify', '--read-only'])
+        provenance = run('normal-provenance', docker + ['python3', '-B', '/workspace/scripts/etas-0013-cli-bootstrap.py', 'verify', '--read-only'])
         baseline = run('unchanged-default-stub', docker + ['etas', 'run', '/workspace', '--allow-effects', '--args', '--once', 'hello'])
         assert baseline['stdout'] == 'user: hello\nassistant: stub: hello\n', baseline
-        effects = run('default-console-only', docker + ['etas', 'effects', '/workspace', '--flow', 'main'])
+        if static_override is not None:
+            effects = retained_effects(provenance)
+        else:
+            effects = run('default-console-only', docker + ['etas', 'effects', '/workspace', '--flow', 'main'])
         actions = [line.strip() for line in effects['stdout'].splitlines() if line.strip().startswith('requested actions:')]
         assert actions == ['requested actions: [Console.stdin_read_line, Console.stdout_write]'], effects
         note('normal_provenance_and_unchanged_default_stub')

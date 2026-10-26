@@ -33,6 +33,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--project-root', type=Path, default=ROOT)
     parser.add_argument('--evidence-parent', type=Path, default=Path(tempfile.gettempdir()))
+    parser.add_argument('--runtime-only', action='store_true', help='All normal 4-GiB runtime/pure cases; static report must pass separately.')
     args = parser.parse_args()
     root = args.project_root.resolve()
     evidence = Path(tempfile.mkdtemp(prefix='nomo-model-tool001-', dir=args.evidence_parent.resolve()))
@@ -71,6 +72,8 @@ def main():
                '--tty=false', '--env', 'PYTHONDONTWRITEBYTECODE=1', '--env', 'NOMO_TEST_EVIDENCE=/validation', 'dev',
                'python3', '/workspace/tests/model_tool_probe.py', '--evidence', '/validation']
     env = dict(os.environ, NOMO_MODEL_TOOL_FIXTURE=str(fixture), NOMO_MODEL_TOOL_EVIDENCE=str(output))
+    if args.runtime_only:
+        command.append('--runtime-only')
     (output / 'command.json').write_text(json.dumps(command, indent=2) + '\n')
     print('EVIDENCE ' + str(evidence), flush=True)
     result = subprocess.run(command, cwd=root, env=env, capture_output=True, timeout=600)
@@ -80,7 +83,9 @@ def main():
     print(result.stderr.decode(), end='', flush=True)
     pure_result = None
     if result.returncode == 0:
-        pure_command = command[:-4] + ['python3', '/workspace/tests/model_tool_state_probe.py']
+        pure_command = command[:command.index('python3')] + ['python3', '/workspace/tests/model_tool_state_probe.py']
+        if args.runtime_only:
+            pure_command.append('--domain-closure')
         (output / 'pure-command.json').write_text(json.dumps(pure_command, indent=2) + '\n')
         pure_result = subprocess.run(pure_command, cwd=root, env=env, capture_output=True, timeout=300)
         (output / 'pure.stdout').write_bytes(pure_result.stdout)
@@ -98,7 +103,8 @@ def main():
     assert cache_before == cache_after, 'existing local optional cache changed'
     assert result.returncode == 0, ('model-tool probe failed', result.returncode, str(evidence))
     assert pure_result is not None and pure_result.returncode == 0, ('pure/state probe failed', str(evidence))
-    print('PASS MODEL-TOOL-001 evidence=' + str(evidence), flush=True)
+    print('PASS MODEL-TOOL-001 ' + ('runtime/pure only; static report separately required; ' if args.runtime_only else '') +
+          'evidence=' + str(evidence), flush=True)
 
 
 if __name__ == '__main__':

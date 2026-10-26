@@ -178,6 +178,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--evidence', type=Path, required=True)
     parser.add_argument('--recorder-self-test', action='store_true')
+    parser.add_argument('--runtime-only', action='store_true', help='Retain all runtime cases; full-root static report remains separately required.')
     args = parser.parse_args()
     evidence = args.evidence
     if args.recorder_self_test:
@@ -339,12 +340,21 @@ def main():
         return result, requests, trace
 
     try:
-        effects = subprocess.run([cli, 'effects', str(ROOT), '--flow', 'model_tools'], capture_output=True, timeout=30)
-        (evidence / 'effects.stdout').write_bytes(effects.stdout)
-        (evidence / 'effects.stderr').write_bytes(effects.stderr)
-        assert effects.returncode == 0, effects.stderr.decode()
-        actions = next(line.strip() for line in effects.stdout.decode().splitlines() if line.strip().startswith('requested actions:'))
-        assert actions == 'requested actions: [Console.stdout_write, Agentic.infer[nomo.model_tool.ToolModel, string], Fs.read[nomo.workspace.ReadOnlyRoot]]', actions
+        static = {'status': 'not-run; separately required full-root static report', 'runtime_only': args.runtime_only}
+        if not args.runtime_only:
+            command = [cli, 'effects', str(ROOT), '--flow', 'model_tools']
+            start = time.monotonic()
+            effects = subprocess.run(command, capture_output=True, timeout=30)
+            (evidence / 'effects.stdout').write_bytes(effects.stdout)
+            (evidence / 'effects.stderr').write_bytes(effects.stderr)
+            static.update(command=command, exit=effects.returncode, elapsed_seconds=time.monotonic() - start,
+                cgroup={name: Path('/sys/fs/cgroup/' + name).read_text() for name in ('memory.max', 'memory.events', 'memory.peak')})
+            (evidence / 'static-report.json').write_text(json.dumps(static, indent=2))
+            assert effects.returncode == 0, (effects.returncode, effects.stderr.decode(), static)
+            actions = next(line.strip() for line in effects.stdout.decode().splitlines() if line.strip().startswith('requested actions:'))
+            assert actions == 'requested actions: [Console.stdout_write, Agentic.infer[nomo.model_tool.ToolModel, string], Fs.read[nomo.workspace.ReadOnlyRoot]]', actions
+            static['status'] = 'passed'
+        (evidence / 'static-report.json').write_text(json.dumps(static, indent=2))
         for label, response, allow, observed in [
             ('read_roundtrip', ['read', 'docs/a.txt'], 'docs/a.txt,docs/b.txt', 'alpha NEEDLE<LF>second line<LF>'),
             ('search_roundtrip', ['search', 'NEEDLE', 'docs/a.txt', 'docs/b.txt'], 'docs/a.txt,docs/b.txt', 'docs/a.txt:1<LF>docs/b.txt:1<LF>'),

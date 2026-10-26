@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
 """SESSION-001A: typed synthetic data only; validation is executed by Etas."""
 from copy import deepcopy
+import argparse
+from contextlib import nullcontext
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import time
 
 from normal_graph_identity import digest, verify_cli
+from retained_static import StaticReports
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -273,46 +278,176 @@ def fixture(all_cases):
 
 
 def main():
-    verify_cli()
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--domain-closure', action='store_true', help='Retain all original cases on the exact three-module pure closure; full-root checks remain separate.')
+    parser.add_argument('--batch-size', type=int, choices=(4, 12), default=12,
+                        help='Explicit test partition only; every original case and the selected source root remain required.')
+    parser.add_argument('--preflight-only', action='store_true',
+                        help='Only the first four-case batch; requires --batch-size 4 and is not complete 152-case/five-field coverage.')
+    static = parser.add_mutually_exclusive_group()
+    static.add_argument('--static-report-out', type=Path, metavar='DIR',
+                        help='Produce retained actual static reports only; no application run is executed.')
+    static.add_argument('--static-report-in', type=Path, metavar='DIR',
+                        help='Verify and reapply retained static results, then execute the original cases at 4 GiB.')
+    options = parser.parse_args()
+    if options.preflight_only and options.batch_size != 4:
+        parser.error('--preflight-only requires the explicitly selected --batch-size 4')
+    if options.domain_closure and (options.static_report_out or options.static_report_in):
+        parser.error('retained static reporting requires the complete product root')
+    cli = verify_cli()
     originals = {p: digest(ROOT / p) for p in ['etas.toml', 'etas.lock', 'compose.yaml', 'patches/etas-003/Cargo.lock']}
     all_cases = cases()
-    with tempfile.TemporaryDirectory(prefix='nomo-session001a-') as directory:
+    all_case_ids = [f'case:{ordinal:03d}:{case[0]}' for ordinal, case in enumerate(all_cases)]
+    reports = StaticReports(
+        root=ROOT, cli=cli, observer=Path(__file__), label='session_state_probe',
+        inventory=all_case_ids + ['excluded_field_' + field for field in
+            ['credential', 'approval_handle', 'provider_private_payload', 'raw_checkpoint', 'backend_version']],
+        produce=options.static_report_out, consume=options.static_report_in,
+        profiles=['compose.yaml', 'tests/fixtures/etas013/compose.yaml',
+                  'tests/fixtures/session_continue/static-check-compose.yaml'],
+        drivers=['tests/normal_graph_identity.py'])
+    retained_run = (options.domain_closure or options.batch_size != 12 or options.preflight_only or
+                    reports.producing or reports.consuming)
+    context = (nullcontext(tempfile.mkdtemp(prefix='session-state-domain-' if options.domain_closure else 'session-state-full-root-',
+                                          dir=os.environ.get('NOMO_TEST_EVIDENCE'))) if retained_run else
+               tempfile.TemporaryDirectory(prefix='nomo-session001a-'))
+    with context as directory:
         project = Path(directory)
-        shutil.copytree(ROOT / 'src', project / 'src')
+        if retained_run:
+            print('EVIDENCE ' + str(project), flush=True)
+        if options.domain_closure:
+            (project / 'src/nomo').mkdir(parents=True)
+            for name in ('conversation.es', 'session_state.es', 'text.es'):
+                shutil.copyfile(ROOT / 'src/nomo' / name, project / 'src/nomo' / name)
+        else:
+            shutil.copytree(ROOT / 'src', project / 'src')
         shutil.copyfile(ROOT / 'etas.lock', project / 'etas.lock')
         (project / 'etas.toml').write_text((ROOT / 'etas.toml').read_text().replace('module = "nomo.main"', 'module = "nomo.session_fixture"'))
         source = project / 'src/nomo/session_fixture.es'
-        def run(*args, timeout=60):
-            result = subprocess.run(['etas', *args], capture_output=True, text=True, timeout=timeout)
+        copied = {str(p.relative_to(project)): digest(p) for p in (project / 'src').rglob('*.es')}
+        observed = {'scope': 'exact three-module pure domain; full-root checks separately required' if options.domain_closure else
+                    'complete current product root plus generated fixture in every batch', 'status': 'running',
+                    'batch_size': options.batch_size, 'preflight_only': options.preflight_only,
+                    'static_report_mode': 'producer' if reports.producing else 'consumer' if reports.consuming else 'unsplit',
+                    'static_report_directory': str(options.static_report_out or options.static_report_in) if
+                                               reports.producing or reports.consuming else None,
+                    'runtime_status': 'not_run_static_producer' if reports.producing else 'running',
+                    'product_file_count': len(copied), 'sources_before': copied,
+                    'checked_cases': [], 'passed_cases': [], 'passed_excluded_fields': [],
+                    'type_refused_fields': [], 'excluded_field_runtime_non_leak': {},
+                    'cases': [case[0] for case in all_cases], 'commands': [],
+                    'transport_cases': [{'ordinal': ordinal, 'id': case_id, 'name': all_cases[ordinal][0]}
+                                        for ordinal, case_id in enumerate(all_case_ids)],
+                    'sources': {p.name: digest(p) for p in (project / 'src/nomo').glob('*.es')}}
+        if retained_run:
+            shutil.copyfile(Path(__file__), project / 'driver.py')
+            (project / 'inputs').mkdir()
+        def memory():
+            return {name: Path('/sys/fs/cgroup/' + name).read_text() for name in
+                    ('memory.max', 'memory.peak', 'memory.events') if Path('/sys/fs/cgroup/' + name).exists()}
+        def save():
+            if retained_run:
+                (project / 'results.json').write_text(json.dumps(observed, indent=2))
+        def run(*args, case_ids, timeout=60):
+            item = {'command': ['etas', *args], 'memory_before': memory(), 'case_ids': case_ids,
+                    'execution': 'verified_retained_static' if reports.consuming and args[0] in ('check', 'effects') else 'actual'}
+            inputs = sorted((project / 'src').rglob('*.es')) + [project / 'etas.toml', project / 'etas.lock']
+            before = {str(path.relative_to(project)): digest(path) for path in inputs}
+            if retained_run:
+                fingerprint = digest(source)
+                retained = project / 'inputs' / (fingerprint + '.es')
+                if not retained.exists():
+                    shutil.copyfile(source, retained)
+                manifest = project / 'inputs' / (digest(project / 'etas.toml') + '.toml')
+                if not manifest.exists():
+                    shutil.copyfile(project / 'etas.toml', manifest)
+                item.update(fixture_sha256=fingerprint, fixture=str(retained.relative_to(project)),
+                            manifest=str(manifest.relative_to(project)), manifest_sha256=digest(manifest))
+                retained_inputs = project / 'inputs' / ('command-' + str(len(observed['commands'])).zfill(4))
+                for path in inputs:
+                    retained_input = retained_inputs / path.relative_to(project)
+                    retained_input.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(path, retained_input)
+                    assert digest(retained_input) == before[str(path.relative_to(project))], 'retained command input changed'
+                item.update(inputs=str(retained_inputs.relative_to(project)), inputs_before=before)
+                observed['commands'].append(item); save()
+            started = time.monotonic()
+            try:
+                if args[0] in ('check', 'effects'):
+                    result = reports.run(list(args), project=project, case_ids=case_ids, timeout=timeout)
+                else:
+                    assert args[0] == 'run' and not reports.producing, 'static producer cannot dispatch application runtime'
+                    reports.require_runtime_limit()
+                    result = subprocess.run(['etas', *args], capture_output=True, text=True, timeout=timeout)
+                item.update(exit=result.returncode, stdout=result.stdout, stderr=result.stderr)
+            except BaseException as error:
+                item.update(error=repr(error)); raise
+            finally:
+                item.update(elapsed_seconds=time.monotonic() - started, memory_after=memory(),
+                            inputs_after={str(path.relative_to(project)): digest(path) for path in inputs})
+                item['inputs_stable'] = before == item['inputs_after']; save()
+            assert item['inputs_stable'], 'consumed command inputs changed'
             return result
-        for offset in range(0, len(all_cases), 12):
-            batch = all_cases[offset:offset + 12]
-            source.write_text(fixture(batch))
-            checked = run('check', '--all', str(project))
-            assert checked.returncode == 0, (checked.returncode, checked.stdout, checked.stderr)
-            if offset == 0:
-                print('PASS session_check_all', flush=True)
-                effects = run('effects', str(project), '--flow', 'pure_probe')
-                assert effects.returncode == 0, effects.stdout + effects.stderr
-                print(effects.stdout, flush=True)
-                assert 'requested actions: []' in effects.stdout, effects.stdout
-                print('PASS session_validator_no_host_actions', flush=True)
-            result = run('run', str(project), '--allow-effects', timeout=120)
-            for i, case in enumerate(batch):
-                assert f'PASS {i}\n' in result.stdout, (case[0], result.returncode, result.stdout, result.stderr)
-                print('PASS ' + case[0], flush=True)
-            assert result.returncode == 0 and 'FAIL' not in result.stdout, result.stdout + result.stderr
-        # Typed field allowlist: unsupported authority/private fields cannot enter.
-        for field in ['credential', 'approval_handle', 'provider_private_payload', 'raw_checkpoint', 'backend_version']:
-            s = snapshot()
-            s[1][field] = 'SYNTHETIC_SECRET_SENTINEL'
-            source.write_text(IMPORTS + 'public flow main(args: Array<string>) -> i32 { let saved = ' + render(s) + '; return 0; }\n')
-            rejected = run('check', str(project))
-            assert rejected.returncode != 0 and 'type::Mismatch' in rejected.stdout + rejected.stderr, rejected.stdout + rejected.stderr
-            assert 'SYNTHETIC_SECRET_SENTINEL' not in result.stdout + result.stderr
-            print('PASS excluded_field_' + field, flush=True)
+        try:
+            for offset in range(0, len(all_cases), options.batch_size):
+                batch = all_cases[offset:offset + options.batch_size]
+                source.write_text(fixture(batch))
+                case_ids = all_case_ids[offset:offset + len(batch)]
+                checked = run('check', '--all', str(project), case_ids=case_ids)
+                assert checked.returncode == 0, (checked.returncode, checked.stdout, checked.stderr)
+                observed['checked_cases'] += [case[0] for case in batch]; save()
+                if offset == 0:
+                    print('PASS session_check_all', flush=True)
+                    effects = run('effects', str(project), '--flow', 'pure_probe', case_ids=case_ids)
+                    assert effects.returncode == 0, effects.stdout + effects.stderr
+                    print(effects.stdout, flush=True)
+                    assert 'requested actions: []' in effects.stdout, effects.stdout
+                    print('PASS session_validator_no_host_actions', flush=True)
+                if not reports.producing:
+                    result = run('run', str(project), '--allow-effects', case_ids=case_ids, timeout=120)
+                    for i, case in enumerate(batch):
+                        assert f'PASS {i}\n' in result.stdout, (case[0], result.returncode, result.stdout, result.stderr)
+                        print('PASS ' + case[0], flush=True)
+                    assert result.returncode == 0 and 'FAIL' not in result.stdout, result.stdout + result.stderr
+                    observed['passed_cases'] += [case[0] for case in batch]; save()
+                if options.preflight_only:
+                    break
+            if not options.preflight_only:
+                # Typed field allowlist: unsupported authority/private fields cannot enter.
+                for field in ['credential', 'approval_handle', 'provider_private_payload', 'raw_checkpoint', 'backend_version']:
+                    s = snapshot()
+                    s[1][field] = 'SYNTHETIC_SECRET_SENTINEL'
+                    source.write_text(IMPORTS + 'public flow main(args: Array<string>) -> i32 { let saved = ' + render(s) + '; return 0; }\n')
+                    rejected = run('check', str(project), case_ids=['excluded_field_' + field])
+                    assert rejected.returncode != 0 and 'type::Mismatch' in rejected.stdout + rejected.stderr, rejected.stdout + rejected.stderr
+                    observed['type_refused_fields'].append(field)
+                    if reports.producing:
+                        observed['excluded_field_runtime_non_leak'][field] = 'not_run_static_producer'
+                        print('PASS static_type_refusal_' + field, flush=True)
+                    else:
+                        assert 'SYNTHETIC_SECRET_SENTINEL' not in result.stdout + result.stderr
+                        observed['excluded_field_runtime_non_leak'][field] = 'passed_against_last_actual_runtime'
+                        print('PASS excluded_field_' + field, flush=True)
+                        observed['passed_excluded_fields'].append(field)
+                    save()
+            observed['status'] = ('static_reports_produced_first_four_only' if options.preflight_only else 'static_reports_produced') if reports.producing else (
+                'passed_first_batch_only' if options.preflight_only else 'passed')
+            if not reports.producing:
+                observed['runtime_status'] = 'passed_first_four_only' if options.preflight_only else 'passed'
+        except BaseException as error:
+            observed.update(status='failed', error=repr(error)); raise
+        finally:
+            observed['sources_after'] = {p: digest(project / p) for p in copied}
+            observed['inputs_stable'] = observed['sources_before'] == observed['sources_after']
+            save()
+        assert observed['inputs_stable'], 'consumed product inputs changed'
     assert all(digest(ROOT / p) == before for p, before in originals.items())
-    print(f'PASS {len(all_cases)} typed runtime cases; 5 excluded-field checks; hashes preserved', flush=True)
+    if reports.producing:
+        print((f'PASS static reports for first {len(observed["checked_cases"])} cases only; runtime not run; complete 152/five-field coverage remains required' if options.preflight_only else
+               f'PASS static reports for {len(all_cases)} cases; 5 type refusals; runtime and runtime non-leak checks not run; hashes preserved'), flush=True)
+    else:
+        print((f'PASS first {len(observed["passed_cases"])} cases only; complete 152/five-field coverage remains required' if options.preflight_only else
+               f'PASS {len(all_cases)} typed runtime cases; 5 excluded-field checks; hashes preserved'), flush=True)
 
 
 if __name__ == '__main__':

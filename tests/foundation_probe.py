@@ -11,8 +11,16 @@ import subprocess
 import termios
 import time
 
+from retained_static import reports_from_env
+
 ROOT = Path(__file__).resolve().parent.parent
 COMMAND = ["etas", "run", str(ROOT), "--allow-effects", "--args"]
+REPORTS = reports_from_env(
+    ROOT, observer=Path(__file__), label="foundation-probe",
+    inventory=["phase1_requires_console_host", "console_only_actions"],
+    drivers=["scripts/foundation-001-verify.sh", "scripts/foundation-002-verify.sh",
+             "scripts/model-001-verify.sh"],
+)
 BANNER = "Nomo foundation (stub, in-memory). /help for limits; /exit to quit.\n"
 HELP = (
     "Nomo foundation: --model stub --steps 1..16 --budget 1..16 [--once TEXT]\n"
@@ -31,6 +39,9 @@ HELP = (
 
 
 def run_case(name, args, expected, code=0, data=""):
+    if REPORTS.producing:
+        raise RuntimeError("static-report producer cannot execute foundation runtime cases")
+    REPORTS.require_runtime_limit()
     completed = subprocess.run(COMMAND + args, input=data.encode(), capture_output=True, timeout=12)
     # Internal categories (invalid=2, adapter=3, exhausted=4) all abort as CLI exit 3.
     expected_exit = 3 if code else 0
@@ -48,6 +59,9 @@ def answer(text):
 
 
 def terminal_case(steps=None, args=None, label="pty_ordered_line_help_exit"):
+    if REPORTS.producing:
+        raise RuntimeError("static-report producer cannot execute foundation PTY runtime cases")
+    REPORTS.require_runtime_limit()
     master, slave = pty.openpty()
     settings = termios.tcgetattr(slave)
     settings[3] &= ~termios.ECHO
@@ -84,27 +98,35 @@ def terminal_case(steps=None, args=None, label="pty_ordered_line_help_exit"):
 
 
 def main():
-    phase1 = subprocess.run(["etas", "check", "--phase1", str(ROOT)], capture_output=True, timeout=12)
+    phase1 = REPORTS.run(["check", "--phase1", str(ROOT)], project=ROOT,
+                         case_ids=["phase1_requires_console_host"], timeout=12, text=False)
     assert phase1.returncode == 1, (phase1.returncode, phase1.stderr)
-    assert phase1.stdout == b"checked 29 files\n", phase1.stdout
+    assert phase1.stdout == b"checked 36 files\n", phase1.stdout
     # MODEL-TOOL-001 adds five Host-bearing flows: one Console helper, one
     # Agentic/Console attempt and three Agentic/Console/FileIO compositions.
     # The pure contract/path policy adds no Host requirement; old flows retain theirs.
     # Continuation adds one pure argument/policy pair (no actions), one
     # DurableMemory ownership helper and one DurableMemory/Console composition.
-    assert phase1.stderr.count(b"warning[effect::RuntimeRequiredInPhase1]") == 39, phase1.stderr
+    # The seven combined-session modules add checked storage/view/admin/work
+    # composition, plus the shared bounded_turn/run_turn split. Old entry action
+    # contracts remain unchanged; this inventory is not a Host-free claim.
+    assert phase1.stderr.count(b"warning[effect::RuntimeRequiredInPhase1]") == 49, phase1.stderr
     supports = re.findall(rb"warning\[effect::RuntimeRequiredInPhase1\]: checked HIR execution requires host support: \{([^}]+)\}", phase1.stderr)
     assert Counter(supports) == {b'Console': 8, b'Agentic, Console': 4, b'Console, FileIO': 4,
-                                 b'FileIO': 4, b'DurableMemory': 12, b'DurableMemory, Console': 4,
-                                 b'Agentic, Console, FileIO': 3}, phase1.stderr
+                                 b'FileIO': 4, b'DurableMemory': 16, b'DurableMemory, Console': 6,
+                                 b'Agentic, Console, FileIO': 5, b'Agentic, DurableMemory, Console, FileIO': 2}, phase1.stderr
     assert b"error[" not in phase1.stderr and b"{Console}" in phase1.stderr, phase1.stderr
     print("PASS phase1_requires_console_host", flush=True)
-    effects = subprocess.run(["etas", "effects", str(ROOT), "--flow", "main"], capture_output=True, timeout=12, check=True)
+    effects = REPORTS.run(["effects", str(ROOT), "--flow", "main"], project=ROOT,
+                         case_ids=["console_only_actions"], timeout=12, text=False, check=True)
     rows = re.findall(r"requested actions: \[([^\]]*)\]", effects.stdout.decode())
     assert len(rows) == 1, ('default main must have exactly one effect report', effects.stdout)
     actions = {action for action in rows[0].split(", ") if action}
     assert actions == {"Console.stdin_read_line", "Console.stdout_write"}, effects.stdout
     print("PASS console_only_actions", flush=True)
+    if REPORTS.producing:
+        print("STATIC ONLY foundation reports retained; no runtime or PTY cases executed", flush=True)
+        return
     run_case("final_only", ["--once", "hello"], answer("hello"))
     run_case("configured_limit", ["--steps", "1", "--model", "stub", "--once", "hello"], answer("hello"))
     run_case("trim", ["--once", "  hello  "], answer("hello"))

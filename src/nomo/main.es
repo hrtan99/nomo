@@ -9,6 +9,20 @@ import nomo.model_entry.run_model;
 import nomo.tool_agent.run_tools;
 import nomo.session_demo.demo;
 import nomo.model_tool_entry.run_model_tools;
+import nomo.model_session.run as run_model_session;
+import nomo.model_session_admin.run_admin;
+
+flow model_session_admin(args: Array<string>) -> i32 {
+    let status = run_admin(args);
+    if status != 0 { abort("Nomo model session refused; see REFUSED output"); }
+    return 0;
+}
+
+flow model_session(args: Array<string>) -> i32 {
+    let status = run_model_session(args);
+    if status != 0 { abort("Nomo model session refused; see REFUSED output"); }
+    return 0;
+}
 
 flow model_tools(args: Array<string>) -> i32 {
     return run_model_tools(args);
