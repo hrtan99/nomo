@@ -1,0 +1,4 @@
+# Explicit reporting-only override; application/runtime invocations use 4 GiB.
+services:
+  dev:
+    mem_limit: 8g
