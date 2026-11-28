@@ -66,7 +66,9 @@ running. Run the same project command without startup options to reconnect.
 `/open FOLDER` retains the previous project's Host; `/quit` shuts down the current
 Host. Reopening a fresh Host restores recorded process facts, but cannot reconnect
 the old Host's live process handles. Continuous automatic background-output
-capture remains blocked by an upstream compiler issue.
+capture remains unaccepted: the original full consumer still fails its source
+check on 0.25.0. The [current results](NATIVE_MIGRATION.md) distinguish this from
+the passing SDK example.
 
 ## Configuration and saved state
 
@@ -88,7 +90,8 @@ check = ["python3", "-m", "unittest"]
 `/config` shows selected settings; `/check` runs the configured command. Context
 compaction runs before model inference; compaction within an active tool loop is
 not implemented. Independent cumulative/context/provider-output token controls
-remain an [upstream limitation](https://github.com/etas-project/etas-interpreter/issues/125).
+remain an [upstream limitation](https://github.com/etas-project/etas-interpreter/issues/125),
+reproduced by the [unchanged full scenario on 0.25.0](examples/native-project/limits-0250-20261128.json).
 A configured context window does not establish actual 1M-token capacity.
 
 Native state defaults to `~/.local/state/nomo/native/conversations.sqlite3`.

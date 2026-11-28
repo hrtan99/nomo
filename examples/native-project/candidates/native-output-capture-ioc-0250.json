@@ -1,0 +1,168 @@
+{
+  "date": "2026-11-28",
+  "status": "unchanged-original-full-consumer-check-failed",
+  "sdk_reference": "../managed-pty-sdk-0250-20261128.json",
+  "previous_candidate": "native-output-capture-ioc-02413.json",
+  "source": {
+    "original_source": "/private/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-capture-02413-s48pqtk2",
+    "manifest_sha256": "d132c869afc7a47905edf722c2a092d48dca43388f1773ad148c5226dd9f2c1a",
+    "source_count": 472,
+    "algorithm_and_oracle": {
+      "src/nomo/application/processes/capture.es": "f5b474e5d0e512af9d0abc40223368c555925bb8c14d6963596639b003a65a9f",
+      "src/nomo/application/processes/capture_ports.es": "fe6dcf4ee12c7de80759c15161086291397d0f29a128febd8ac559939f683095",
+      "src/nomo/adapters/storage/capture.es": "4aede56f63b1b188e21339e4a3822e2be4358d7cb180c6ec3f3293f464f2ba47",
+      "src/nomo/domain/process/capture.es": "0023e66d8046770cce617ee8e1c624657e7c3f5f519af46b9272ca6c5b4026a7",
+      "tests/native_capture_probe.py": "fe5cbbbcebf2dd7e49407c012f6c79628ffd7ae4ebec6f654b41339419564156"
+    },
+    "command": [
+      "docker",
+      "compose",
+      "--project-name",
+      "nomo-original-capture-0250",
+      "--env-file",
+      "/dev/null",
+      "--file",
+      "/Users/hrtan/Projects/nomo/compose.yaml",
+      "--file",
+      "/Users/hrtan/Projects/nomo/config/etas-0250-official-compose.yaml",
+      "--file",
+      "/Users/hrtan/Projects/nomo/config/etas-runtime-cache-compose.yaml",
+      "--file",
+      "/private/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-original-capture-0250-19llxw_a/compose.json",
+      "run",
+      "--rm",
+      "--no-deps",
+      "--pull",
+      "never",
+      "--tty=false",
+      "dev",
+      "python3",
+      "-c",
+      "from pathlib import Path\nimport subprocess,json,time\nout=Path('/capture-check');t=time.monotonic()\nwith (out/'check.json').open('w') as stdout,(out/'check.stderr').open('w') as stderr:\n p=subprocess.run(['/home/nomo/.cargo/etas-0250-release/install/bin/etas','--no-config','--cache','off','check','--all','--format','json','/workspace'],stdout=stdout,stderr=stderr)\nresources={name:(Path('/sys/fs/cgroup')/name).read_text() for name in ['memory.max','memory.peak','memory.events','cpu.max','pids.max']};r={'exit':p.returncode,'seconds':time.monotonic()-t,'resources':resources};(out/'result.json').write_text(json.dumps(r));print(json.dumps(r));raise SystemExit(p.returncode)\n"
+    ]
+  },
+  "source_check": {
+    "exit": 1,
+    "seconds": 39.70686543500051,
+    "resources": {
+      "memory.max": "4294967296\n",
+      "memory.peak": "2893598720\n",
+      "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "cpu.max": "400000 100000\n",
+      "pids.max": "256\n"
+    }
+  },
+  "checked_files": 472,
+  "diagnostics": [
+    {
+      "diagnostics": [
+        {
+          "code": "effect::IncompleteEffectFacts",
+          "help": null,
+          "labels": [
+            {
+              "message": "external call effect selector specialization failed: checked latent flow summary is missing for parameter `read`",
+              "span": {
+                "end": 1960,
+                "source": 250,
+                "start": 1901
+              },
+              "style": "Primary"
+            }
+          ],
+          "message": "external call effect selector specialization failed: checked latent flow summary is missing for parameter `read`",
+          "notes": [],
+          "phase": "EffectCheck",
+          "primary": {
+            "label": "external call effect selector specialization failed: checked latent flow summary is missing for parameter `read`",
+            "span": {
+              "end": 1960,
+              "endColumn": 96,
+              "endLine": 38,
+              "source": 250,
+              "start": 1901,
+              "startColumn": 37,
+              "startLine": 38
+            }
+          },
+          "severity": "error",
+          "suggestions": []
+        },
+        {
+          "code": "effect::IncompleteEffectFacts",
+          "help": null,
+          "labels": [
+            {
+              "message": "external call effect selector specialization failed: invalid callable environment: captured callable has no checked free-parameter binding for Native(SymbolId(17982))",
+              "span": {
+                "end": 2189,
+                "source": 250,
+                "start": 1610
+              },
+              "style": "Primary"
+            }
+          ],
+          "message": "external call effect selector specialization failed: invalid callable environment: captured callable has no checked free-parameter binding for Native(SymbolId(17982))",
+          "notes": [],
+          "phase": "EffectCheck",
+          "primary": {
+            "label": "external call effect selector specialization failed: invalid callable environment: captured callable has no checked free-parameter binding for Native(SymbolId(17982))",
+            "span": {
+              "end": 2189,
+              "endColumn": 8,
+              "endLine": 45,
+              "source": 250,
+              "start": 1610,
+              "startColumn": 12,
+              "startLine": 33
+            }
+          },
+          "severity": "error",
+          "suggestions": []
+        }
+      ],
+      "path": "/workspace/src/nomo/application/processes/capture.es"
+    },
+    {
+      "diagnostics": [
+        {
+          "code": "effect::EscapedEffect",
+          "help": null,
+          "labels": [
+            {
+              "message": "requested action ProcessCapture.register is not handled by a scoped or default handler and is outside the declared effect row",
+              "span": {
+                "end": 2478,
+                "source": 252,
+                "start": 529
+              },
+              "style": "Primary"
+            }
+          ],
+          "message": "requested action ProcessCapture.register is not handled by a scoped or default handler and is outside the declared effect row",
+          "notes": [],
+          "phase": "EffectCheck",
+          "primary": {
+            "label": "requested action ProcessCapture.register is not handled by a scoped or default handler and is outside the declared effect row",
+            "span": {
+              "end": 2478,
+              "endColumn": 2,
+              "endLine": 22,
+              "source": 252,
+              "start": 529,
+              "startColumn": 8,
+              "startLine": 10
+            }
+          },
+          "severity": "error",
+          "suggestions": []
+        }
+      ],
+      "path": "/workspace/src/nomo/application/processes/handlers.es"
+    }
+  ],
+  "evidence": "/private/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-original-capture-0250-19llxw_a",
+  "runtime_collector_executed": false,
+  "real_provider_requests": 0,
+  "scope": "All original 472 source hashes and original capture algorithm/oracle verified unchanged. Only the selected SDK changes to official 0.25.0/std0.11.0. No alternative reader, type anchor, compiler patch, memory increase, runtime replay or new negative matrix."
+}

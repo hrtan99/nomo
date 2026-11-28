@@ -23,6 +23,43 @@ historical scoped evidence, including superseded module/file counts.
 
 [Exact SDK slice evidence](examples/native-project/managed-pty-sdk-0250-20261128.json).
 
+## Full consumer follow-up on the same SDK
+
+The managed-terminal implementation is retained as **unselected source**. The
+interface owner reports incomplete checked capture/latent-callable facts at the
+public Task boundary. A concrete composition was also checked at the normal
+4 GiB limit: it reached that memory limit and was killed (`oom=1`, `oom_kill=1`)
+after 49.886s. No Nomo PTY runtime, approval, cancellation or retained-Host capture
+is accepted. Its 14 product-file edits were preserved in an exact patch and
+removed from the normal entry; current source remains the checked 112-module
+baseline. The companion positive observer is unexecuted.
+
+The **original full continuous-output consumer** was separately rechecked on
+0.25.0. All 472 source hashes, four algorithm/data files and the original
+2,555,904-byte/idle/cancellation/restore oracle match the retained earlier source.
+It still reports missing `read` latent facts, a captured free-parameter binding
+and an escaping ProcessCapture action. Check: 39.707s, peak 2,893,598,720 bytes,
+no OOM. Its runtime oracle was not run because compilation failed.
+
+The original native read/edit/check/Git/chat/restore scenario was run unchanged
+through the normal entry. It again stops at cumulative Tokens(131072), after
+two local synthetic responses reporting 100,020 tokens each. Both HTTP requests
+advertise max_tokens=131072. Reading succeeds; editing/check/Git/resume are not
+reached, and note.txt remains unchanged. All 115 native Host requests pair and
+succeed; the enclosing run fails with settled local work and no cleanup errors.
+This run's worker no longer exists. No real provider was called or failed effect
+replayed. Installed CLI/interpreter source still couples the cumulative budget,
+ContextTokens and provider output cap; in-loop compaction is not implemented.
+
+Only ENG-PTY-001 is complete. ENG-PTY-002–005 and ENG-DELIVERY-006 remain open on
+these precise results. ENG-DELIVERY-007's real coding workflow, representative
+8/10 tasks and PTY lifecycle acceptance have not run on a usable PTY candidate;
+this is not a release candidate or a distribution handoff.
+
+[Concrete-owner source and check](examples/native-project/candidates/managed-terminal-concrete-owner-0250.md),
+[unchanged original capture recheck](examples/native-project/candidates/native-output-capture-ioc-0250.json),
+[original token-limit consumer](examples/native-project/limits-0250-20261128.json).
+
 # Current development scripts, 2026-11-28
 
 The scripts directory is reduced from 120 files to 21 top-level scripts plus one
