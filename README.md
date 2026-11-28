@@ -7,7 +7,12 @@ owned by Etas modules. `scripts/nomo-native` is an alias for the same entry.
 
 ## Start a project
 
-Use the existing Docker image and installed official **Etas 0.24.13 / std 0.9.0**.
+Use the existing Docker image and installed official **Etas 0.25.0 / std 0.11.0**.
+After upgrading, `/quit` any old resident Host before starting the updated
+application; detaching keeps its old code and SDK alive. The previous 0.24.13
+binary/SDK remain installed for rollback. Nomo's own managed-PTY commands are
+being integrated; the SDK upgrade alone does not add them to the existing entry.
+
 Set `MINIMAX_API_KEY` in your shell, then open an existing project directory:
 
 ```sh
@@ -53,7 +58,8 @@ Commands use JSON arrays, preserving argument boundaries:
 
 Git: `/git status`, `/git diff`, `/git log`, `/git branches`, `/git init`,
 `/git branch NAME`, `/git switch NAME`. `/help` documents commit arguments.
-Native command execution currently uses pipes; the upstream process API has no PTY.
+Native command execution currently uses pipes. The selected SDK now provides
+[managed PTY](https://github.com/etas-project/etas/tree/20d9324e9ceef0d92f61d05ed981a3b7a60ecffb/examples/managed_pty); Nomo's own terminal workflow remains in progress.
 
 Ctrl+P then Ctrl+Q detaches the terminal while the project's Etas Host stays
 running. Run the same project command without startup options to reconnect.
@@ -162,9 +168,9 @@ removed. Etas owns current history persistence and recovery. Historical format p
 
 ```sh
 ./scripts/container-build.sh
-./scripts/etas-02413-official-container.sh prepare
-./scripts/etas-02413-official-container.sh build
-./scripts/etas-02413-official-container.sh verify
+./scripts/etas-0250-official-container.sh prepare
+./scripts/etas-0250-official-container.sh build
+./scripts/etas-0250-official-container.sh verify
 python3 -B scripts/check-architecture.py
 python3 -B tests/file_consolidation_probe.py
 python3 -B tests/native_worker_probe.py

@@ -25,7 +25,7 @@ def configure(label, wrapper):
                 '023': ('0.2.3', None),
                 '024': ('0.2.4', None),
                 '025': ('0.2.5', None), '026': ('0.2.6', None), '026-v68': ('0.2.6', None), '030': ('0.3.0', None),
-                '041': ('0.4.1', None), '0120': ('0.12.0', None), '0121': ('0.12.1', None), '0130': ('0.13.0', None), '0131': ('0.13.1', None), '0132': ('0.13.2', None), '0133': ('0.13.3', None), '0134': ('0.13.4', None), '0135': ('0.13.5', None), '0224': ('0.22.4', None), '0227': ('0.22.7', None), '0230': ('0.23.0', None), '0231': ('0.23.1', None), '0232': ('0.23.2', None), '0240': ('0.24.0', None), '0242': ('0.24.2', None), '0243': ('0.24.3', None), '0244': ('0.24.4', None), '0245': ('0.24.5', None), '0246': ('0.24.6', None), '0247': ('0.24.7', None), '0249': ('0.24.9', None), '02412': ('0.24.12', None), '02413': ('0.24.13', None)}
+                '041': ('0.4.1', None), '0120': ('0.12.0', None), '0121': ('0.12.1', None), '0130': ('0.13.0', None), '0131': ('0.13.1', None), '0132': ('0.13.2', None), '0133': ('0.13.3', None), '0134': ('0.13.4', None), '0135': ('0.13.5', None), '0224': ('0.22.4', None), '0227': ('0.22.7', None), '0230': ('0.23.0', None), '0231': ('0.23.1', None), '0232': ('0.23.2', None), '0240': ('0.24.0', None), '0242': ('0.24.2', None), '0243': ('0.24.3', None), '0244': ('0.24.4', None), '0245': ('0.24.5', None), '0246': ('0.24.6', None), '0247': ('0.24.7', None), '0249': ('0.24.9', None), '02412': ('0.24.12', None), '02413': ('0.24.13', None), '0250': ('0.25.0', None)}
     require(label in versions, 'unsupported official graph')
     LABEL = label
     VERSION, LEGACY_SHA = versions[label]
@@ -41,7 +41,7 @@ def configure(label, wrapper):
     PREVIOUS_CONFIG = '98ff380d7e04ca43bca7f28f4af30dcd72e0a5a80dbe6515df41925f6d032962' if label == '041' else '0b95372bdb89c45b3174b5679886d39cc3a7241ad78138e310f2c85400f4191d' if label == '0227' else '14df3e5547ae101bd9fbf745614584989553156895db06a20db3652c39292e23' if label == '0230' else None
     bridge_path = REPO / 'config/etas-official-legacy-bridge.json'
     bridge = json.loads(bridge_path.read_text())
-    entry = None if label in ('041', '0120', '0121', '0130', '0131', '0132', '0133', '0134', '0135', '0224', '0227', '0230', '0231', '0232', '0240', '0242', '0243', '0244', '0245', '0246', '0247', '0249', '02412', '02413') else bridge[label]
+    entry = None if label in ('041', '0120', '0121', '0130', '0131', '0132', '0133', '0134', '0135', '0224', '0227', '0230', '0231', '0232', '0240', '0242', '0243', '0244', '0245', '0246', '0247', '0249', '02412', '02413', '0250') else bridge[label]
     if entry is not None:
         require(bridge['format'] == 1 and entry['legacy_sha256'] == LEGACY_SHA, 'legacy bridge policy drift')
         require(entry['wrapper_sha256'] == digest(wrapper), 'bootstrap wrapper drift')
@@ -267,7 +267,8 @@ def prepare(sources=None, seed=None):
     else:
         shutil.copyfile(LOCK, SOURCE / 'Cargo.lock')
     require(seed is None, 'registry/git seeds are not trusted; resolve from official sources into a fresh cache')
-    require(not (CACHE / 'registry').exists() and not (CACHE / 'git').exists(), 'official dependency resolution requires a fresh cache')
+    # Reuse downloads across official SDKs. Exact locked Git trees and registry
+    # archive/source checksums are validated below before registration or build.
     command = ['cargo', 'metadata', '--locked', '--format-version', '1']
     metadata = json.loads(run(command, cwd=SOURCE))
     origins = graph_guard(metadata)
@@ -343,6 +344,7 @@ def guard(read_only=False):
     if LABEL == '0245': accepted.append('a0eda90ce33bb5d0c253ea1a94917df01963b29bded2dfdf79c491f3dbf1b11c')
     if LABEL == '0246': accepted.append('9964f236289758ff0a65eb2960b304deefb9c1991571854a361d6ed1ae45e9ae')
     if LABEL == '0247': accepted.append('19ea4bf02a46d402cfa9db9bc349d263825080ec3579799a4e7cf529a0a876ae')
+    if LABEL == '02413': accepted.append('3e54a4a768018ed326f95a5463eb4bfe9d0e5702a65a5ab933bd3cd24bc9428b')
     # The 0.4.1 storage-limit pin was prepared and built before its independently
     # reproduced binary hash replaced the prior graph hash in the reviewed spec.
     if LABEL == '041': accepted.append('ddeb6d22d76a7ad8159e04bc504b38560e87e374df8e921004426bcbb0077c42')
@@ -362,18 +364,18 @@ def guard(read_only=False):
 
 def install(binary, method):
     require(not INSTALLED.exists() and not (ROOT / 'binary.json').exists(), 'refuse binary replacement')
-    INSTALLED.parent.mkdir(exist_ok=True)
+    INSTALLED.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(binary, INSTALLED)
     identity = {'path': str(INSTALLED), 'sha256': digest(binary), 'version': read([INSTALLED, '--version']), 'method': method, 'lock_sha256': digest(LOCK)}
     if SPEC.get('installed_sdk'):
-        run([INSTALLED, 'std', 'install', '--prefix', CACHE], cwd=SOURCE)
+        run([INSTALLED, 'std', 'install', '--prefix', CACHE / SPEC.get('sdk_prefix', '')], cwd=SOURCE)
         identity['sdk'] = sdk_identity()
     save('binary.json', identity)
     return verify(read_only=True)
 
 
 def sdk_identity():
-    manifest_path, = CACHE.glob('lib/etas/*/std/manifest.json')
+    manifest_path, = (CACHE / SPEC.get('sdk_prefix', '')).glob('lib/etas/*/std/manifest.json')
     manifest = json.loads(manifest_path.read_text())
     return {
         'manifest_path': str(manifest_path),

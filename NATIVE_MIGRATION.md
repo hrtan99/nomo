@@ -1,3 +1,28 @@
+# Current SDK and managed-terminal slice, 2026-11-28
+
+The normal selector now uses the complete unmodified official CLI 0.25.0 graph
+at `20d9324`, with std 0.11.0. The SDK is installed at the independent prefix
+`/home/nomo/.cargo/etas-0250-release/install`; the original 0.24.13 binary/SDK
+remain unchanged and pass their original identity verification. Old resident
+Hosts must be closed with `/quit` before using updated application code. Detach
+retains their original program and SDK; no existing Host was terminated here.
+
+ENG-PTY-001 passes: standard release build (one Cargo job, 4 CPU / 6 GiB,
+19m46s), unchanged official managed_pty example on the installed SDK (26 paired
+successful requests, 22 reads, resize to 120x40, observed code 7 and settled
+cleanup), and all 112 Nomo sources (zero diagnostics in 38.369s). Native execution
+and source checking retain 4 CPU / 4 GiB / 256 PID. Peak build usage was not
+measured. No real provider request or source patch to the compiler is involved.
+
+This qualifies the SDK and official consumer. Nomo's TerminalControl boundary,
+live owner, model/user tools, continuous archive, long-task budget recheck and
+release-candidate acceptance remain ENG-PTY-002 through ENG-DELIVERY-007.
+Current Nomo process tools still use pipes. The SDK having PTY does not establish
+fresh-Host reconnection or Nomo's own PTY workflow. Earlier sections below are
+historical scoped evidence, including superseded module/file counts.
+
+[Exact SDK slice evidence](examples/native-project/managed-pty-sdk-0250-20261128.json).
+
 # Current development scripts, 2026-11-28
 
 The scripts directory is reduced from 120 files to 21 top-level scripts plus one
