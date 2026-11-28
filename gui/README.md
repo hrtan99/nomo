@@ -1,4 +1,4 @@
-# Nomo GUI — Etas terminal presentation module
+# Nomo GUI — Nocturne
 
 This is an independent **Etas** package. `state.es` owns presentation values and
 event updates; `view.es` computes layout, cards, directed links and animation
@@ -8,10 +8,31 @@ The existing Nomo CLI entry is unchanged.
 
 ![Preview rendered from actual Etas output](preview.gif)
 
-The GIF plays eight frames exported by Etas at an illustrative 150 ms interval.
+The GIF plays 64 frames exported by Etas at an illustrative 80 ms interval.
 It demonstrates the renderer, **not working native timer playback**. The data is
 explicitly synthetic. No real multi-agent scheduler or live conversation feed is
 connected to this package.
+
+## Visual language
+
+Nocturne uses a charcoal canvas, warm ivory type, copper focus and jade completion
+marks. The header pairs a small geometric monogram with a widely spaced wordmark.
+Subtle rules and generous spacing establish hierarchy without enclosing every
+section in a border. The dim dot field gives the topology a spatial reference.
+
+The left column is a compact mission index: purpose, ensemble and recent signals.
+The larger right canvas is the working graph. Agents follow dependency columns;
+branches share a junction and converge into directional links. The selected
+agent receives a warm surface and a matching index highlight. Details and output
+sit below the graph in a quiet two-column reading area. A narrow viewport shifts
+to retain the selected agent, counting other nodes outside the visible area.
+
+Motion has two meanings: a short copper light tail travels **toward a working
+agent**, and its status dot breathes slowly. The trails have independent phases
+and a pause between passes. Complete and waiting nodes remain still. There are
+no animated context gauges, fabricated throughput charts or flashing text.
+Context bars show the supplied percentage; animation never changes that value.
+The static entry is also the motion-free preview.
 
 ## Run
 
@@ -20,11 +41,11 @@ and Nomo Docker image:
 
 ```sh
 ./gui/run --demo
-./gui/run --demo --agent review --columns 120 --rows 48
+./gui/run --demo --agent review --columns 132 --rows 48
 ./gui/run --help
 ```
 
-Enlarge the terminal to at least 120 columns × 48 rows for the default preview.
+Enlarge the terminal to at least 132 columns × 48 rows for the default preview.
 `--columns` and `--rows` set a different viewport, with a minimum of 100 × 44.
 This is a static frame that returns to the shell; the selected agent is chosen
 by `--agent`, not by live keyboard navigation. The preview shows a left-hand
@@ -40,7 +61,7 @@ etas --no-config --cache off run ./gui --flow main --profile preview --allow-eff
 Export actual animation frames without a timer (ANSI frames separated by U+000C):
 
 ```sh
-./gui/run --demo --export-frames --frames 8 > /tmp/nomo-gui.frames
+./gui/run --demo --export-frames --frames 64 > /tmp/nomo-gui.frames
 ```
 
 The native timed entry is retained for the Host fix:
@@ -65,11 +86,13 @@ The `Status` enum distinguishes waiting, working, complete, blocked and failed.
 Call `compose(state, size, selected_id)` after a state, selection or size change.
 Output `scene.background` once, then `animate(scene, tick)` on each tick. Animation
 only changes link particles and working indicators. It neither advances tasks
-nor invents progress. Each tick restores the previous particle cell, paints its
-new position and updates the working indicators, without clearing the screen or
-recomputing layout. Cards use two stable lanes; **only explicit links** imply
-dependencies. Recomposition currently paints the entire background; diffing
-changed dashboards is not implemented.
+nor invents progress. Each tick restores the previous three-cell trails before
+painting the new light tails, including shared junctions, and updates the
+breathing indicators without clearing the screen or recomputing layout. **Only
+explicit links** imply dependencies. Cyclic/unresolved nodes share an unranked
+lane; the layout does not turn their links into scheduling authority.
+Recomposition currently paints the entire background; diffing changed dashboards
+is not implemented. Call animation ticks sequentially after drawing a background.
 
 Until terminal-cell width exists in std, field clipping uses a conservative
 two-column allowance for non-ASCII scalars. This can truncate combining/emoji

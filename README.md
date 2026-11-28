@@ -5,7 +5,7 @@ The default entry runs the Etas application: conversation selection, history,
 context projection, model tools, reviewed edits, Git and process operations are
 owned by Etas modules. `scripts/nomo-native` is an alias for the same entry.
 
-An independent [Etas GUI module](gui/README.md) provides a terminal dashboard
+An independent [Etas Nocturne TUI module](gui/README.md) provides a terminal dashboard
 preview with agent topology and exported animation frames: `./gui/run --demo`.
 It is not connected to live agents yet; native timed playback and keyboard/resize
 interaction await the [listed Host capabilities](gui/UPSTREAM_TERMINAL_API.md).

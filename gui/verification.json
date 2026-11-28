@@ -13,28 +13,43 @@
     "diagnostics": 0
   },
   "render": {
-    "command": "./gui/run --demo --export-frames --frames 8",
+    "command": "./gui/run --demo --export-frames --frames 64",
     "exit": 0,
-    "exported_frames": 8,
+    "exported_frames": 64,
     "viewport": [
-      120,
+      132,
       48
     ],
     "bounds_checked": true,
-    "preview": "GIF assembled from actual ANSI Console output; playback timing is illustrative, not native Clock evidence"
+    "preview": "GIF assembled from actual Etas ANSI Console output at 80 ms/frame; illustrative playback, not native Clock evidence"
   },
   "native_clock": {
     "entry": "gui.main.animated",
     "exit": 3,
     "code": "analysis::MissingHostHandler",
     "message": "missing Phase 1 host service for Time",
-    "stage": "entry readiness; no frame or sleep executed"
+    "stage": "entry readiness; no frame or sleep executed",
+    "observation_commit": "a9b15a5",
+    "rerun": false,
+    "note": "Existing Host limitation; this design pass verifies deterministic exported frames only."
   },
   "real_model_requests": 0,
   "live_agent_feed": "not connected",
   "source_sha256": {
-    "gui/src/gui/main.es": "a1cfb1455579ef5f0cafb1a98d1ec054d276e37443b89fa82f52e9136d338dbf",
+    "gui/src/gui/main.es": "b548ee140ee282b230b79aa1a3500634551f11aae89f1037e269aaafef9bb642",
     "gui/src/gui/state.es": "c75eda87b26fff6cb661a9f3a94edebc7c48aa9a4cd4e72ad737e053f489d22b",
-    "gui/src/gui/view.es": "32a753497d28fb18f455fde7f3c71d7030ce6b098a712e5be2c2a83bfb588ae0"
+    "gui/src/gui/view.es": "9e09d05e85dfac75f690cd6649c2c7782bd14eb7ccd987850b1a9c91127bb837"
+  },
+  "design": "Nocturne: charcoal, ivory, copper and jade; dependency layout, focus viewport, comet trails and breathing working indicators",
+  "compact_view": {
+    "command": "./gui/run --demo --agent review --columns 100 --rows 44",
+    "exit": 0,
+    "viewport": [
+      100,
+      44
+    ],
+    "bounds_checked": true,
+    "selected_agent": "review",
+    "selection_kept_visible": true
   }
 }

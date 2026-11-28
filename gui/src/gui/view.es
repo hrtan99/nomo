@@ -1,7 +1,8 @@
 module gui.view;
 
 import gui.state.{Agent, Dashboard, Status, status_text};
-import std.text.{TextBuilder, chars, from_usize, pad_end};
+import std.collections.Map;
+import std.text.{TextBuilder, chars, from_usize, pad_end, pad_start};
 
 public type Size = {
     columns: usize,
@@ -14,63 +15,106 @@ public type Point = {
 type Card = {
     value: Agent,
     at: Point,
-    width: usize
+    width: usize,
+    ordinal: usize
+};
+type Layer = {
+    id: string,
+    column: usize
 };
 type Cell = {
     at: Point,
     glyph: string
 };
+type Wire = {
+    at: Point,
+    left: bool,
+    right: bool,
+    up: bool,
+    down: bool,
+    tip: bool
+};
 type Trail = {
     cells: Array<Cell>,
-    color: string,
-    active: bool
+    phase: usize
+};
+type Pulse = {
+    at: Point,
+    surface: string,
+    phase: usize
 };
 
 public type Scene = {
     background: string,
     private trails: Array<Trail>,
-    private spinners: Array<Point>,
+    private pulses: Array<Pulse>,
 };
 
 flow escape() -> string {
     return "\u{1b}[";
 }
 
-flow foreground(color: string) -> string {
-    return escape() + "38;2;" + color + "m";
+flow base() -> string {
+    return "15;20;24";
 }
 
-flow position(at: Point) -> string {
-    return escape() + from_usize(at.y) + ";" + from_usize(at.x) + "H";
+flow panel() -> string {
+    return "20;26;30";
 }
 
-flow muted() -> string {
-    return "112;132;160";
+flow selected_surface() -> string {
+    return "36;32;29";
 }
 
-flow blue() -> string {
-    return "128;184;255";
+flow ink() -> string {
+    return "228;225;214";
 }
 
-flow green() -> string {
-    return "177;216;139";
+flow secondary() -> string {
+    return "147;162;170";
+}
+
+flow quiet() -> string {
+    return "102;121;131";
+}
+
+flow rule() -> string {
+    return "49;66;74";
+}
+
+flow copper() -> string {
+    return "227;172;130";
+}
+
+flow jade() -> string {
+    return "139;193;174";
 }
 
 flow status_color(status: Status) -> string {
     return match status {
-        Status.Working => green(),
-        Status.Complete => "125;210;180",
-        Status.Blocked => "240;197;116",
-        Status.Failed => "245;137;147",
-        Status.Waiting => muted(),
+        Status.Working => copper(),
+        Status.Complete => jade(),
+        Status.Blocked => "223;191;113",
+        Status.Failed => "224;140;146",
+        Status.Waiting => quiet(),
     };
 }
 
-// Until std provides terminal-cell width, use a conservative upper bound of
-// two columns per non-ASCII scalar. Never treat Unicode byte length as columns.
-// The fallback may truncate early (emoji/combining sequences); it is not wcwidth.
+flow status_glyph(status: Status) -> string {
+    return match status {
+        Status.Complete => "◇",
+        Status.Working => "●",
+        Status.Waiting => "○",
+        Status.Blocked => "!",
+        Status.Failed => "×",
+    };
+}
+
+// Conservative clipping until std exposes terminal display-column measurement.
+// It deliberately does not claim exact grapheme or emoji terminal widths.
 flow clipped(text: string, columns: usize) -> string {
     var result = TextBuilder.new();
+    var shortened = TextBuilder.new();
     var used: usize = 0;
     for scalar in chars(text) {
         let code = scalar.to_u32();
@@ -83,12 +127,23 @@ flow clipped(text: string, columns: usize) -> string {
             2
         };
         if used + width > columns {
-            break;
+            return if columns >= 2 { shortened.build() + "…" } else { "" };
         }
         result.append_char(scalar);
         used = used + width;
+        if used + 2 <= columns {
+            shortened = result;
+        }
     }
     return result.build();
+}
+
+flow number(value: usize) -> string {
+    return pad_start(from_usize(value), 2, '0');
+}
+
+flow key(at: Point) -> string {
+    return from_usize(at.x) + ":" + from_usize(at.y);
 }
 
 type Painter = {
@@ -104,11 +159,33 @@ impl Painter {
         };
     }
 
-    flow put(var self, x: usize, y: usize, text: string, color: string) -> unit {
-        self.append(position(Point {
-            x,
-            y
-        }) + foreground(color) + text);
+    flow put(
+        var self,
+        x: usize,
+        y: usize,
+        text: string,
+        color: string,
+        surface: string = base(),
+        bold: bool = false
+    ) -> unit {
+        self.append(
+            escape() + from_usize(y) + ";" + from_usize(x) + "H"
+                + escape() + "0;38;2;" + color + ";48;2;" + surface + "m"
+                + (if bold {
+                escape() + "1m"
+            } else {
+                ""
+            }) + text
+        );
+    }
+
+    flow fill(var self, x: usize, y: usize, width: usize, height: usize, surface: string) -> unit {
+        let line = pad_end("", width, ' ');
+        var row: usize = 0;
+        while row < height {
+            self.put(x, y + row, line, ink(), surface);
+            row = row + 1;
+        }
     }
 
     flow horizontal(var self, x: usize, y: usize, width: usize, color: string) -> unit {
@@ -116,342 +193,570 @@ impl Painter {
     }
 
     flow vertical(var self, x: usize, y: usize, height: usize, color: string) -> unit {
-        var offset: usize = 0;
-        while offset < height {
-            self.put(x, y + offset, "│", color);
-            offset = offset + 1;
+        var row: usize = 0;
+        while row < height {
+            self.put(x, y + row, "│", color);
+            row = row + 1;
         }
-    }
-
-    flow box(var self, at: Point, width: usize, height: usize, color: string) -> unit {
-        self.put(at.x, at.y, "╭" + pad_end("", width - 2, '─') + "╮", color);
-        self.vertical(at.x, at.y + 1, height - 2, color);
-        self.vertical(at.x + width - 1, at.y + 1, height - 2, color);
-        self.put(at.x, at.y + height - 1, "╰" + pad_end("", width - 2, '─') + "╯", color);
     }
 }
 
-// Two lanes preserve input order. Layout changes never imply a new dependency.
-flow cards(state: Dashboard, size: Size) -> Array<Card> {
-    let lane = (size.columns - 36) / 2;
-    return state.agents.iter().enumerate().map(
-        pair => {
-            let (index, agent) = pair;
-            let column = index % 2;
-            let row = index / 2;
-            return Card {
-                value = agent,
-                at = Point {
-                    x = 37 + column * lane,
-                    y = 9 + row * 8
-                },
-                width = lane - 5
-            };
+// Dependency layers, not hard-coded agent identities or input-array positions.
+// A cycle has no dependency rank; its remaining nodes share an unranked lane.
+flow layers(state: Dashboard) -> Array<Layer> {
+    var placed: Array<Layer> = [];
+    var remaining = state.agents;
+    while !remaining.is_empty() {
+        let ready = remaining.retain(
+            item => state.links.retain(link => link.target == item.id)
+                .iter().all(link => placed.iter().any(parent => parent.id == link.source))
+        );
+        if ready.is_empty() {
+            return placed.extend(remaining.iter().map(item => Layer {
+                id = item.id,
+                column = 0
+            }).collect());
         }
-    ).collect();
-}
-
-// Routes are computed once. Each animation tick restores one cell and paints
-// one cell per active edge; no full-screen clearing or layout work per tick.
-flow route(source: Card, target: Card) -> Array<Cell> {
-    var cells: Array<Cell> = [];
-    let start = Point {
-        x = source.at.x + source.width / 2,
-        y = source.at.y + 5
-    };
-    let end = Point {
-        x = target.at.x + target.width / 2,
-        y = target.at.y - 1
-    };
-    if end.y >= start.y {
-        let middle = start.y + 1;
-        var y = start.y;
-        while y <= middle {
-            cells = cells.push(Cell {
-                at = Point {
-                    x = start.x,
-                    y
-                },
-                glyph = "│"
+        for item in ready {
+            let parents = state.links.retain(link => link.target == item.id);
+            let column = parents.iter().map(
+                link => placed.iter().find(parent => parent.id == link.source)
+                    .unwrap().column + 1
+            ).max().unwrap_or(0);
+            placed = placed.push(Layer {
+                id = item.id,
+                column
             });
-            y = y + 1;
         }
-        var x = start.x;
-        while x != end.x {
-            x = if x < end.x {
-                x + 1
+        remaining = remaining.retain(item => !placed.iter().any(layer => layer.id == item.id));
+    }
+    return placed;
+}
+
+flow cards(state: Dashboard, size: Size, selected: string) -> Array<Card> {
+    let positions = layers(state);
+    let columns = positions.iter().map(item => item.column).max().unwrap_or(0) + 1;
+    let available = size.columns - 40;
+    let capacity = (available + 8) / 24;
+    let shown = if columns < capacity {
+        columns
+    } else {
+        capacity
+    };
+    let focused_column = match positions.iter().find(item => item.id == selected) {
+        Some(item) => item.column,
+        None() => 0,
+    };
+    let first_column = if focused_column >= shown {
+        focused_column + 1 - shown
+    } else {
+        0
+    };
+    let width = (available - (shown - 1) * 8) / shown;
+    let height = size.rows - 29;
+    let vertical_capacity = height / 7;
+    var placed: Array<Card> = [];
+    for (index, item) in state.agents.iter().enumerate() {
+        let column = positions.iter().find(layer => layer.id == item.id).unwrap().column;
+        if column < first_column || column >= first_column + shown {
+            continue;
+        }
+        let lane = positions.retain(layer => layer.column == column);
+        let ordinal = lane.iter().position(layer => layer.id == item.id).unwrap();
+        let focused_row = lane.iter().position(layer => layer.id == selected).unwrap_or(0);
+        let first_row = if focused_row >= vertical_capacity {
+            focused_row + 1 - vertical_capacity
+        } else {
+            0
+        };
+        if ordinal < first_row || ordinal >= first_row + vertical_capacity {
+            continue;
+        }
+        let count = if lane.len() < vertical_capacity {
+            lane.len()
+        } else {
+            vertical_capacity
+        };
+        placed = placed.push(
+            Card {
+                value = item,
+                at = Point {
+                    x = 37 + (column - first_column) * (width + 8),
+                    y = 13 + height * (
+                        (ordinal - first_row) * 2
+                            + 1
+                    ) / (count * 2) - 2
+                },
+                width,
+                ordinal = index + 1,
+            }
+        );
+    }
+    return placed;
+}
+
+flow segment(points: Array<Point>, end: Point) -> Array<Point> {
+    var result = points;
+    var at = result.iter().last().unwrap();
+    while at.x != end.x {
+        at = at {
+            x = if at.x < end.x {
+                at.x + 1
             } else {
-                x - 1
-            };
-            cells = cells.push(Cell {
-                at = Point {
-                    x,
-                    y = middle
-                },
-                glyph = "─"
-            });
-        }
-        y = middle;
-        while y < end.y {
-            y = y + 1;
-            cells = cells.push(Cell {
-                at = Point {
-                    x = end.x,
-                    y
-                },
-                glyph = "│"
-            });
-        }
-        cells = cells.push(Cell {
-            at = end,
-            glyph = "▼"
-        });
-        return cells;
+                at.x - 1
+            }
+        };
+        result = result.push(at);
     }
-    // Same-row and back links use the gap above the cards, without drawing
-    // through node text. The direction remains explicit at the target.
+    while at.y != end.y {
+        at = at {
+            y = if at.y < end.y {
+                at.y + 1
+            } else {
+                at.y - 1
+            }
+        };
+        result = result.push(at);
+    }
+    return result;
+}
+
+flow route(source: Card, target: Card) -> Array<Point> {
+    let end = Point {
+        x = target.at.x - 1,
+        y = target.at.y + 2
+    };
+    let start = Point {
+        x = source.at.x + source.width,
+        y = source.at.y + 2
+    };
+    if end.x > start.x {
+        let middle = (start.x + end.x) / 2;
+        let points = segment([start], Point {
+            x = middle,
+            y = start.y
+        });
+        return segment(segment(points, Point {
+            x = middle,
+            y = end.y
+        }), end);
+    }
+    // Back links travel around the cards, not through their labels.
+    let begin = Point {
+        x = source.at.x - 1,
+        y = start.y
+    };
     let top = if source.at.y < target.at.y {
         source.at.y - 2
     } else {
         target.at.y - 2
     };
-    let left = source.at.x - 2;
-    var y = source.at.y + 2;
-    cells = cells.push(Cell {
-        at = Point {
-            x = source.at.x - 1,
-            y
+    let points = segment([begin], Point {
+        x = begin.x - 1,
+        y = top
+    });
+    let across = segment(points, Point {
+        x = end.x - 1,
+        y = top
+    });
+    return segment(segment(across, Point {
+        x = end.x - 1,
+        y = end.y
+    }), end);
+}
+
+flow connect(wire: Wire, neighbor: Option<Point>) -> Wire {
+    return match neighbor {
+        Some(at) => wire {
+            left = wire.left || at.x < wire.at.x,
+            right = wire.right || at.x > wire.at.x,
+            up = wire.up || at.y < wire.at.y,
+            down = wire.down || at.y > wire.at.y,
         },
-        glyph = "─"
-    });
-    while y > top {
-        cells = cells.push(Cell {
-            at = Point {
-                x = left,
-                y
-            },
-            glyph = "│"
-        });
-        y = y - 1;
+        None() => wire,
+    };
+}
+
+flow wire_glyph(wire: Wire) -> string {
+    if wire.tip {
+        return "›";
     }
-    var x = left;
-    while x != end.x {
-        cells = cells.push(Cell {
-            at = Point {
-                x,
-                y = top
-            },
-            glyph = "─"
-        });
-        x = if x < end.x {
-            x + 1
+    return match (wire.left, wire.right, wire.up, wire.down) {
+        (true, true, true, true) => "┼",
+        (true, true, true, false) => "┴",
+        (true, true, false, true) => "┬",
+        (true, false, true, true) => "┤",
+        (false, true, true, true) => "├",
+        (true, false, true, false) => "╯",
+        (true, false, false, true) => "╮",
+        (false, true, true, false) => "╰",
+        (false, true, false, true) => "╭",
+        _ => if wire.up || wire.down {
+            "│"
         } else {
-            x - 1
+            "─"
+        },
+    };
+}
+
+flow add_route(grid: Map<string, Wire>, points: Array<Point>) -> Map<string, Wire> {
+    var result = grid;
+    for (index, at) in points.iter().enumerate() {
+        let wire = result.get(key(at)).unwrap_or(
+            Wire {
+                at,
+                left = false,
+                right = false,
+                up = false,
+                down = false,
+                tip = false,
+            }
+        );
+        let previous = if index == 0 {
+            None()
+        } else {
+            points.get(index - 1)
         };
-    }
-    while y < end.y {
-        cells = cells.push(Cell {
-            at = Point {
-                x = end.x,
-                y
-            },
-            glyph = "│"
+        let connected = connect(connect(wire, previous), points.get(index + 1));
+        result = result.insert(key(at), connected {
+            tip = connected.tip || index + 1 == points.len()
         });
-        y = y + 1;
     }
-    cells = cells.push(Cell {
-        at = end,
-        glyph = "▼"
-    });
-    return cells;
+    return result;
+}
+
+flow header(input: Painter, state: Dashboard, size: Size) -> Painter {
+    var painter = input;
+    painter.put(4, 3, "▛▀▜", copper());
+    painter.put(4, 4, "▙ ▟", copper());
+    painter.put(10, 3, "n o m o", ink(), base(), true);
+    painter.put(10, 5, "N O C T U R N E", quiet());
+    painter.put(37, 3, clipped(state.project, size.columns - 64), ink());
+    painter.put(37, 5, clipped(state.title, size.columns - 58), secondary());
+    painter.put(size.columns - 19, 3, if state.demo {
+        "◇  DEMO SESSION"
+    } else {
+        "◇  OBSERVATION"
+    }, copper());
+    painter.put(size.columns - 19, 5, "AGENT WORKSPACE", quiet());
+    painter.horizontal(4, 7, size.columns - 7, rule());
+    return painter;
+}
+
+flow sidebar(input: Painter, state: Dashboard, size: Size, selected: string) -> Painter {
+    var painter = input;
+    painter.put(4, 10, "01   MISSION", quiet());
+    painter.put(4, 12, clipped(state.project, 25), ink());
+    painter.put(4, 14, clipped(state.title, 25), secondary());
+    painter.put(4, 18, "ENSEMBLE", quiet());
+    painter.put(27, 18, number(state.agents.len()), copper());
+    let activity_y = size.rows - 9;
+    let capacity = (activity_y - 20) / 3;
+    for (index, item) in state.agents.iter().take(capacity).enumerate() {
+        let y = 21 + index * 3;
+        let chosen = item.id == selected;
+        let surface = if chosen {
+            selected_surface()
+        } else {
+            base()
+        };
+        if chosen {
+            painter.fill(3, y - 1, 27, 3, surface);
+            painter.put(3, y, "▎", copper(), surface);
+        }
+        painter.put(5, y, number(index + 1), quiet(), surface);
+        painter.put(9, y, clipped(item.label, 17), if chosen {
+            ink()
+        } else {
+            secondary()
+        }, surface, chosen);
+        painter.put(28, y, status_glyph(item.status), status_color(item.status), surface);
+        painter.put(9, y + 1, status_text(item.status), status_color(item.status), surface);
+    }
+    painter.put(4, activity_y, "LAST SIGNALS", quiet());
+    let skip = if state.activity.len() > 2 {
+        state.activity.len() - 2
+    } else {
+        0
+    };
+    for (index, item) in state.activity.iter().skip(skip).enumerate() {
+        let y = activity_y + 2 + index * 2;
+        painter.put(4, y, clipped(item.time, 5), quiet());
+        painter.put(11, y, clipped(item.text, 19), secondary());
+    }
+    painter.vertical(32, 10, size.rows - 14, rule());
+    return painter;
+}
+
+flow draw_card(input: Painter, card: Card, selected: string) -> Painter {
+    var painter = input;
+    let chosen = card.value.id == selected;
+    let surface = if chosen {
+        selected_surface()
+    } else {
+        panel()
+    };
+    let accent = if chosen {
+        copper()
+    } else {
+        rule()
+    };
+    painter.fill(card.at.x, card.at.y, card.width, 6, surface);
+    painter.put(card.at.x, card.at.y, "╶──", accent, surface);
+    painter.put(card.at.x + card.width - 3, card.at.y, number(card.ordinal), quiet(), surface);
+    painter.put(
+        card.at.x + 2,
+        card.at.y + 1,
+        clipped(card.value.label, card.width - 4),
+        ink(),
+        surface,
+        chosen
+    );
+    painter.put(card.at.x + 2, card.at.y + 2, clipped(card.value.model, card.width - 4), quiet(), surface);
+    painter.put(
+        card.at.x + 2,
+        card.at.y + 3,
+        status_glyph(card.value.status),
+        status_color(card.value.status),
+        surface
+    );
+    painter.put(
+        card.at.x + 4,
+        card.at.y + 3,
+        clipped(status_text(card.value.status), card.width - 5),
+        status_color(card.value.status),
+        surface
+    );
+    match card.value.context_percent {
+        Some(value) => {
+            let maximum = card.width - 14;
+            let filled = maximum * value / 100;
+            painter.put(card.at.x + 2, card.at.y + 4, "ctx", quiet(), surface);
+            painter.put(card.at.x + 6, card.at.y + 4, pad_end("", maximum, '━'), rule(), surface);
+            painter.put(
+                card.at.x + 6,
+                card.at.y + 4,
+                pad_end("", filled, '━'),
+                if chosen {
+                    copper()
+                } else {
+                    jade()
+                },
+                surface
+            );
+            painter.put(
+                card.at.x + card.width - 6,
+                card.at.y + 4,
+                from_usize(value) + "%",
+                secondary(),
+                surface
+            );
+        },
+        None() => {
+            painter.put(card.at.x + 2, card.at.y + 4, "context  —", quiet(), surface);
+        },
+    }
+    return painter;
+}
+
+flow dossier(input: Painter, state: Dashboard, size: Size, selected: string) -> Painter {
+    var painter = input;
+    let top = size.rows - 12;
+    let split = 37 + (size.columns - 40) / 2;
+    let left_width = split - 40;
+    painter.horizontal(37, top - 1, size.columns - 40, rule());
+    painter.put(37, top + 1, "03   IN FOCUS", quiet());
+    painter.put(split + 3, top + 1, "RECENT OUTPUT", quiet());
+    painter.vertical(split, top + 3, 6, rule());
+    match state.agents.iter().find(item => item.id == selected) {
+        Some(item) => {
+            painter.put(37, top + 3, clipped(item.label, left_width), ink(), base(), true);
+            painter.put(37, top + 5, clipped(item.task, left_width), secondary());
+            painter.put(37, top + 7, clipped(item.branch, left_width), copper());
+            for (index, line) in item.output.iter().take(3).enumerate() {
+                painter.put(split + 3, top + 3 + index * 2, "›", copper());
+                painter.put(
+                    split + 5,
+                    top + 3 + index * 2,
+                    clipped(line, size.columns - split - 8),
+                    secondary()
+                );
+            }
+        },
+        None() => {
+            painter.put(37, top + 4, "Select an agent to inspect its work.", secondary());
+        },
+    }
+    return painter;
 }
 
 public flow compose(state: Dashboard, size: Size, selected: string) -> Scene {
     var painter = Painter {
         text = TextBuilder.new()
     };
-    painter.append(escape() + "48;2;25;32;44m" + escape() + "2J");
-    painter.put(3, 2, "nomo", "234;241;251");
-    painter.put(10, 2, clipped(state.project, size.columns - 38), blue());
-    painter.put(
-        size.columns - 22,
-        2,
-        if state.demo {
-            "DEMO / synthetic data"
-        } else {
-            "APPLICATION SNAPSHOT"
-        },
-        "240;197;116"
-    );
-    painter.put(3, 4, clipped(state.title, size.columns - 6), "210;222;239");
-    painter.horizontal(3, 6, size.columns - 5, muted());
-    painter.vertical(32, 8, size.rows - 11, muted());
-    painter.put(3, 8, "AGENTS", blue());
-    for (index, agent) in state.agents.iter().enumerate() {
-        let y = 10 + index * 2;
-        if y >= 23 {
-            break;
-        }
-        painter.put(3, y, if agent.id == selected {
-            "▸"
-        } else {
-            " "
-        }, blue());
-        painter.put(5, y, clipped(agent.label, 13), status_color(agent.status));
-        painter.put(19, y, status_text(agent.status), status_color(agent.status));
-    }
-    painter.horizontal(3, 24, 26, muted());
-    painter.put(3, 26, "ACTIVITY", blue());
-    let visible = size.rows - 32;
-    let skip = if state.activity.len() > visible {
-        state.activity.len() - visible
-    } else {
-        0
-    };
-    for (index, item) in state.activity.iter().skip(skip).take(visible).enumerate() {
-        painter.put(3, 28 + index, clipped(item.time + " " + item.text, 26), "168;184;207");
-    }
-    painter.put(37, 8, "FLOW", blue());
+    painter.append(escape() + "48;2;" + base() + "m" + escape() + "2J");
+    painter = header(painter, state, size);
+    painter = sidebar(painter, state, size, selected);
+    painter.put(37, 10, "02   CONSTELLATION", quiet());
+    let active = state.agents.retain(item => match item.status {
+        Status.Working => true,
+        _ => false
+    }).len();
+    painter.put(size.columns - 23, 10, number(active) + " WORKING / " + number(state.agents.len()), copper());
     let detail_y = size.rows - 12;
-    let all_cards = cards(state, size);
-    let visible_cards = all_cards.retain(card => card.at.y + 5 < detail_y);
-    var trails: Array<Trail> = [];
+    var y: usize = 13;
+    while y < detail_y - 3 {
+        var x: usize = 38;
+        while x < size.columns - 4 {
+            painter.put(x, y, "·", "31;44;50");
+            x = x + 6;
+        }
+        y = y + 2;
+    }
+    let visible = cards(state, size, selected);
+    var grid: Map<string, Wire> = Map.new();
+    var moving: Array<Array<Point>> = [];
     for link in state.links {
-        let source = visible_cards.iter().find(card => card.value.id == link.source);
-        let target = visible_cards.iter().find(card => card.value.id == link.target);
-        match (source, target) {
+        match (
+            visible.iter().find(card => card.value.id == link.source),
+            visible.iter().find(card => card.value.id == link.target)
+        ) {
             (Some(source), Some(target)) => {
-                let active = match target.value.status {
-                    Status.Working => true,
-                    _ => false
-                };
-                let color = if active {
-                    green()
-                } else {
-                    muted()
-                };
-                let cells = route(source, target);
-                for cell in cells {
-                    painter.put(cell.at.x, cell.at.y, cell.glyph, color);
+                let points = route(source, target);
+                grid = add_route(grid, points);
+                match target.value.status {
+                    Status.Working => {
+                        moving = moving.push(points);
+                    },
+                    _ => (),
                 }
-                trails = trails.push(Trail {
-                    cells,
-                    color,
-                    active
-                });
             },
             _ => (),
         }
     }
-    var spinners: Array<Point> = [];
-    for card in visible_cards {
-        let color = if card.value.id == selected {
-            blue()
-        } else {
-            status_color(card.value.status)
-        };
-        painter.box(card.at, card.width, 5, color);
-        painter.put(card.at.x + 2, card.at.y + 1, clipped(card.value.label, card.width - 5), color);
-        painter.put(card.at.x + 2, card.at.y + 2, clipped(card.value.model, card.width - 4), "205;215;232");
-        let context = match card.value.context_percent {
-            Some(value) => "  ctx " + from_usize(value) + "%",
-            None() => ""
-        };
-        painter.put(
-            card.at.x + 2,
-            card.at.y + 3,
-            clipped(
-                status_text(card.value.status)
-                    + context,
-                card.width - 4
-            ),
-            status_color(card.value.status)
-        );
+    for wire in grid.values() {
+        painter.put(wire.at.x, wire.at.y, wire_glyph(wire), rule());
+    }
+    let trails = moving.iter().enumerate().map(
+        pair => {
+            let (index, points) = pair;
+            return Trail {
+                cells = points.iter().map(at => Cell {
+                    at,
+                    glyph = wire_glyph(grid.get(key(at)).unwrap())
+                }).collect(),
+                phase = index * 7
+            };
+        }
+    ).collect();
+    var pulses: Array<Pulse> = [];
+    for card in visible {
+        painter = draw_card(painter, card, selected);
         match card.value.status {
             Status.Working => {
-                spinners = spinners.push(Point {
-                    x = card.at.x + card.width - 3,
-                    y = card.at.y + 1
-                });
+                pulses = pulses.push(
+                    Pulse {
+                        at = Point {
+                            x = card.at.x + 2,
+                            y = card.at.y + 3
+                        },
+                        surface = if card.value.id == selected {
+                            selected_surface()
+                        } else {
+                            panel()
+                        },
+                        phase = card.ordinal * 3,
+                    }
+                );
             },
             _ => (),
         }
     }
-    if visible_cards.len() < all_cards.len() {
+    painter.put(37, detail_y - 2, "◇ complete   ● working   ○ waiting", quiet());
+    if visible.len() < state.agents.len() {
         painter.put(
-            35,
-            detail_y - 1,
-            "+ " + from_usize(all_cards.len() - visible_cards.len())
-                + " nodes outside this viewport",
-            muted()
+            size.columns - 23,
+            detail_y - 2,
+            "+" + from_usize(state.agents.len() - visible.len()) + " outside viewport",
+            secondary()
         );
     }
-    painter.horizontal(35, detail_y, size.columns - 37, muted());
-    match state.agents.iter().find(agent => agent.id == selected) {
-        Some(agent) => {
-            painter.put(
-                36,
-                detail_y + 1,
-                clipped(
-                    agent.label + " / " + status_text(agent.status) + " / "
-                        + agent.model,
-                    size.columns - 39
-                ),
-                status_color(agent.status)
-            );
-            painter.put(36, detail_y + 2, clipped(agent.task, size.columns - 39), "220;229;242");
-            painter.put(36, detail_y + 3, clipped("branch  " + agent.branch, size.columns - 39), blue());
-            painter.box(Point {
-                x = 35,
-                y = detail_y + 5
-            }, size.columns - 37, 5, muted());
-            painter.put(37, detail_y + 5, " OUTPUT ", blue());
-            for (index, line) in agent.output.iter().take(3).enumerate() {
-                painter.put(37, detail_y + 6 + index, clipped(line, size.columns - 41), "197;213;232");
-            }
-        },
-        None() => {
-            painter.put(36, detail_y + 2, "No agent selected", muted());
-        },
-    }
-    painter.put(
-        3,
-        size.rows - 1,
-        "Etas GUI preview  |  --agent ID selects details  |  raw key / resize API pending",
-        muted()
-    );
+    painter = dossier(painter, state, size, selected);
+    painter.horizontal(4, size.rows - 2, size.columns - 7, rule());
+    painter.put(4, size.rows - 1, "PREVIEW", copper());
+    painter.put(16, size.rows - 1, "--agent ID  select    --columns / --rows  viewport", quiet());
+    painter.put(size.columns - 18, size.rows - 1, "NOCTURNE / 01", secondary());
     return Scene {
         background = painter.text.build(),
         trails,
-        spinners
+        pulses
     };
+}
+
+flow head(trail: Trail, tick: usize) -> usize {
+    return (tick + trail.phase) % (trail.cells.len() + 8);
 }
 
 public flow animate(scene: Scene, tick: usize) -> string {
     var painter = Painter {
         text = TextBuilder.new()
     };
-    for trail in scene.trails {
-        if trail.active && !trail.cells.is_empty() {
-            let previous = if tick == 0 {
-                0
-            } else {
-                (tick - 1) % trail.cells.len()
-            };
-            let old = trail.cells.get(previous).unwrap();
-            painter.put(old.at.x, old.at.y, old.glyph, trail.color);
-            let next = trail.cells.get(tick % trail.cells.len()).unwrap();
-            painter.put(next.at.x, next.at.y, "●", "204;242;172");
+    // Restore all trails before painting any new particles, including crossings.
+    if tick > 0 {
+        for trail in scene.trails {
+            let previous = head(trail, tick - 1);
+            for offset in [0, 1, 2] {
+                if previous >= offset {
+                    match trail.cells.get(previous - offset) {
+                        Some(cell) => {
+                            painter.put(cell.at.x, cell.at.y, cell.glyph, rule());
+                        },
+                        None() => (),
+                    }
+                }
+            }
         }
     }
-    let glyph = match tick % 4 {
-        0 => "◐",
-        1 => "◓",
-        2 => "◑",
-        _ => "◒"
-    };
-    for point in scene.spinners {
-        painter.put(point.x, point.y, glyph, green());
+    for trail in scene.trails {
+        let current = head(trail, tick);
+        for offset in [2, 1, 0] {
+            if current >= offset {
+                match trail.cells.get(current - offset) {
+                    Some(cell) => {
+                        let color = match offset {
+                            0 => "242;207;165",
+                            1 => "174;136;102",
+                            _ => "101;91;76"
+                        };
+                        painter.put(cell.at.x, cell.at.y, if offset == 0 {
+                            "•"
+                        } else {
+                            cell.glyph
+                        }, color);
+                    },
+                    None() => (),
+                }
+            }
+        }
+    }
+    let breath = [
+        "113;100;80",
+        "133;113;87",
+        "155;128;95",
+        "179;146;106",
+        "202;162;118",
+        "224;180;137",
+        "239;199;157",
+        "245;211;177"
+    ];
+    for pulse in scene.pulses {
+        let phase = (tick + pulse.phase) % 32;
+        let level = if phase < 16 {
+            phase / 2
+        } else {
+            (31 - phase) / 2
+        };
+        painter.put(pulse.at.x, pulse.at.y, "●", breath.get(level).unwrap(), pulse.surface);
     }
     return painter.text.build();
 }

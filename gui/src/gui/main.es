@@ -9,85 +9,85 @@ import std.text.parse_usize;
 
 flow example() -> Dashboard {
     return Dashboard {
-        project = "nomo / auth-refresh",
-        title = "Rotate refresh tokens; reject reuse. Independent Etas GUI preview.",
+        project = "reading-room / build",
+        title = "A quieter place to read.",
         demo = true,
         agents = [
             Agent {
-                id = "planner",
-                label = "orchestrator",
-                model = "coordination",
+                id = "architect",
+                label = "architect",
+                model = "local / demo",
                 status = Status.Complete,
-                task = "Plan the API, storage and review dependencies",
-                branch = "feat/auth-refresh",
+                task = "Shape the reading experience",
+                branch = "feat/reading-room",
                 context_percent = None(),
-                output = ["Plan accepted", "Dispatched api and store"],
+                output = ["Plan accepted", "Assigned engine and storage"],
             },
             Agent {
-                id = "store",
-                label = "store",
-                model = "example model",
+                id = "storage",
+                label = "storage",
+                model = "sample model",
                 status = Status.Complete,
-                task = "Persist refresh-token rotation",
-                branch = "feat/token-store",
+                task = "Keep bookmarks and reading position",
+                branch = "feat/reading-memory",
                 context_percent = Some(23),
-                output = ["Edited src/store/tokens.es", "Storage checks passed"],
+                output = ["Saved bookmark state", "Persistence checks passed"],
             },
             Agent {
-                id = "api",
-                label = "api",
-                model = "example model",
+                id = "engine",
+                label = "engine",
+                model = "sample model",
                 status = Status.Working,
-                task = "Refresh rotates the token; reuse returns 401",
-                branch = "feat/refresh-api",
+                task = "Keep reading state uninterrupted",
+                branch = "feat/reading-engine",
                 context_percent = Some(25),
                 output = [
-                    "> Inspecting refresh and error handling",
-                    "Read src/api/refresh.es",
-                    "Working on token reuse response..."
+                    "Read document state and navigation",
+                    "Resolve the focus boundary",
+                    "Prepare the state transition"
                 ],
             },
             Agent {
                 id = "review",
                 label = "review",
-                model = "example model",
+                model = "sample model",
                 status = Status.Working,
-                task = "Review the completed storage changes",
-                branch = "review/token-store",
+                task = "Review persistence and recovery",
+                branch = "review/reading-memory",
                 context_percent = Some(7),
                 output = [
-                    "> Review store changes",
-                    "Inspecting atomic rotation",
-                    "Checking reuse invariants..."
+                    "Read the persistence changes",
+                    "Inspect recovery behavior",
+                    "Check bookmark restoration"
                 ],
             },
             Agent {
-                id = "web",
-                label = "web",
-                model = "example model",
+                id = "interface",
+                label = "interface",
+                model = "sample model",
                 status = Status.Waiting,
-                task = "Connect the UI after the API completes",
-                branch = "feat/refresh-ui",
+                task = "Compose a focused reading surface",
+                branch = "feat/reading-surface",
                 context_percent = None(),
-                output = ["Waiting for api", "No work has started"],
+                output = ["Waiting for engine", "No work has started"],
             },
         ],
         links = [
             Link {
-                source = "planner",
-                target = "store"
+                source = "architect",
+                target = "storage"
             },
             Link {
-                source = "planner",
-                target = "api"
+                source = "architect",
+                target = "engine"
             },
             Link {
-                source = "store",
+                source = "storage",
                 target = "review"
             },
             Link {
-                source = "api",
-                target = "web"
+                source = "engine",
+                target = "interface"
             },
         ],
         activity = [
@@ -97,11 +97,11 @@ flow example() -> Dashboard {
             },
             Activity {
                 time = "12:10",
-                text = "api started"
+                text = "engine started"
             },
             Activity {
                 time = "12:19",
-                text = "store complete"
+                text = "storage complete"
             },
             Activity {
                 time = "12:20",
@@ -123,11 +123,11 @@ type Options = {
 flow options(args: Array<string>) -> Result<Options, string> {
     var config = Options {
         size = Size {
-            columns = 120,
+            columns = 132,
             rows = 48
         },
         frames = 120,
-        selected = "api",
+        selected = "engine",
         demo = false,
         export_frames = false,
         help = false,
@@ -200,13 +200,13 @@ flow options(args: Array<string>) -> Result<Options, string> {
         return Err("Preview needs at least 100 columns and 44 rows; use --columns / --rows to set the viewport.");
     }
     if !example().agents.iter().any(item => item.id == config.selected) {
-        return Err("Unknown demo agent; use planner, api, store, web or review.");
+        return Err("Unknown demo agent; use architect, engine, storage, interface or review.");
     }
     return Ok(config);
 }
 
 flow usage() -> unit {
-    println("Usage: nomo-gui --demo [--agent ID] [--columns 120 --rows 48]");
+    println("Usage: nomo-gui --demo [--agent ID] [--columns 132 --rows 48]");
     println("--export-frames --frames N writes N ANSI frames, separated by form feed, without a timer.");
     println("The animated entry additionally needs the Host Clock service. Demo data is synthetic.");
 }
@@ -268,7 +268,7 @@ public flow animated(args: Array<string>) -> i32 ![
     while tick < config.frames {
         print(animate(scene, tick));
         sleep(Duration {
-            millis = 150
+            millis = 80
         });
         tick = tick + 1;
     }
