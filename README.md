@@ -12,6 +12,7 @@ After upgrading, `/quit` any old resident Host before starting the updated
 application; detaching keeps its old code and SDK alive. The previous 0.24.13
 binary/SDK remain installed for rollback. Nomo's own managed-PTY commands are
 being integrated; the SDK upgrade alone does not add them to the existing entry.
+[Installation, rollback and exact delivery gates](examples/native-project/managed-terminal-delivery-20261128.md).
 
 Set `MINIMAX_API_KEY` in your shell, then open an existing project directory:
 
