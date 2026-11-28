@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Transport only. The dashboard, layout and animation frames are all Etas.
+set -euo pipefail
+gui_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+gui_flow=main
+if [[ "${1:-}" == --animate ]]; then gui_flow=animated; shift; fi
+
+if [[ -t 1 ]]; then
+    if [[ "$gui_flow" == animated ]]; then
+        trap 'printf "\033[0m\033[?25h\033[?1049l"' EXIT
+    else
+        trap 'printf "\033[0m"' EXIT
+    fi
+fi
+
+# Reuse the repository's installed official SDK without touching its cache.
+docker run --rm --network none --cpus 4 --memory 4g --pids-limit 256 \
+    --user 10001:10001 --read-only --tmpfs /tmp:rw,mode=1777 \
+    --mount "type=bind,source=$gui_root,target=/project,readonly" \
+    --mount type=volume,source=nomo-cargo-0230-20261126-f904fa0,target=/home/nomo/.cargo,readonly \
+    -e HOME=/tmp -e CARGO_HOME=/home/nomo/.cargo -w /project \
+    nomo-dev:ubuntu-26.04-arm64 \
+    /home/nomo/.cargo/etas-0250-release/install/bin/etas \
+    --no-config --cache off run /project --flow "$gui_flow" \
+    --profile preview --allow-effects --args "$@"
