@@ -112,6 +112,12 @@ by reading the pinned official Task source/ownership checker, not by running
 another failing variant. No public cancellation method or fictional reconnect
 API was introduced. [Pinned ownership check](https://github.com/etas-project/etas-frontend/blob/dea769b6b0a0d05de998d33d8a2c6a11353a34b9/crates/etas_types/src/pipeline/body/materialize/continuation.rs).
 
+The [2026-11-29 ordinary-entry follow-up](candidates/managed-terminal-entry-0250-20261129.md)
+uses the exact concrete-owner source and the original 4 GiB cap. It fails with
+checked capture facts in 15.801s at 1,152,737,280 peak bytes, without OOM and
+before application execution. Official checked-entry caching still requires the
+candidate to compile first; this path does not produce a usable PTY candidate.
+
 Current upstream observations:
 
 - [Full capture/owner consumer](https://github.com/etas-project/etas-frontend/issues/103#issuecomment-7241728739). The old isolated minimum was closed; these full consumers are not accepted by that result. OOM and checked-fact failures are distinct observations with no isolated shared cause.

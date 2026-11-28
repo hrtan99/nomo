@@ -60,6 +60,17 @@ this is not a release candidate or a distribution handoff.
 [unchanged original capture recheck](examples/native-project/candidates/native-output-capture-ioc-0250.json),
 [original token-limit consumer](examples/native-project/limits-0250-20261128.json).
 
+## Ordinary-entry follow-up, 2026-11-29
+
+The exact concrete-owner candidate also fails the official ordinary `run`
+compilation path, rather than the full-package `check` that reached 4 GiB. This
+path finishes with a checked captured-binding error at `std.task.run` in 15.801s,
+peak 1,152,737,280 bytes and no OOM. The application is not executed. A validated
+prepared-entry cache therefore does not supply a way around the failed source
+check. No memory increase or change to the candidate body was made. Its initial
+Docker mountpoint correction occurred before Etas started; no effect was replayed.
+[Exact ordinary-entry observation](examples/native-project/candidates/managed-terminal-entry-0250-20261129.md).
+
 # Current development scripts, 2026-11-28
 
 The scripts directory is reduced from 120 files to 21 top-level scripts plus one

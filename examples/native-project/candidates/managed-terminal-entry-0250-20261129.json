@@ -1,0 +1,226 @@
+{
+  "date": "2026-11-29",
+  "status": "ordinary-native-entry-compilation-failed",
+  "sdk_reference": "../managed-pty-sdk-0250-20261128.json",
+  "candidate_patch": "managed-terminal-concrete-owner-0250.patch",
+  "candidate_patch_sha256": "ae2afb4f22da36ceabf3696e91a4569171b5fb3b06b52ce5f2fec79b96e11cb6",
+  "source_matches_retained_concrete_owner": true,
+  "source_id_mapping_consistent_with_byte_spans": {
+    "79": "src/nomo/bootstrap/main.es",
+    "110": "src/nomo/main.es"
+  },
+  "entry": "native_project",
+  "mode": "ordinary official run --dry-run with application --help arguments",
+  "source_check": {
+    "exit": 1,
+    "seconds": 15.801339841000015,
+    "resources": {
+      "memory.max": "4294967296\n",
+      "memory.peak": "1152737280\n",
+      "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "cpu.max": "400000 100000\n",
+      "pids.max": "256\n"
+    },
+    "args": [
+      "/home/nomo/.cargo/etas-0250-release/install/bin/etas",
+      "--no-config",
+      "--cache",
+      "read-write",
+      "--cache-root",
+      "/entry-proof/cache",
+      "--profile-out",
+      "/entry-proof/compile-profile.json",
+      "run",
+      "/workspace",
+      "--flow",
+      "native_project",
+      "--profile",
+      "nomo-native",
+      "--dry-run",
+      "--format",
+      "json",
+      "--args",
+      "--help"
+    ]
+  },
+  "diagnostics": [
+    {
+      "code": "effect::IncompleteEffectFacts",
+      "help": null,
+      "labels": [
+        {
+          "message": "external call effect selector specialization failed: invalid callable environment: captured callable has no checked free-parameter binding for Native(SymbolId(17355))",
+          "span": {
+            "end": 13786,
+            "source": 79,
+            "start": 9678
+          },
+          "style": "Primary"
+        }
+      ],
+      "message": "external call effect selector specialization failed: invalid callable environment: captured callable has no checked free-parameter binding for Native(SymbolId(17355))",
+      "notes": [],
+      "phase": "EffectCheck",
+      "primary": {
+        "label": "external call effect selector specialization failed: invalid callable environment: captured callable has no checked free-parameter binding for Native(SymbolId(17355))",
+        "span": {
+          "end": 13786,
+          "endColumn": 12,
+          "endLine": 315,
+          "source": 79,
+          "start": 9678,
+          "startColumn": 55,
+          "startLine": 253
+        }
+      },
+      "severity": "error",
+      "suggestions": []
+    },
+    {
+      "code": "effect::InvalidTryCapture",
+      "help": null,
+      "labels": [
+        {
+          "message": "try expression requires a checked captured Error[E] effect",
+          "span": {
+            "end": 13786,
+            "source": 79,
+            "start": 9678
+          },
+          "style": "Primary"
+        }
+      ],
+      "message": "try expression requires a checked captured Error[E] effect",
+      "notes": [],
+      "phase": "EffectCheck",
+      "primary": {
+        "label": "try expression requires a checked captured Error[E] effect",
+        "span": {
+          "end": 13786,
+          "endColumn": 12,
+          "endLine": 315,
+          "source": 79,
+          "start": 9678,
+          "startColumn": 55,
+          "startLine": 253
+        }
+      },
+      "severity": "error",
+      "suggestions": []
+    },
+    {
+      "code": "effect::EscapedEffect",
+      "help": null,
+      "labels": [
+        {
+          "message": "frontend rejected this effect behavior: UnresolvedEffect",
+          "span": {
+            "end": 13972,
+            "source": 79,
+            "start": 7690
+          },
+          "style": "Primary"
+        }
+      ],
+      "message": "frontend rejected this effect behavior: UnresolvedEffect",
+      "notes": [],
+      "phase": "EffectCheck",
+      "primary": {
+        "label": "frontend rejected this effect behavior: UnresolvedEffect",
+        "span": {
+          "end": 13972,
+          "endColumn": 2,
+          "endLine": 321,
+          "source": 79,
+          "start": 7690,
+          "startColumn": 1,
+          "startLine": 197
+        }
+      },
+      "severity": "error",
+      "suggestions": []
+    },
+    {
+      "code": "effect::EscapedEffect",
+      "help": null,
+      "labels": [
+        {
+          "message": "frontend rejected this effect behavior: UnresolvedEffect",
+          "span": {
+            "end": 2476,
+            "source": 110,
+            "start": 2333
+          },
+          "style": "Primary"
+        }
+      ],
+      "message": "frontend rejected this effect behavior: UnresolvedEffect",
+      "notes": [],
+      "phase": "EffectCheck",
+      "primary": {
+        "label": "frontend rejected this effect behavior: UnresolvedEffect",
+        "span": {
+          "end": 2476,
+          "endColumn": 2,
+          "endLine": 74,
+          "source": 110,
+          "start": 2333,
+          "startColumn": 1,
+          "startLine": 72
+        }
+      },
+      "severity": "error",
+      "suggestions": []
+    },
+    {
+      "code": "effect::EscapedEffect",
+      "help": null,
+      "labels": [
+        {
+          "message": "frontend rejected this effect behavior: UnresolvedEffect",
+          "span": {
+            "end": 7612,
+            "source": 79,
+            "start": 4835
+          },
+          "style": "Primary"
+        }
+      ],
+      "message": "frontend rejected this effect behavior: UnresolvedEffect",
+      "notes": [],
+      "phase": "EffectCheck",
+      "primary": {
+        "label": "frontend rejected this effect behavior: UnresolvedEffect",
+        "span": {
+          "end": 7612,
+          "endColumn": 2,
+          "endLine": 194,
+          "source": 79,
+          "start": 4835,
+          "startColumn": 8,
+          "startLine": 115
+        }
+      },
+      "severity": "error",
+      "suggestions": []
+    }
+  ],
+  "diagnostic_counts": {
+    "effect::IncompleteEffectFacts": 1,
+    "effect::InvalidTryCapture": 1,
+    "effect::EscapedEffect": 3
+  },
+  "evidence": "/private/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-terminal-entry-0250-68vinj4z",
+  "output_sha256": "d69e1d1dc8d5d0501b3f3fbc1b2b1b347ae0284e92b67ad0cada4070ab258d44",
+  "profile_sha256": "660b83cd700566f2cac305a42507f5424ee1fe63c1e513d1e16e42e4b78aa13a",
+  "preparation_correction": "Initial container could not mount disposable .etas tmpfs because the git-archive snapshot lacked its mountpoint. No Etas process or effect started. Created this empty directory and reused the same source/command.",
+  "source_contract": {
+    "cli_run": "https://github.com/etas-project/etas/blob/20d9324e9ceef0d92f61d05ed981a3b7a60ecffb/crates/etas_cli/src/command/run.rs",
+    "ordinary_compile": "https://github.com/etas-project/etas/blob/20d9324e9ceef0d92f61d05ed981a3b7a60ecffb/crates/etas_cli/src/command/interpreter/compile.rs",
+    "checked_entry_cache": "https://github.com/etas-project/etas/blob/20d9324e9ceef0d92f61d05ed981a3b7a60ecffb/crates/etas_driver/src/compile/entry.rs"
+  },
+  "application_executed": false,
+  "pty_child_started": false,
+  "real_model_requests": 0,
+  "scope": "A different supported ordinary-entry compiler path for the exact full candidate; no memory increase, alternate source body, compiler patch or weakened limit. Compiling fails before run_checked. No PTY/model effect was replayed. Whole-package OOM and this checked capture failure are separate observations; a shared root cause is not isolated."
+}
