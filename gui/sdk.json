@@ -1,0 +1,50 @@
+{
+  "path": "/home/nomo/.cargo/etas-0260-release/install/bin/etas",
+  "sha256": "1d8756d28d25ebc5577a58ab0d0ed4ee7669a7291e67ccc88e1aff68ea33be9c",
+  "version": "etas 0.26.0",
+  "seconds": 1468.342397876,
+  "sdk_manifest": {
+    "version": "0.12.0",
+    "toolchain_id": "etas-0.8.7-aarch64-unknown-linux-gnu-707d7e517f76",
+    "native_binding_abi": "blake3:707d7e517f7661b297e7aa627a47f37c7270644e7e65c720f83cca68423f4321",
+    "artifact_hash": "blake3:890a05cdafa832dfe64a8444b2c1a0d3b7a3ff3faaa8914eacacc4f654d22d6a",
+    "std_contract": "phase1|etas.std.text.contract.v1|etas.std.text.primitive-abi.v1|etas.std.text.source.v1|unicode:17.0.0:7c74aebf116629b6:etas.std.text.unicode.v1|usize:64"
+  },
+  "manifest_sha256": "467a741e7bd1f9db524d4fb7e6451899f82f987127ba770139a2342560e7f7d3",
+  "source": {
+    "pins": {
+      "cli": {
+        "repository": "etas",
+        "revision": "cc995789effe6032ebb606d070f50cd911b04027",
+        "tree": "3b58090c140531ee8cdea022979434ea79bdcdad"
+      },
+      "core": {
+        "repository": "etas-core",
+        "revision": "2fafc69297be052ea88543d760d9fab04e25fec7",
+        "tree": "2d0d879ca50e96cb2835ea1a42ec7e9d9c1edbf6"
+      },
+      "frontend": {
+        "repository": "etas-frontend",
+        "revision": "c4294b900698970cc40d4e698dafdad82d52803a",
+        "tree": "e3c45068f7882d1eb306e7325ce0599f9209daa8"
+      },
+      "interpreter": {
+        "repository": "etas-interpreter",
+        "revision": "168c9dc7bfec655f358f5b860b231d6d6d9100a6",
+        "tree": "722c1a5dc4b92d6da44f3993e555a3ef5dde36f5"
+      }
+    },
+    "lock_sha256": "220bf5ea47059ec72435903bc972dab94fccedcecbd033cd113bd04f57aec874",
+    "rustc": "rustc 1.93.1 (01f6ddf75 2026-02-11) (built from a source tarball)\nbinary: rustc\ncommit-hash: 01f6ddf7588f42ae2d7eb0a2f21d44e8e96674cf\ncommit-date: 2026-02-11\nhost: aarch64-unknown-linux-gnu\nrelease: 1.93.1\nLLVM version: 21.1.8",
+    "cargo": "cargo 1.93.1 (083ac5135 2025-12-15) (built from a source tarball)",
+    "source_overrides": [],
+    "profile": "release"
+  },
+  "resources": {
+    "memory.max": "6442450944\n",
+    "memory.peak": "5506011136\n",
+    "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+    "cpu.max": "400000 100000\n",
+    "pids.max": "256\n"
+  }
+}

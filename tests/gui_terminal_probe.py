@@ -1,0 +1,277 @@
+#!/usr/bin/env python3
+"""Positive native GUI acceptance; local synthetic provider, no external network.
+
+Run from the host: python3 tests/gui_terminal_probe.py [demo|live|launcher|interrupt]
+Evidence and synthetic session state are retained in a new temporary directory.
+Python drives a real terminal only in this test; the GUI runtime is Etas.
+"""
+from pathlib import Path
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import fcntl, json, os, pty, re, select, signal, struct, subprocess, sys, termios, threading, time, tempfile
+
+OUT = Path('/proof')
+CLI = '/home/nomo/.cargo/etas-0260-release/install/bin/etas'
+STAGES = {}
+PROMPT = '请只回复测试确认。\n不要修改文件。'
+ANSWER = 'GUI native conversation verified · 鹈鹕 café'
+
+
+def record(name, value):
+    STAGES[name] = value
+    (OUT / 'result.json').write_text(json.dumps(STAGES, ensure_ascii=False, indent=2) + '\n')
+    print(name, value, flush=True)
+
+
+class Model(BaseHTTPRequestHandler):
+    def log_message(self, *_): pass
+    def do_POST(self):
+        value = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        self.server.requests.append(value)
+        (OUT / 'model-request.json').write_text(json.dumps(value, ensure_ascii=False, indent=2))
+        body = json.dumps({'choices': [{'message': {'role': 'assistant', 'content': None,
+            'tool_calls': [{'id': 'gui-output', 'type': 'function', 'function': {
+                'name': 'etas_emit_output', 'arguments': json.dumps({'text': ANSWER})}}]},
+            'finish_reason': 'tool_calls'}], 'usage': {'prompt_tokens': 100, 'completion_tokens': 30, 'total_tokens': 130}}).encode()
+        self.send_response(200); self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(len(body))); self.end_headers(); self.wfile.write(body)
+
+
+class Terminal:
+    def __init__(self, name, flow, args, environment=None):
+        self.name = name
+        self.master, self.slave = pty.openpty()
+        fcntl.ioctl(self.slave, termios.TIOCSWINSZ, struct.pack('HHHH', 48, 132, 0, 0))
+        self.before = termios.tcgetattr(self.slave)
+        self.data = bytearray()
+        self.queries = 0
+        self.keyboard_queries = 0
+        command = [CLI, '--no-config', '--cache', 'read-write', '--cache-root', '/proof/cache',
+                   'run', '/workspace/gui', '--flow', flow, '--profile', 'live' if flow == 'live' else 'preview',
+                   '--allow-effects', '--trace-out', '/proof/' + name + '.trace.json', '--args', *args]
+        if flow == 'live': command = ['/bin/bash', '/workspace/scripts/gui-terminal-transport', *command]
+        self.process = subprocess.Popen(command, stdin=self.slave, stdout=self.slave, stderr=self.slave,
+                                        cwd='/workspace', env=dict(os.environ, TERM='xterm-256color', **(environment or {})))
+
+    def pump(self, seconds=0.1):
+        if select.select([self.master], [], [], seconds)[0]:
+            try: value = os.read(self.master, 65536)
+            except OSError: return
+            self.data.extend(value)
+            # This PTY driver emulates the terminal's DECRQM/keyboard replies.
+            # Prefer enables features only after the real Host sees support.
+            queries = list(re.finditer(rb'\x1b\[\?(\d+)\$p', self.data))
+            for query in queries[self.queries:]:
+                mode = query.group(1)
+                os.write(self.master, b'\x1b[?' + mode + (b';1$y' if mode == b'25' else b';2$y'))
+            self.queries = len(queries)
+            keyboard_queries = self.data.count(b'\x1b[?u')
+            if keyboard_queries > self.keyboard_queries:
+                os.write(self.master, b'\x1b[?0u')
+                self.keyboard_queries = keyboard_queries
+            (OUT / (self.name + '.ansi')).write_bytes(self.data)
+
+    def wait(self, marker, start=0, timeout=120):
+        end = time.monotonic() + timeout
+        while time.monotonic() < end:
+            if marker.encode() in self.data[start:]: return
+            if self.process.poll() is not None: break
+            self.pump()
+        raise AssertionError('missing ' + marker + ' in ' + self.name)
+
+    def send(self, data):
+        at = len(self.data)
+        os.write(self.master, data if isinstance(data, bytes) else data.encode())
+        return at
+
+    def command(self, text, marker='READY'):
+        at = self.send(text + '\r')
+        self.wait(marker, at)
+
+    def finish(self):
+        deadline = time.monotonic() + 60
+        while self.process.poll() is None and time.monotonic() < deadline: self.pump()
+        self.process.wait(timeout=5)
+        self.pump(0)
+        assert self.process.returncode == 0, self.data[-5000:].decode(errors='replace')
+        assert termios.tcgetattr(self.slave) == self.before, 'terminal modes not restored'
+        assert b'\x1b[?1049l' in self.data, 'alternate screen not restored'
+        report = json.loads((OUT / (self.name + '.trace.json')).read_text())
+        assert report['outcome']['kind'] == 'completed', report['outcome']
+        assert report['termination']['local_work_settled'] is True
+        return {'exit': 0, 'terminal_modes_restored': True, 'local_work_settled': True}
+
+    def close(self):
+        if self.process.poll() is None:
+            self.process.terminate()
+            try: self.process.wait(timeout=10)
+            except subprocess.TimeoutExpired: self.process.kill(); self.process.wait()
+        os.close(self.master); os.close(self.slave)
+
+
+def demo():
+    ui = Terminal('demo', 'interactive', ['--demo'])
+    try:
+        ui.wait('NOCTURNE / 01')
+        at = ui.send('5')
+        ui.wait('Waiting for engine', at)
+        ui.send(' ')
+        for _ in range(5): ui.pump()
+        before = len(ui.data)
+        for _ in range(4): ui.pump()
+        assert len(ui.data) == before, 'paused demo continues writing frames'
+        ui.send(' ')
+        fcntl.ioctl(ui.slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
+        os.kill(ui.process.pid, signal.SIGWINCH)
+        ui.wait('select   space pause', before)
+        ui.send('q')
+        record('demo', ui.finish())
+    finally: ui.close()
+
+
+def live():
+    server = ThreadingHTTPServer(('127.0.0.1', 0), Model); server.requests = []
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    environment = {'NOMO_MODEL_BASE_URL': f'http://127.0.0.1:{server.server_port}/v1',
+                   'NOMO_MODEL_ALLOW_PRIVATE': 'true',
+                   'MINIMAX_API_KEY': 'synthetic-local-only'}
+    ui = Terminal('live', 'live', ['--workspace', '/project'], environment)
+    try:
+        ui.wait('READY')
+        ui.command('/rename 鹈鹕 café', '[SESSION] native-0 · 鹈鹕 café')
+        ui.command('/read note.txt', 'unicode-file: 鹈鹕 café')
+        ui.wait('unicode-file: 鹈鹕 café')
+        at = ui.send('/exec ["/bin/sh","-c","printf \'pty-ok\\n\'"]\r')
+        ui.wait('Type `yes` to approve:', at)
+        ui.command('yes', '[JOB    ]')
+        ui.wait('READY', at)
+        at = ui.send('/resume\r')
+        ui.wait('Conversation number or ID', at)
+        ui.command('1')
+        at = ui.send('\x1b[200~' + PROMPT + '\x1b[201~')
+        ui.wait('请只回复测试确认。', at)
+        at = ui.send(b'\r')
+        ui.wait('GUI native conversation verified', at)
+        ui.wait('READY', at)
+        assert len(server.requests) == 1
+        assert '请只回复测试确认。' in json.dumps(server.requests, ensure_ascii=False)
+        ui.send(b'\x11')
+        record('live', ui.finish())
+    finally:
+        ui.close(); server.shutdown()
+    restored = Terminal('restored', 'live', ['--workspace', '/project'], environment)
+    try:
+        restored.wait('READY')
+        restored.command('/history')
+        restored.wait('GUI native conversation verified')
+        restored.wait('鹈鹕 café')
+        restored.send(b'\x11')
+        record('restored', restored.finish())
+    finally: restored.close()
+    record('requests', {'local_provider': len(server.requests), 'external_provider': 0})
+
+
+def inside(mode):
+    try:
+        {'demo': demo, 'live': live}[mode]()
+    finally:
+        record('resources', {name: (Path('/sys/fs/cgroup') / name).read_text()
+                            for name in ['memory.max', 'memory.peak', 'memory.events']})
+
+
+def host(mode):
+    if mode in ('launcher', 'interrupt'):
+        return launcher(mode == 'interrupt')
+    root = Path(__file__).resolve().parents[1]
+    evidence = Path(tempfile.mkdtemp(prefix='nomo-gui-acceptance-'))
+    for name in ['project', 'state', 'control', 'proof']:
+        (evidence / name).mkdir()
+    (evidence / 'project/note.txt').write_text('unicode-file: 鹈鹕 café\n')
+    uid, gid = os.getuid(), os.getgid()
+    command = ['docker', 'run', '--rm', '--network', 'none', '--init',
+               '--cpus', '4', '--memory', '4g', '--memory-swap', '4g', '--pids-limit', '256',
+               '--user', f'{uid}:{gid}', '--group-add', '10001', '--read-only',
+               '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges:true',
+               '--tmpfs', '/tmp:rw,nosuid,nodev,noexec,size=512m,mode=1777']
+    for cache in ['/workspace/.etas', '/workspace/gui/.etas']:
+        command += ['--tmpfs', f'{cache}:rw,nosuid,nodev,noexec,size=16m,uid={uid},gid={gid},mode=0700']
+    mounts = [(root, '/workspace', True), (evidence / 'project', '/project', False),
+              (evidence / 'state', '/native-state', False), (evidence / 'control', '/native-launch', False),
+              (evidence / 'proof', '/proof', False), (evidence / 'proof', '/native-evidence', False)]
+    for source, target, readonly in mounts:
+        command += ['--mount', f'type=bind,source={source},target={target}' + (',readonly' if readonly else '')]
+    command += ['--mount', 'type=volume,source=nomo-cargo-0230-20261126-f904fa0,target=/home/nomo/.cargo,readonly',
+                '-e', 'HOME=/home/nomo', '-e', 'CARGO_HOME=/home/nomo/.cargo', '-w', '/workspace',
+                'nomo-dev:ubuntu-26.04-arm64', 'python3', '/workspace/tests/gui_terminal_probe.py', '--inside', mode]
+    print(f'Evidence: {evidence}', flush=True)
+    return subprocess.call(command)
+
+
+def launcher(interrupt=False):
+    global OUT
+    root = Path(__file__).resolve().parents[1]
+    OUT = evidence = Path(tempfile.mkdtemp(prefix='nomo-gui-launcher-'))
+    for name in ['project', 'second', 'state']:
+        (evidence / name).mkdir()
+    ui = object.__new__(Terminal)
+    ui.name = 'launcher'
+    ui.master, ui.slave = pty.openpty()
+    fcntl.ioctl(ui.slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
+    ui.before = termios.tcgetattr(ui.slave)
+    ui.data = bytearray()
+    ui.queries = ui.keyboard_queries = 0
+    print(f'Evidence: {evidence}', flush=True)
+    ui.process = subprocess.Popen([str(root / 'gui/run'), str(evidence / 'project')], cwd=root,
+        stdin=ui.slave, stdout=ui.slave, stderr=ui.slave,
+        env=dict(os.environ, TERM='xterm-256color', MINIMAX_API_KEY='synthetic-unused',
+                 NOMO_MODEL_BASE_URL='http://127.0.0.1:1/v1', NOMO_MODEL_ALLOW_PRIVATE='true',
+                 NOMO_NATIVE_STATE=str(evidence / 'state'), NOMO_GUI_TRACE='1'))
+    try:
+        ui.wait('READY')
+        if interrupt:
+            ui.process.terminate()
+        else:
+            at = ui.send('/open ' + str(evidence / 'second') + '\r')
+            ui.wait('Type `yes` to approve:', at)
+            ui.send('yes\r')
+            deadline = time.monotonic() + 120
+            while time.monotonic() < deadline:
+                ui.pump()
+                closed = ui.data.find(b'\x1b[?1049l', at)
+                if closed >= 0 and b'READY' in ui.data[closed:]:
+                    break
+            else:
+                raise AssertionError('project handoff did not open second GUI')
+            ui.send(b'\x11')
+        deadline = time.monotonic() + 60
+        while ui.process.poll() is None and time.monotonic() < deadline:
+            ui.pump()
+        ui.process.wait(timeout=5)
+        ui.pump(0)
+        assert ui.process.returncode == (143 if interrupt else 0), ui.process.returncode
+        assert termios.tcgetattr(ui.slave) == ui.before
+        runs = list((evidence / 'state/traces').glob('run-*'))
+        for run in runs:
+            container = 'nomo-gui-' + run.name
+            assert not subprocess.check_output(['docker', 'ps', '-aq', '--filter',
+                                                 'name=^/' + container + '$'], text=True).strip()
+        if not interrupt:
+            assert len(runs) == 2
+            for run in runs:
+                for name in ['trace.json', 'gui.trace.json']:
+                    report = json.loads((run / name).read_text())
+                    assert report['outcome']['kind'] == 'completed', report['outcome']
+                    assert report['termination']['local_work_settled']
+        result = {'exit': ui.process.returncode, 'host_terminal_restored': True,
+                  'containers_removed': True, 'project_handoff': not interrupt, 'external_requests': 0}
+        (evidence / 'result.json').write_text(json.dumps(result, indent=2))
+        print(result, flush=True)
+        return 0
+    finally:
+        ui.close()
+
+
+if __name__ == '__main__':
+    if sys.argv[1:2] == ['--inside']:
+        inside(sys.argv[2])
+    else:
+        raise SystemExit(host(sys.argv[1] if len(sys.argv) > 1 else 'live'))

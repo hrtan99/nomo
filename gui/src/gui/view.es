@@ -2,7 +2,18 @@ module gui.view;
 
 import gui.state.{Agent, Dashboard, Status, status_text};
 import std.collections.Map;
-import std.text.{TextBuilder, chars, from_usize, pad_end, pad_start};
+import std.text.{
+    TextBuilder,
+    chars,
+    display_width,
+    expand_tabs,
+    from_usize,
+    pad_end,
+    pad_start,
+    replace,
+    slice_columns,
+    truncate_columns
+};
 
 public type Size = {
     columns: usize,
@@ -110,32 +121,28 @@ flow status_glyph(status: Status) -> string {
     };
 }
 
-// Conservative clipping until std exposes terminal display-column measurement.
-// It deliberately does not claim exact grapheme or emoji terminal widths.
-flow clipped(text: string, columns: usize) -> string {
-    var result = TextBuilder.new();
-    var shortened = TextBuilder.new();
-    var used: usize = 0;
+// Text from the application is content, never terminal control sequences.
+flow plain(text: string) -> string {
+    var clean = TextBuilder.new();
     for scalar in chars(text) {
         let code = scalar.to_u32();
-        if code < 32 || (code >= 127 && code < 160) {
-            continue;
-        }
-        let width: usize = if code < 127 {
-            1
-        } else {
-            2
-        };
-        if used + width > columns {
-            return if columns >= 2 { shortened.build() + "…" } else { "" };
-        }
-        result.append_char(scalar);
-        used = used + width;
-        if used + 2 <= columns {
-            shortened = result;
+        if code == 9 || (code >= 32 && !(code >= 127 && code < 160) && code != 8232 && code != 8233) {
+            clean.append_char(scalar);
         }
     }
-    return result.build();
+    return expand_tabs(clean.build(), 4).unwrap();
+}
+
+public flow clipped(text: string, columns: usize) -> string {
+    let value = plain(text);
+    if display_width(value).unwrap() <= columns {
+        return value;
+    }
+    return if columns == 0 {
+        ""
+    } else {
+        truncate_columns(value, columns - 1).unwrap() + "…"
+    };
 }
 
 flow number(value: usize) -> string {
@@ -436,7 +443,7 @@ flow header(input: Painter, state: Dashboard, size: Size) -> Painter {
     painter.put(size.columns - 19, 3, if state.demo {
         "◇  DEMO SESSION"
     } else {
-        "◇  OBSERVATION"
+        "◇  LIVE SESSION"
     }, copper());
     painter.put(size.columns - 19, 5, "AGENT WORKSPACE", quiet());
     painter.horizontal(4, 7, size.columns - 7, rule());
@@ -522,7 +529,8 @@ flow draw_card(input: Painter, card: Card, selected: string) -> Painter {
     );
     painter.put(
         card.at.x + 4,
-        card.at.y + 3,
+        card.at.y
+            + 3,
         clipped(status_text(card.value.status), card.width - 5),
         status_color(card.value.status),
         surface
@@ -590,7 +598,10 @@ flow dossier(input: Painter, state: Dashboard, size: Size, selected: string) -> 
     return painter;
 }
 
-public flow compose(state: Dashboard, size: Size, selected: string) -> Scene {
+public flow compose(state: Dashboard, size: Size, selected: string, interactive: bool = false) -> Scene {
+    if size.columns < 100 || size.rows < 44 {
+        return compact(state, size, selected);
+    }
     var painter = Painter {
         text = TextBuilder.new()
     };
@@ -683,8 +694,23 @@ public flow compose(state: Dashboard, size: Size, selected: string) -> Scene {
     }
     painter = dossier(painter, state, size, selected);
     painter.horizontal(4, size.rows - 2, size.columns - 7, rule());
-    painter.put(4, size.rows - 1, "PREVIEW", copper());
-    painter.put(16, size.rows - 1, "--agent ID  select    --columns / --rows  viewport", quiet());
+    painter.put(4, size.rows - 1, if interactive {
+        "LIVE"
+    } else {
+        "PREVIEW"
+    }, copper());
+    painter.put(
+        16,
+        size.rows - 1,
+        if interactive && !state.demo {
+            "tab  conversation    Ctrl+C  interrupt    Ctrl+Q  quit"
+        } else if interactive {
+            "↑↓ / tab  select    space  pause    ?  keys    q  quit"
+        } else {
+            "--agent ID  select    --columns / --rows  viewport"
+        },
+        quiet()
+    );
     painter.put(size.columns - 18, size.rows - 1, "NOCTURNE / 01", secondary());
     return Scene {
         background = painter.text.build(),
@@ -761,10 +787,243 @@ public flow animate(scene: Scene, tick: usize) -> string {
     return painter.text.build();
 }
 
-public flow enter() -> string {
-    return escape() + "?1049h" + escape() + "?25l";
+flow compact(state: Dashboard, size: Size, selected: string) -> Scene {
+    var painter = Painter {
+        text = TextBuilder.new()
+    };
+    painter.append(escape() + "48;2;" + base() + "m" + escape() + "2J");
+    var pulses: Array<Pulse> = [];
+    if size.columns < 64 || size.rows < 18 {
+        painter.put(1, 1, clipped("NOMO · enlarge terminal to 64 × 18", size.columns), copper());
+        return Scene {
+            background = painter.text.build(),
+            trails = [],
+            pulses
+        };
+    }
+    painter.put(3, 2, "n o m o", copper(), base(), true);
+    painter.put(25, 2, clipped(state.project, size.columns - 27), ink());
+    painter.vertical(22, 4, size.rows - 6, rule());
+    let capacity = (size.rows - 7) / 2;
+    let focus = state.agents.iter().position(item => item.id == selected).unwrap_or(0);
+    let first = if focus >= capacity {
+        focus + 1 - capacity
+    } else {
+        0
+    };
+    for (index, item) in state.agents.iter().enumerate().skip(first).take(capacity) {
+        let y = 5 + (index - first) * 2;
+        painter.put(3, y, status_glyph(item.status), status_color(item.status));
+        painter.put(6, y, clipped(item.label, 15), if item.id == selected {
+            copper()
+        } else {
+            secondary()
+        });
+    }
+    match state.agents.iter().find(item => item.id == selected) {
+        Some(item) => {
+            painter.put(25, 5, status_glyph(item.status), status_color(item.status));
+            painter.put(
+                28,
+                5,
+                clipped(item.label + " / " + status_text(item.status), size.columns - 30),
+                ink()
+            );
+            painter.put(25, 7, clipped(item.task, size.columns - 27), secondary());
+            painter.put(25, 9, clipped(item.model, size.columns - 27), quiet());
+            painter.horizontal(25, 11, size.columns - 27, rule());
+            let shown = size.rows - 15;
+            let skip = if item.output.len() > shown {
+                item.output.len() - shown
+            } else {
+                0
+            };
+            for (index, line) in item.output.iter().skip(skip).enumerate() {
+                painter.put(25, 13 + index, clipped(line, size.columns - 27), secondary());
+            }
+            if item.status == Status.Working {
+                pulses = [Pulse {
+                    at = Point {
+                        x = 25,
+                        y = 5
+                    },
+                    surface = base(),
+                    phase = 0
+                }];
+            }
+        },
+        None() => (),
+    }
+    painter.put(
+        3,
+        size.rows - 1,
+        clipped(
+            if state.demo {
+                "↑↓ select   space pause   ? keys   q quit"
+            } else {
+                "tab conversation   Ctrl+C interrupt   Ctrl+Q quit"
+            },
+            size.columns - 5
+        ),
+        quiet()
+    );
+    return Scene {
+        background = painter.text.build(),
+        trails = [],
+        pulses
+    };
 }
 
-public flow leave() -> string {
-    return escape() + "0m" + escape() + "?25h" + escape() + "?1049l";
+public flow help(size: Size) -> string {
+    if size.columns < 64 || size.rows < 18 {
+        return "";
+    }
+    var painter = Painter {
+        text = TextBuilder.new()
+    };
+    let width = if size.columns > 70 {
+        62
+    } else {
+        size.columns - 4
+    };
+    painter.fill(3, 3, width, 12, selected_surface());
+    let lines = [
+        "NOCTURNE / KEYBOARD",
+        "",
+        "↑ ↓ / j k / tab     Select an agent",
+        "1–9 / home / end    Jump to an agent",
+        "space              Pause / resume motion",
+        "?                  Close this help",
+        "q / esc / Ctrl+C    Exit demo",
+        "",
+        "The graph follows your selection and window size.",
+        "Agent state changes only with application events."
+    ];
+    for (index, line) in lines.iter().enumerate() {
+        painter.put(5, 4 + index, clipped(line, width - 4), ink(), selected_surface());
+    }
+    return painter.text.build();
+}
+
+flow wrapped(lines: Array<string>, columns: usize) -> Array<string> {
+    var result: Array<string> = [];
+    for raw in lines.iter().flat_map(raw => std.text.split_iter(raw, "\n")) {
+        var line = TextBuilder.new();
+        var used: usize = 0;
+        for part in std.text.unicode.graphemes(plain(raw)) {
+            let width = display_width(part).unwrap();
+            if used + width > columns {
+                result = result.push(line.build());
+                line = TextBuilder.new();
+                used = 0;
+            }
+            line.append(part);
+            used = used + width;
+        }
+        result = result.push(line.build());
+    }
+    return result;
+}
+
+public flow conversation(
+    state: Dashboard,
+    size: Size,
+    lines: Array<string>,
+    partial: string,
+    left: string,
+    right: string,
+    status: string,
+    scroll: usize,
+    tick: usize
+) -> string {
+    if size.columns < 64 || size.rows < 18 {
+        return compact(state, size, "nomo").background;
+    }
+    var painter = Painter {
+        text = TextBuilder.new()
+    };
+    painter.append(escape() + "48;2;" + base() + "m" + escape() + "2J");
+    let full = size.columns >= 100 && size.rows >= 44;
+    let x: usize = if full {
+        37
+    } else {
+        25
+    };
+    let top: usize = if full {
+        14
+    } else {
+        6
+    };
+    if full {
+        painter = header(painter, state, size);
+        painter = sidebar(painter, state, size, "nomo");
+        painter.put(x, 10, "02   CONVERSATION", quiet());
+    } else {
+        painter.put(3, 2, "n o m o", copper(), base(), true);
+        painter.put(x, 2, clipped(state.project, size.columns - x - 2), ink());
+        painter.vertical(22, 4, size.rows - 6, rule());
+        painter.put(3, 5, "Nomo", ink());
+        painter.put(3, 7, "native session", quiet());
+        painter.put(3, 10, "tab · topology", copper());
+        painter.put(3, 12, "/sessions", secondary());
+        painter.put(3, 14, "/history", secondary());
+    }
+    let width = size.columns - x - 2;
+    let capacity = size.rows - top - 7;
+    let rows = wrapped(lines.push(partial), width);
+    let offset = if scroll > rows.len() {
+        rows.len()
+    } else {
+        scroll
+    };
+    let end = rows.len() - offset;
+    let start = if end > capacity {
+        end - capacity
+    } else {
+        0
+    };
+    for (index, line) in rows.iter().skip(start).take(end - start).enumerate() {
+        let color = if std.text.starts_with(line, "[ERROR") {
+            "224;140;146"
+        }
+        else if std.text.starts_with(line, "[SESSION]") {
+            jade()
+        }
+        else if std.text.contains(line, "approve") {
+            copper()
+        } else {
+            ink()
+        };
+        painter.put(x, top + index, line, color);
+    }
+    painter.horizontal(x, size.rows - 6, width, rule());
+    painter.put(x, size.rows - 5, status, copper());
+    let before = plain(replace(left, "\n", " ↵ "));
+    let caret = display_width(before).unwrap();
+    let shown = if caret >= width {
+        "…" + slice_columns(before, caret - width + 3, caret).unwrap()
+    } else {
+        before
+    };
+    let draft = shown + "▏" + replace(right, "\n", " ↵ ");
+    painter.put(x, size.rows - 3, clipped(draft, width), ink(), selected_surface());
+    painter.put(
+        3,
+        size.rows - 1,
+        clipped("enter send   tab graph   pgup/dn history   Ctrl+C interrupt   Ctrl+Q quit", size.columns - 5),
+        quiet()
+    );
+    return painter.text.build() + live_tick(size, tick);
+}
+
+public flow live_tick(size: Size, tick: usize) -> string {
+    if size.columns < 64 || size.rows < 18 {
+        return "";
+    }
+    var painter = Painter {
+        text = TextBuilder.new()
+    };
+    let symbols = ["·", "•", "●", "•"];
+    painter.put(size.columns - 4, 2, symbols.get(tick / 3 % 4).unwrap(), copper());
+    return painter.text.build();
 }

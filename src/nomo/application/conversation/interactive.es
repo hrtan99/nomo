@@ -402,7 +402,9 @@ impl TerminalApplication<
                 commands_Command.Help => perform TerminalOutput.show(TerminalEvent.Help),
                 commands_Command.Projects => perform ProjectOperations.show(),
                 commands_Command.Open(value) => {
-                    perform ProjectOperations.open(value, options.workspace, []);
+                    if perform ProjectOperations.open(value, options.workspace, []) {
+                        return 0;
+                    }
                 }
                 commands_Command.Git(value) => show_git(selected.id, value),
                 commands_Command.Process(value) => process_command(selected.id, value),
@@ -476,6 +478,7 @@ impl TerminalApplication<
                                         arguments = ["--id", value.id]
                                     }
                                 );
+                                return 0;
                             } else {
                                 selected = value;
                                 show(attempts, selected);

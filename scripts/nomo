@@ -3,6 +3,21 @@
 set -euo pipefail
 
 task_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+task_gui=false
+if [[ "${1:-}" == --gui ]]; then task_gui=true; shift; fi
+task_gui_container=""
+task_close_gui() {
+  if [[ -n "$task_gui_container" ]]; then
+    docker stop --timeout 10 "$task_gui_container" >/dev/null 2>&1 || true
+    task_gui_container=""
+  fi
+}
+if [[ "$task_gui" == true ]]; then
+  trap task_close_gui EXIT
+  trap 'exit 129' HUP
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+fi
 if [[ "${1:-}" == --help || "${1:-}" == -h ]]; then
   cat <<'HELP'
 Usage: nomo [PROJECT_DIRECTORY | --root DIRECTORY] [OPTIONS]
@@ -10,6 +25,7 @@ Usage: nomo [PROJECT_DIRECTORY | --root DIRECTORY] [OPTIONS]
 --new, --id ID, --resume [ID], --latest, --title TITLE
 --projects, --open [FOLDER], --sessions [--all], --history, --events, --status
 --import FILE, --export FILE, --once PROMPT, --check PROGRAM [ARG ...]
+Use gui/run [PROJECT_DIRECTORY] for the native graphical terminal interface.
 
 Launch the Etas application. PROJECT_DIRECTORY defaults to cwd.
 Set MINIMAX_API_KEY for the configured model endpoint. Native state defaults
@@ -91,6 +107,28 @@ while true; do
     --max-tool-rounds "${NOMO_NATIVE_MAX_TOOL_ROUNDS:-256}" \
     --trace-out /native-evidence/trace.json \
     --args --workspace "$NOMO_NATIVE_WORKSPACE" "$@")
+  if [[ "$task_gui" == true ]]; then
+    mkdir -p "$task_root/gui/.etas"
+    task_gui_container="nomo-gui-${NOMO_NATIVE_EVIDENCE##*/}"
+    task_gui_trace=()
+    if [[ "${NOMO_GUI_TRACE:-0}" == 1 ]]; then task_gui_trace=(--trace-out /native-evidence/gui.trace.json); fi
+    # GUI and application each own their terminal. The application keeps its
+    # existing SDK, storage and approval profile; the GUI only transports I/O.
+    task_command=(docker compose --project-name nomo-native --env-file /dev/null \
+      --file "$task_root/compose.yaml" \
+      --file "$task_root/config/etas-0250-official-compose.yaml" \
+      --file "$task_root/config/local-tryout-compose.yaml" \
+      --file "$task_root/config/nomo-native-launch-compose.yaml" \
+      --file "$task_root/config/nomo-native-compose.yaml" \
+      --file "$task_root/config/nomo-gui-compose.yaml" \
+      run --rm --name "$task_gui_container" --no-deps --pull never --tty=true dev \
+      /bin/bash /workspace/scripts/gui-terminal-transport \
+      /home/nomo/.cargo/etas-0260-release/install/bin/etas --no-config --cache off \
+      run /workspace/gui --flow live --profile live --allow-effects \
+      ${task_gui_trace[@]+"${task_gui_trace[@]}"} \
+      --args --workspace "$NOMO_NATIVE_WORKSPACE" "$@")
+    task_offline=true
+  fi
   if [[ "$task_offline" == true ]]; then
     # Startup inspection/export is a separate native invocation; it never
     # injects input into a resident terminal or its pending approval prompt.
@@ -99,8 +137,17 @@ while true; do
         if [[ "${task_command[$task_index]}" == --tty=true ]]; then task_command[$task_index]=--tty=false; fi
       done
     fi
-    "${task_command[@]}"
-    task_status=$?
+    if [[ "$task_gui" == true ]]; then
+      # A wait builtin lets HUP/INT/TERM run the cleanup trap immediately.
+      "${task_command[@]}" <&0 &
+      task_transport_pid=$!
+      wait "$task_transport_pid"
+      task_status=$?
+      task_close_gui
+    else
+      "${task_command[@]}"
+      task_status=$?
+    fi
     if [[ "$task_status" -eq 0 && -f "$NOMO_NATIVE_CONTROL_DIR/next-project" ]]; then
       mv -- "$NOMO_NATIVE_CONTROL_DIR/next-project" "$NOMO_NATIVE_EVIDENCE/next-project"
       task_status=$?
@@ -114,7 +161,11 @@ while true; do
   if [[ ! -f "$NOMO_NATIVE_EVIDENCE/next-project" ]]; then exit 0; fi
   # The application chose the folder and argv. Decode its private transport
   # record, preserving argument boundaries without terminal input injection.
-  python3 "$task_root/scripts/native-worker-transport.py" --handoff "$NOMO_NATIVE_EVIDENCE/next-project" > "$NOMO_NATIVE_EVIDENCE/launch.argv"
+  if [[ "$task_gui" == true ]]; then
+    jq -j '.workspace + "\u0000", (.arguments[] + "\u0000")' "$NOMO_NATIVE_EVIDENCE/next-project" > "$NOMO_NATIVE_EVIDENCE/launch.argv"
+  else
+    python3 "$task_root/scripts/native-worker-transport.py" --handoff "$NOMO_NATIVE_EVIDENCE/next-project" > "$NOMO_NATIVE_EVIDENCE/launch.argv"
+  fi
   task_first=true
   set --
   while IFS= read -r -d '' task_value; do

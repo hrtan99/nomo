@@ -480,6 +480,14 @@ flow process(operation: string, argument: string) -> ProcessRequest {
 }
 
 public flow command(request: string) -> commands_Command {
+    match strip_prefix(request, "/prompt ") {
+        Some(encoded) => {
+            let parsed = parse(encoded).unwrap();
+            let value: Option<Message<string>> = Message.new(parsed).cast<string>();
+            return commands_Command.Ask(value.unwrap().body);
+        },
+        None() => (),
+    }
     if request == "" {
         return commands_Command.Empty;
     }

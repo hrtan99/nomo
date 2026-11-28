@@ -1,66 +1,43 @@
-# Native user-terminal APIs needed by the Etas GUI
+# Native terminal API integration
 
-These are proposed API names, not claims that the current SDK exports them.
-The target is the **user-facing terminal of the current Etas process**, not a
-child command PTY. `Command.start_pty/read_pty/resize_pty` controls child sessions
-and does not provide raw keyboard events or resize events for the GUI's terminal.
+The originally requested user-terminal capabilities landed in official Etas
+0.26.0 / std 0.12.0. Nocturne now uses them directly; exact SDK provenance is in
+[sdk.json](sdk.json).
 
-## Required terminal surface
+| Capability | Adopted standard-library API | Runtime / Host responsibility |
+| --- | --- | --- |
+| Owned terminal and restoration | `std.terminal.open`, `close`, `std.resource.scope` | Capture/restore termios, alternate screen and negotiated terminal modes; scope cleanup |
+| Keyboard, paste, focus, resize | `read_event(session, Some(Duration))`, typed `TerminalEvent` | Decode terminal input, report size changes, park/wake pending readers |
+| Initial dimensions | `std.terminal.size` | Query the actual OS terminal |
+| Output | `std.terminal.write`, `flush` | Write to the owned terminal |
+| Unicode layout | `display_width`, `truncate_columns`, `slice_columns`, `expand_tabs`, grapheme iteration | Standard-library algorithms; no OS service |
+| Native child PTY | `std.command.start_pty`, `PtyHandle.read/write/resize`, `PtyEvent` | Create and manage the child terminal and process |
 
-| Capability | Proposed surface | Standard library | Runtime / Host |
-| --- | --- | --- | --- |
-| Managed terminal session | `Terminal.open(options) -> TerminalSession`, `Terminal.close(session)` | Opaque live handle, options, effects and errors; a scoped helper | Host captures/restores terminal modes; runtime enforces scope ownership and cancellation cleanup |
-| Input and resize events | `Terminal.read_event(session, timeout: Duration) -> Option<TerminalEvent>` | Typed events `Key`, `Resize`, `Paste`; `None` on timeout | Host decodes terminal input and detects resize; runtime parks the task and can cancel the pending read |
-| Initial dimensions | `Terminal.size(session) -> TerminalSize { columns, rows }` | Value and effect | Host queries the actual terminal; subsequent resize events update it |
-| Display-column measurement | `display_width(text)`, `truncate_columns(text, columns)` | Unicode-aware algorithms, shared by layout and clipping | No new effect or Host service required |
+The GUI owns the user's terminal, and one collector owns the Nomo child PTY's
+read cursor. This separates keyboard input from Nomo's own approvals. Application
+output is rendered as text, never executed as terminal control sequences.
+Timeouts from `read_event` drive animation; the GUI does not depend on Clock.
+Mouse events are available upstream, but this first interface uses keyboard input.
 
-The session must expose raw/cbreak input without waiting for Enter, preserve the
-previous terminal mode and restore it on normal return, error, cancellation and
-Ctrl-C. Keyboard events need Unicode text, navigation keys and modifiers. Paste
-should arrive as paste, not as a series of shortcut keystrokes. Input ownership
-must be explicit so the GUI cannot compete with approval prompts or another
-reader. Redirected stdin should either use an explicitly selected controlling
-terminal or return a clear not-a-terminal error; it must not consume a data pipe
-as keyboard input.
+## PTY qualification and the remaining application issue
 
-`read_event` needs a timeout or selectable readiness so animation can advance
-when no key arrives. Cancellation must unregister the pending read and allow
-the owning session to close. Runtime does not implement widget layout; it
-dispatches effects, manages waiting and guarantees native resource cleanup.
-Host is the implementation that accesses the OS terminal handles and modes.
-
-Mouse position/buttons/wheel and focus-change events are useful follow-ups, but
-not required for the first keyboard-driven GUI. True-color ANSI output, borders,
-cursor positioning and alternate-screen sequences already fit `Console.stdout_write`;
-they do not require a second rendering backend or a Rust GUI implementation.
-
-## Existing API blocked by Host readiness
-
-Official CLI **0.25.0**, core/std **0.11.0**, frozen revisions:
-
-- CLI `20d9324e9ceef0d92f61d05ed981a3b7a60ecffb`.
-- Core `91492a173ccd304d27677b5992c2fe7a67066385`.
-
-`std.runtime.time.sleep(Duration { millis = 150 })` compiles, but the GUI's
-`animated` entry exits 3 during readiness checking, before any frame or sleep:
+Official SDK 0.25.1's unchanged managed-PTY example passed: real TTY descriptors,
+80×24 → 120×40 resize, merged Unicode output, exit status 7 and settled cleanup.
+The complete Nomo managed-terminal candidate now compiles and starts a real child.
+Its bounded-wait read still fails on `Clock.monotonic` action grants:
 
 ```text
-error[analysis::MissingHostHandler]: missing Phase 1 host service for Time
+clock request requires its current Clock action grant
 ```
 
-The profile already permits `console=allow` and `clock:Clock.sleep=allow`.
-`gui.main.main` does not import this effect into its entry row and successfully
-exports frames. `gui.main.animated` uses it and fails readiness. Fix the CLI's
-Clock service availability/dispatch or document its required configuration; a
-new timer API is not necessary. The earlier Clock.now observation is retained
-in `examples/repros/clock-now-0243`.
+The evidence is retained in
+[the PTY receipt](../examples/native-project/candidates/managed-terminal-entry-0251-20261129.json),
+and reported in [upstream issue #91](https://github.com/etas-project/etas/issues/91#issuecomment-7243521920).
+That candidate has not replaced the main application's managed-job implementation.
+This does not block Nocturne's PTY collector, which waits on native PTY output and
+uses the Terminal API for user-input timing.
 
-## What is already independent of these APIs
-
-The Etas package provides typed display state, event updates, two-panel layout,
-directed topology, status colors, selected-agent details, activity/output views
-and incremental animation frames. Terminal input will select/update these values;
-the renderer itself does not depend on raw input, terminal handles or model calls.
-
-Approval and model execution remain application operations. This UI work does
-not resolve the separate managed child-PTY owner or token-limit release blockers.
+A runtime `MissingCheckedFact` during an artificial Error/finish shutdown boundary
+was [reported separately](https://github.com/etas-project/etas-frontend/issues/103#issuecomment-7243996750).
+The GUI now uses normal task-scope drainage after child exit; its acceptance
+workflow and fresh-process history recovery both complete successfully.

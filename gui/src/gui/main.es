@@ -1,10 +1,12 @@
 module gui.main;
 
 import gui.state.{Activity, Agent, Dashboard, Link, Status};
-import gui.view.{Size, animate, compose, enter, leave};
-import std.effects.Clock;
+import gui.live.run as run_live;
+import gui.view.{Size, animate, compose};
+import std.codec.text.utf8_encode;
 import std.io.{IOError, print, println};
-import std.runtime.time.{Duration, TimeError, sleep};
+import std.runtime.time.Duration;
+import std.terminal.{KeyCode, KeyKind, KeyModifier, TerminalEvent};
 import std.text.parse_usize;
 
 flow example() -> Dashboard {
@@ -114,6 +116,7 @@ flow example() -> Dashboard {
 type Options = {
     size: Size,
     frames: usize,
+    bounded: bool,
     selected: string,
     demo: bool,
     export_frames: bool,
@@ -127,6 +130,7 @@ flow options(args: Array<string>) -> Result<Options, string> {
             rows = 48
         },
         frames = 120,
+        bounded = false,
         selected = "engine",
         demo = false,
         export_frames = false,
@@ -187,7 +191,8 @@ flow options(args: Array<string>) -> Result<Options, string> {
                 }
                 else {
                     config = config {
-                        frames = number
+                        frames = number,
+                        bounded = true
                     };
                 }
             }
@@ -196,8 +201,8 @@ flow options(args: Array<string>) -> Result<Options, string> {
         }
         index = index + 1;
     }
-    if config.size.columns < 100 || config.size.rows < 44 {
-        return Err("Preview needs at least 100 columns and 44 rows; use --columns / --rows to set the viewport.");
+    if config.size.columns == 0 || config.size.rows == 0 {
+        return Err("Preview dimensions must be positive.");
     }
     if !example().agents.iter().any(item => item.id == config.selected) {
         return Err("Unknown demo agent; use architect, engine, storage, interface or review.");
@@ -206,9 +211,10 @@ flow options(args: Array<string>) -> Result<Options, string> {
 }
 
 flow usage() -> unit {
-    println("Usage: nomo-gui --demo [--agent ID] [--columns 132 --rows 48]");
+    println("Usage: nomo-gui --demo [--agent ID] [--frames N]");
+    println("Arrows / tab select; space pauses; ? shows keys; q exits. Window size is automatic.");
     println("--export-frames --frames N writes N ANSI frames, separated by form feed, without a timer.");
-    println("The animated entry additionally needs the Host Clock service. Demo data is synthetic.");
+    println("--snapshot exports one frame. --columns / --rows set export dimensions. Demo data is synthetic.");
 }
 
 public flow main(args: Array<string>) -> i32 ![Console, Error<IOError>, Error<IndexError>] {
@@ -241,16 +247,7 @@ public flow main(args: Array<string>) -> i32 ![Console, Error<IOError>, Error<In
     return 0;
 }
 
-// Separate entry so missing Host Time readiness cannot block pure rendering.
-// The shell launcher restores the user's screen after interruption. A future
-// managed TerminalSession must own restoration inside the native Host scope.
-public flow animated(args: Array<string>) -> i32 ![
-    Console,
-    Clock.sleep,
-    Error<IOError>,
-    Error<TimeError>,
-    Error<IndexError>
-] {
+public flow interactive(args: Array<string>) -> i32 {
     let config = match options(args) {
         Ok(value) => value,
         Err(error) => {
@@ -262,16 +259,123 @@ public flow animated(args: Array<string>) -> i32 ![
         usage();
         return 0;
     }
-    let scene = compose(example(), config.size, config.selected);
-    print(enter() + scene.background);
-    var tick: usize = 0;
-    while tick < config.frames {
-        print(animate(scene, tick));
-        sleep(Duration {
-            millis = 80
-        });
-        tick = tick + 1;
-    }
-    print(leave());
-    return 0;
+    return std.resource.scope(
+        () => {
+            let terminal = std.terminal.open();
+            let dimensions = std.terminal.size(terminal);
+            var size = Size {
+                columns = dimensions.cols,
+                rows = dimensions.rows
+            };
+            let dashboard = example();
+            var selected = dashboard.agents.iter().position(item => item.id == config.selected).unwrap();
+            var scene = compose(dashboard, size, config.selected, true);
+            var tick: usize = 0;
+            var paused = false;
+            var focused = true;
+            var help = false;
+            std.terminal.write(terminal, utf8_encode(scene.background + animate(scene, tick)));
+            while !config.bounded || tick < config.frames {
+                let event = std.terminal.read_event(terminal, Some(Duration {
+                    millis = 80
+                }));
+                var redraw = false;
+                var frame = false;
+                match event {
+                    None() => {
+                        if !paused && focused && !help {
+                            tick = tick + 1;
+                            frame = true;
+                        }
+                    },
+                    Some(TerminalEvent.Resize(value)) => {
+                        size = Size {
+                            columns = value.cols,
+                            rows = value.rows
+                        };
+                        redraw = true;
+                    },
+                    Some(TerminalEvent.Focus(value)) => {
+                        focused = value;
+                    },
+                    Some(TerminalEvent.Key(key)) => {
+                        if key.kind == KeyKind.Release {
+                            continue;
+                        }
+                        if key.modifiers.contains(KeyModifier.Ctrl) && key.code == KeyCode.Char('c') {
+                            break;
+                        }
+                        if key.code == KeyCode.Up || key.code == KeyCode.Char('k') {
+                            selected = (selected + dashboard.agents.len() - 1) % dashboard.agents.len();
+                            redraw = true;
+                        } else if key.code == KeyCode.Down || key.code == KeyCode.Char('j')
+                            || key.code == KeyCode.Tab {
+                            selected = (selected + 1) % dashboard.agents.len();
+                            redraw = true;
+                        } else {
+                            match key.code {
+                                KeyCode.Char('q') => {
+                                    break;
+                                },
+                                KeyCode.Escape => {
+                                    if help {
+                                        help = false;
+                                        redraw = true;
+                                    } else {
+                                        break;
+                                    }
+                                },
+                                KeyCode.Char('?') => {
+                                    help = !help;
+                                    redraw = true;
+                                },
+                                KeyCode.Char(' ') => {
+                                    paused = !paused;
+                                },
+                                KeyCode.Home => {
+                                    selected = 0;
+                                    redraw = true;
+                                },
+                                KeyCode.End => {
+                                    selected = dashboard.agents.len() - 1;
+                                    redraw = true;
+                                },
+                                KeyCode.Char(value) => {
+                                    let code = value.to_u32();
+                                    if code >= 49 && code <= 57 {
+                                        let index = std.text.parse_usize(string {
+                                            scalars = [value]
+                                        }).unwrap() - 1;
+                                        if index < dashboard.agents.len() {
+                                            selected = index;
+                                            redraw = true;
+                                        }
+                                    }
+                                },
+                                _ => (),
+                            }
+                        }
+                    },
+                    _ => (),
+                }
+                if redraw {
+                    scene = compose(dashboard, size, dashboard.agents.get(selected).unwrap().id, true);
+                    std.terminal.write(terminal, utf8_encode(scene.background + animate(scene, tick)));
+                    if help {
+                        std.terminal.write(terminal, utf8_encode(gui.view.help(size)));
+                    }
+                } else if frame {
+                    std.terminal.write(terminal, utf8_encode(animate(scene, tick)));
+                }
+                std.terminal.flush(terminal);
+            }
+            std.terminal.write(terminal, utf8_encode("\u{1b}[0m"));
+            std.terminal.close(terminal);
+            0
+        }
+    );
+}
+
+flow live(args: Array<string>) -> i32 {
+    return run_live(args);
 }

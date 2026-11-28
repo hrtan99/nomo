@@ -73,6 +73,17 @@ flow native_project(args: Array<string>) -> i32 {
     return completed(main_run(args, EntryMode.Interactive), "Nomo native project stopped");
 }
 
+// The GUI owns the outer terminal; line-input readiness belongs to this child.
+// This signal also covers conversation and project pickers, not just prompts.
+flow native_gui(args: Array<string>) -> i32 {
+    return handle native_project(args) with {
+        Console.stdin_read_line() => {
+            println("\u{1e}NOMO_INPUT\u{1e}");
+            perform Console.stdin_read_line()
+        };
+    };
+}
+
 flow native_attach(args: Array<string>) -> i32 {
     return completed(main_run(args, EntryMode.Attach), "Nomo native startup selection stopped");
 }

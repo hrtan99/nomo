@@ -1,0 +1,570 @@
+module gui.live;
+
+import gui.state.{Agent, Dashboard, Status};
+import gui.view.{Scene, Size, animate, compose};
+import std.command.{Command as ChildCommand, DefaultCommandSandbox, ExitStatus, PtyEvent, PtyHandle, PtySize, start_pty};
+import std.codec.text.{MalformedInput, utf8_decode, utf8_encode};
+import std.effects.{Command, Terminal};
+import std.runtime.time.Duration;
+import std.task.{Async, run as task_run, start as task_start};
+import std.task.scheduler.SchedulerHandle;
+import std.terminal.{KeyCode, KeyKind, KeyModifier, TerminalEvent, TerminalSession};
+import std.text.{contains, get_byte_slice, replace, split_iter, starts_with};
+import std.text.unicode.grapheme_indices;
+
+// A sole reader owns the child PTY cursor. The UI drains its event inbox;
+// animation timeouts never cancel or race an output read.
+effect Inbox {
+    action publish(event: PtyEvent) -> unit;
+    action drain() -> Array<PtyEvent>;
+}
+
+enum InputMode {
+    Starting,
+    Prompt,
+    Reply,
+    Running,
+    Approval,
+    Ended
+}
+type Draft = {
+    left: string,
+    right: string
+};
+type Session = {
+    dashboard: Dashboard,
+    lines: Array<string>,
+    partial: string,
+    pending: bytes,
+    draft: Draft,
+    input: InputMode,
+    exit: Option<i32>,
+    scroll: usize,
+    graph: bool,
+    selected: usize,
+};
+
+flow collect(child: PtyHandle) -> unit {
+    while true {
+        let event = child.read(16384);
+        perform Inbox.publish(event);
+        match event {
+            PtyEvent.Output(_) => (),
+            _ => {
+                return;
+            },
+        }
+    }
+}
+
+flow initial(args: Array<string>) -> Session {
+    let index = args.iter().position(item => item == "--workspace").unwrap();
+    let project = args.get(index + 1).unwrap();
+    return Session {
+        dashboard = Dashboard {
+            project,
+            title = "Your project. One continuous conversation.",
+            demo = false,
+            agents = [
+                Agent {
+                    id = "nomo",
+                    label = "Nomo",
+                    model = "native session",
+                    status = Status.Working,
+                    task = "Opening conversation",
+                    branch = "",
+                    context_percent = None(),
+                    output = [],
+                }
+            ],
+            links = [],
+            activity = [],
+        },
+        lines = [],
+        partial = "",
+        pending = bytes {
+            data = []
+        },
+        draft = Draft {
+            left = "",
+            right = ""
+        },
+        input = InputMode.Starting,
+        exit = None(),
+        scroll = 0,
+        graph = false,
+        selected = 0,
+    };
+}
+
+flow label(input: InputMode) -> string {
+    return match input {
+        InputMode.Starting => "OPENING",
+        InputMode.Prompt => "READY",
+        InputMode.Reply => "INPUT REQUESTED",
+        InputMode.Running => "WORKING",
+        InputMode.Approval => "INPUT REQUESTED",
+        InputMode.Ended => "SESSION ENDED",
+    };
+}
+
+flow observed(state: Session, mode: InputMode) -> Session {
+    let agent = state.dashboard.agents.get(0).unwrap();
+    let status = match mode {
+        InputMode.Starting => Status.Working,
+        InputMode.Running => Status.Working,
+        InputMode.Approval => Status.Blocked,
+        InputMode.Reply => Status.Waiting,
+        InputMode.Prompt => Status.Waiting,
+        InputMode.Ended => if state.exit == Some(0) {
+            Status.Complete
+        } else {
+            Status.Failed
+        },
+    };
+    let changed = agent {
+        status
+    };
+    return state {
+        input = mode,
+        dashboard = gui.state.update(state.dashboard, gui.state.Event.AgentChanged(changed)),
+    };
+}
+
+// Retain only an unfinished final UTF-8 scalar; std decodes the complete bytes.
+flow text_end(data: bytes) -> usize {
+    if data.length == 0 {
+        return 0;
+    }
+    var start = data.length - 1;
+    var continuation: usize = 0;
+    while start > 0 && data[start] >= 128 && data[start] <= 191 && continuation < 3 {
+        start = start - 1;
+        continuation = continuation + 1;
+    }
+    let lead = data[start];
+    let width: usize = if lead >= 194 && lead <= 223 {
+        2
+    }
+    else if lead >= 224 && lead <= 239 {
+        3
+    }
+    else if lead >= 240 && lead <= 244 {
+        4
+    } else {
+        1
+    };
+    return if width > data.length - start {
+        start
+    } else {
+        data.length
+    };
+}
+
+flow output(state: Session, data: bytes, final: bool) -> Session {
+    let joined = state.pending + data;
+    let end = if final {
+        joined.length
+    } else {
+        text_end(joined)
+    };
+    let decoded = utf8_decode(joined[0, end), MalformedInput.Replace).unwrap();
+    let received = state.partial + replace(decoded, "\r", "");
+    let requested = contains(received, "\u{1e}NOMO_INPUT\u{1e}");
+    let text = replace(received, "\u{1e}NOMO_INPUT\u{1e}\n", "");
+    var lines = state.lines;
+    var partial = "";
+    var first = true;
+    for part in split_iter(text, "\n") {
+        if !first {
+            lines = lines.push(partial);
+        }
+        partial = part;
+        first = false;
+    }
+    var next = state {
+        lines,
+        partial,
+        pending = joined[end, joined.length)
+    };
+    if contains(text, "nomo> ") {
+        next = observed(next, InputMode.Prompt);
+    }
+    if requested && next.input != InputMode.Prompt {
+        next = observed(next, InputMode.Reply);
+    }
+    if contains(text, "Type `yes` to approve:") {
+        next = observed(next, InputMode.Approval);
+    }
+    let agent = next.dashboard.agents.get(0).unwrap();
+    let skip = if next.lines.len() > 3 {
+        next.lines.len() - 3
+    } else {
+        0
+    };
+    next = next {
+        dashboard = gui.state.update(
+            next.dashboard,
+            gui.state.Event.AgentChanged(agent {
+                output = next.lines.iter().skip(skip).collect(),
+            })
+        ),
+    };
+    return next;
+}
+
+flow events(state: Session, incoming: Array<PtyEvent>) -> Session {
+    var next = state;
+    for event in incoming {
+        match event {
+            PtyEvent.Output(data) => {
+                next = output(next, data, false);
+            },
+            PtyEvent.Exited(status) => {
+                let code = match status {
+                    ExitStatus.Code(value) => value,
+                    ExitStatus.Signal(value) => 128 + value,
+                };
+                next = output(next, bytes {
+                    data = []
+                }, true);
+                next = observed(next {
+                    exit = Some(code)
+                }, InputMode.Ended);
+            },
+            PtyEvent.Stopped => {
+                next = output(next, bytes {
+                    data = []
+                }, true);
+                next = observed(next {
+                    exit = Some(130)
+                }, InputMode.Ended);
+            },
+        }
+    }
+    return next;
+}
+
+flow previous(text: string) -> (string, string) {
+    return match grapheme_indices(text).last() {
+        Some((index, part)) => (get_byte_slice(text, [0, index)).unwrap(), part),
+        None() => ("", ""),
+    };
+}
+
+flow following(text: string) -> (string, string) {
+    return match grapheme_indices(text).nth(0) {
+        Some((_, part)) => (part, get_byte_slice(text, [part.length, text.length)).unwrap()),
+        None() => ("", ""),
+    };
+}
+
+flow send(state: Session, child: PtyHandle) -> Session {
+    let text = state.draft.left + state.draft.right;
+    if text == "" && state.input == InputMode.Prompt {
+        return state;
+    }
+    if state.input == InputMode.Starting || state.input == InputMode.Running {
+        return state;
+    }
+    if (state.input == InputMode.Approval || state.input == InputMode.Reply) && contains(text, "\n") {
+        return state {
+            lines = state.lines.push("This prompt expects one line. Edit the draft, then press Enter.")
+        };
+    }
+    let input = if state.input == InputMode.Prompt && (!starts_with(text, "/") || contains(text, "\n")) {
+        "/prompt " + std.json.stringify(std.json.JsonValue.String(text)).unwrap()
+    } else {
+        text
+    };
+    child.write(utf8_encode(input + "\n"));
+    let agent = state.dashboard.agents.get(0).unwrap();
+    return observed(
+        state {
+            draft = Draft {
+                left = "",
+                right = ""
+            },
+            scroll = 0,
+            lines = state.lines.push(
+                "› "
+                    + text
+            ),
+            dashboard = gui.state.update(state.dashboard, gui.state.Event.AgentChanged(agent {
+                task = text
+            })),
+        },
+        InputMode.Running
+    );
+}
+
+flow render(state: Session, size: Size, tick: usize) -> string {
+    return gui.view.conversation(
+        state.dashboard,
+        size,
+        state.lines,
+        state.partial,
+        state.draft.left,
+        state.draft.right,
+        label(state.input),
+        state.scroll,
+        tick
+    );
+}
+
+flow interact(terminal: TerminalSession, child: PtyHandle, initial: Session, dimensions: PtySize) -> i32 {
+    var state = initial;
+    var size = Size {
+        columns = dimensions.cols,
+        rows = dimensions.rows
+    };
+    var tick: usize = 0;
+    var quitting = false;
+    std.terminal.write(terminal, utf8_encode(render(state, size, tick)));
+    var scene: Option<Scene> = None();
+    while true {
+        let incoming = perform Inbox.drain();
+        var redraw = !incoming.is_empty();
+        state = events(state, incoming);
+        if state.exit == Some(0) || (quitting && state.exit != None()) {
+            return state.exit.unwrap();
+        }
+        var event = std.terminal.read_event(terminal, Some(Duration {
+            millis = 80
+        }));
+        var input: Array<TerminalEvent> = [];
+        while event != None() {
+            input = input.push(event.unwrap());
+            event = std.terminal.read_event(terminal, Some(Duration {
+                millis = 0
+            }));
+        }
+        tick = tick + 1;
+        if !input.is_empty() {
+            redraw = true;
+        }
+        for event in input {
+            match event {
+                TerminalEvent.Resize(value) => {
+                    size = Size {
+                        columns = value.cols,
+                        rows = value.rows
+                    };
+                    if state.exit == None() {
+                        child.resize(PtySize {
+                            cols = value.cols,
+                            rows = value.rows
+                        });
+                    }
+                },
+                TerminalEvent.Paste(text) => {
+                    state = state {
+                        graph = false,
+                        draft = state.draft {
+                            left = state.draft.left + text
+                        }
+                    };
+                },
+                TerminalEvent.Key(key) => {
+                    if key.kind == KeyKind.Release {
+                        continue;
+                    }
+                    let ctrl = key.modifiers.contains(KeyModifier.Ctrl);
+                    if ctrl && key.code == KeyCode.Char('q') {
+                        if state.exit != None() {
+                            return state.exit.unwrap();
+                        }
+                        child.write(utf8_encode(if state.input == InputMode.Prompt {
+                            "/quit\n"
+                        } else {
+                            "\u{3}"
+                        }));
+                        quitting = true;
+                    } else if ctrl && key.code == KeyCode.Char('c') {
+                        if state.exit == None() {
+                            child.write(utf8_encode("\u{3}"));
+                        }
+                    } else if ctrl && key.code == KeyCode.Char('u') {
+                        state = state {
+                            draft = Draft {
+                                left = "",
+                                right = ""
+                            }
+                        };
+                    } else {
+                        match key.code {
+                            KeyCode.Enter => {
+                                if state.exit != None() {
+                                    return state.exit.unwrap();
+                                }
+                                if key.modifiers.contains(KeyModifier.Shift) {
+                                    state = state {
+                                        draft = state.draft {
+                                            left = state.draft.left + "\n"
+                                        }
+                                    };
+                                } else {
+                                    state = send(state, child);
+                                }
+                            },
+                            KeyCode.Tab => {
+                                state = state {
+                                    graph = !state.graph
+                                };
+                            },
+                            KeyCode.PageUp => {
+                                state = state {
+                                    scroll = state.scroll + 10
+                                };
+                            },
+                            KeyCode.PageDown => {
+                                state = state {
+                                    scroll = if state.scroll > 10 {
+                                        state.scroll - 10
+                                    } else {
+                                        0
+                                    }
+                                };
+                            },
+                            KeyCode.Backspace => {
+                                let (left, _) = previous(state.draft.left);
+                                state = state {
+                                    draft = state.draft {
+                                        left
+                                    }
+                                };
+                            },
+                            KeyCode.Delete => {
+                                let (_, right) = following(state.draft.right);
+                                state = state {
+                                    draft = state.draft {
+                                        right
+                                    }
+                                };
+                            },
+                            KeyCode.Left => {
+                                let (left, part) = previous(state.draft.left);
+                                state = state {
+                                    draft = Draft {
+                                        left,
+                                        right = part + state.draft.right
+                                    }
+                                };
+                            },
+                            KeyCode.Right => {
+                                let (part, right) = following(state.draft.right);
+                                state = state {
+                                    draft = Draft {
+                                        left = state.draft.left + part,
+                                        right
+                                    }
+                                };
+                            },
+                            KeyCode.Home => {
+                                state = state {
+                                    draft = Draft {
+                                        left = "",
+                                        right = state.draft.left + state.draft.right
+                                    }
+                                };
+                            },
+                            KeyCode.End => {
+                                state = state {
+                                    draft = Draft {
+                                        left = state.draft.left + state.draft.right,
+                                        right = ""
+                                    }
+                                };
+                            },
+                            KeyCode.Char(value) => {
+                                if !ctrl {
+                                    state = state {
+                                        graph = false,
+                                        draft = state.draft {
+                                            left = state.draft.left + string {
+                                                scalars = [value]
+                                            }
+                                        }
+                                    };
+                                }
+                            },
+                            _ => (),
+                        }
+                    }
+                },
+                _ => (),
+            }
+        }
+        if redraw {
+            if state.graph {
+                let current = compose(state.dashboard, size, "nomo", true);
+                scene = Some(current);
+                std.terminal.write(terminal, utf8_encode(current.background + animate(current, tick)));
+            } else {
+                std.terminal.write(terminal, utf8_encode(render(state, size, tick)));
+            }
+        } else if state.graph {
+            std.terminal.write(terminal, utf8_encode(animate(scene.unwrap(), tick)));
+        } else if state.input == InputMode.Running || state.input == InputMode.Starting {
+            std.terminal.write(terminal, utf8_encode(gui.view.live_tick(size, tick)));
+        }
+        std.terminal.flush(terminal);
+    }
+    return 0;
+}
+
+public flow run(args: Array<string>) -> i32 ![
+    Async,
+    Command.start_pty<DefaultCommandSandbox>,
+    Command.read_pty<DefaultCommandSandbox>,
+    Command.write_pty<DefaultCommandSandbox>,
+    Command.resize_pty<DefaultCommandSandbox>,
+    Command.stop_pty<DefaultCommandSandbox>,
+    Terminal.open,
+    Terminal.close,
+    Terminal.size,
+    Terminal.read_event,
+    Terminal.write,
+    Terminal.flush,
+    Error<std.command.PtyError>,
+    Error<std.terminal.TerminalError>,
+    Error<std.resource.ResourceError>,
+    Error<IndexError>,
+    Error<BudgetExceeded>
+] {
+    return std.resource.scope(
+        () => {
+            let terminal = std.terminal.open();
+            let dimensions = std.terminal.size(terminal);
+            let size = PtySize {
+                cols = dimensions.cols,
+                rows = dimensions.rows
+            };
+            let argv = ["/workspace/scripts/gui-terminal-transport", "--child"].extend(args);
+            let child = start_pty(ChildCommand.new("/bin/bash", argv), DefaultCommandSandbox, size);
+            var queue: Array<PtyEvent> = [];
+            let inbox = handler {
+                Inbox.publish(event) => {
+                    queue = queue.push(event);
+                    ()
+                };
+                Inbox.drain() => {
+                    let output = queue;
+                    queue = [];
+                    output
+                };
+            };
+            let code = task_run(
+                (scheduler: SchedulerHandle) => {
+                    let reader = task_start(() => collect(child));
+                    // interact returns only after the collector publishes child exit.
+                    // Normal task-scope drainage can therefore join the reader.
+                    return interact(terminal, child, initial(args), size);
+                }
+            ) with inbox;
+            std.terminal.write(terminal, utf8_encode("\u{1b}[0m"));
+            std.terminal.close(terminal);
+            return code;
+        }
+    );
+}

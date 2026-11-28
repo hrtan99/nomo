@@ -1,0 +1,9 @@
+services:
+  dev:
+    environment:
+      MINIMAX_API_KEY: "${MINIMAX_API_KEY:?set MINIMAX_API_KEY}"
+      NOMO_MODEL_BASE_URL: "${NOMO_MODEL_BASE_URL:-}"
+      NOMO_MODEL_ALLOW_PRIVATE: "${NOMO_MODEL_ALLOW_PRIVATE:-false}"
+      NOMO_NATIVE_MAX_TOOL_ROUNDS: "${NOMO_NATIVE_MAX_TOOL_ROUNDS:-256}"
+    tmpfs:
+      - /workspace/gui/.etas:rw,nosuid,nodev,noexec,size=16m,uid=${NOMO_NATIVE_UID},gid=${NOMO_NATIVE_GID},mode=0700
