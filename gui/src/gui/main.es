@@ -261,7 +261,7 @@ public flow interactive(args: Array<string>) -> i32 {
     }
     return std.resource.scope(
         () => {
-            let terminal = std.terminal.open(gui.view.terminal_options());
+            let terminal = std.terminal.open();
             let dimensions = std.terminal.size(terminal);
             var size = Size {
                 columns = dimensions.cols,

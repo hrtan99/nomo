@@ -108,18 +108,18 @@ an unused topology. Demo selection reuses a neutral canvas and routed graph;
 or window size requires `compose`. PTY reads are never raced against timer cancellation.
 `resource.scope` owns terminal/PTY cleanup; normal exit drains the collector.
 
-The GUI and Nomo child use the same official **Etas 0.26.2 / std 0.12.1** SDK.
+The GUI and Nomo child use the same official **Etas 0.26.4 / std 0.12.2** SDK.
 Exact revisions and binary/std fingerprints are in [sdk.json](sdk.json). Install
 or verify the pinned SDK with:
 
 ```sh
-./scripts/etas-0262-official-container.sh prepare
-./scripts/etas-0262-official-container.sh build
-./scripts/etas-0262-official-container.sh verify
+./scripts/etas-0264-official-container.sh prepare
+./scripts/etas-0264-official-container.sh build
+./scripts/etas-0264-official-container.sh verify
 ```
 
 The Docker volume retains earlier SDKs. The current binary is
-`/home/nomo/.cargo/etas-0262-release/install/bin/etas`.
+`/home/nomo/.cargo/etas-0264-release/install/bin/etas`.
 
 `gui/run`, `scripts/nomo` and `scripts/gui-terminal-transport` only launch and
 configure processes. All interface and application behavior is Etas. Since native
@@ -143,8 +143,9 @@ python3 tests/gui_terminal_probe.py launcher   # /open approval and folder hando
 python3 tests/gui_terminal_probe.py interrupt  # launcher termination cleanup
 ```
 
-The test driver uses real terminal handles and replies to terminal capability
-queries. `live` opens a synthetic project, reads a Unicode file, answers a native
+The test driver uses real terminal handles. Demo mode sends no capability
+replies and verifies that the VT profile emits no queries; live mode negotiates
+bracketed paste with the synthetic terminal. `live` opens a synthetic project, reads a Unicode file, answers a native
 command approval, selects a saved conversation, submits a multiline prompt to a
 local synthetic HTTP provider, exits, and starts a new process to read the saved
 history. Docker networking is disabled; no real provider credentials are read.
@@ -164,8 +165,9 @@ single-run evaluation timings, excluding compilation.
 
 std 0.12.1 fixes the builder by sharing UTF-8 string fragments. Frames now use
 `TextBuilder` again and keep the cached graph layout. The pre-upgrade layout fix
-measured 74–87 ms through `gui/run --demo`; the current SDK measured **52–57 ms**
-using the fixed builder. Complete results are recorded
+measured 74–87 ms through `gui/run --demo`; the 0.26.2 SDK measured **52–57 ms**
+using the fixed builder. On 0.26.4, the native terminal workflow measures
+**47–53 ms** and confirms zero demo capability queries. Complete results are recorded
 in [verification.json](verification.json). No mouse navigation was added.
 [Upstream performance report](https://github.com/etas-project/etas-core/issues/72).
 
@@ -176,9 +178,15 @@ Ctrl+Q in the real entry reset colors and close the native terminal, restoring
 the caller's screen and terminal modes. Clear-screen operations occur only in
 the alternate buffer; exported snapshots intentionally remain ordinary output.
 
-Etas currently probes terminal modes with a fixed 30 ms wait. Missing replies
-can prevent negotiation even on a terminal that supports alternate screens;
-Nomo now refuses to paint in that case. Startup `ppp` was reported by an iTerm2
-user and may be related to probe sequences, but has not been reproduced in that
-exact terminal. [Upstream issue #73](https://github.com/etas-project/etas-core/issues/73)
-tracks this API limitation.
+The demo uses the official profile setting `probe = "vt"`: it sends no DECRQM
+or keyboard capability queries and pairs alternate-screen entry with restoration.
+This targets terminals such as iTerm2 that support DEC 1049, starting on the
+primary screen with a visible cursor. It removes the query bytes suspected in
+the reported `ppp`; the exact iTerm2 rendering was not reproduced locally.
+
+The real conversation profile retains capability queries so that bracketed
+multiline paste and extended keyboard input can be enabled. Etas 0.26.3+ queries
+requested features, waits up to 200 ms by default, and distinguishes missing
+replies (`Unconfirmed`) from known unsupported modes. Both profiles require the
+alternate screen before painting. These changes are documented in
+[upstream issue #73](https://github.com/etas-project/etas-core/issues/73).

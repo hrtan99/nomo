@@ -1,29 +1,31 @@
 {
   "date": "2026-11-29",
-  "status": "selected-sdk-gui-and-conversation-passed; managed-terminal-candidate-not-selected",
+  "status": "selected-sdk-gui-managed-pty-and-model-composition-passed",
   "sdk": {
-    "gui": "0.26.2 / std 0.12.1",
-    "application": "0.26.2 / std 0.12.1",
+    "gui": "0.26.4 / std 0.12.2",
+    "application": "0.26.4 / std 0.12.2",
     "provenance": "sdk.json"
   },
   "native_demo": {
     "command": "python3 tests/gui_terminal_probe.py demo",
-    "evidence": "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-j_fr8xh1",
+    "evidence": "/private/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-31ghipxc",
     "result": {
       "demo": {
         "exit": 0,
         "terminal_modes_restored": true,
         "local_work_settled": true,
+        "capability_queries": 0,
+        "screen_clears_confined_to_alternate": true,
         "selection_ms": [
-          55.63,
-          51.269,
-          51.799,
-          50.819
+          53.42,
+          47.338,
+          52.056,
+          49.349
         ]
       },
       "resources": {
         "memory.max": "4294967296\n",
-        "memory.peak": "751616000\n",
+        "memory.peak": "752230400\n",
         "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n"
       }
     },
@@ -36,22 +38,27 @@
       "alternate screen restoration",
       "four selection events below 500 ms",
       "all clear-screen operations inside alternate screen",
-      "primary buffer selected after q"
+      "primary buffer selected after q",
+      "zero capability queries with silent peer"
     ]
   },
   "live": {
     "command": "python3 tests/gui_terminal_probe.py live",
-    "evidence": "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-8dpd1w72",
+    "evidence": "/private/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-6d1q3zwk",
     "result": {
       "live": {
         "exit": 0,
         "terminal_modes_restored": true,
-        "local_work_settled": true
+        "local_work_settled": true,
+        "capability_queries": 5,
+        "screen_clears_confined_to_alternate": true
       },
       "restored": {
         "exit": 0,
         "terminal_modes_restored": true,
-        "local_work_settled": true
+        "local_work_settled": true,
+        "capability_queries": 5,
+        "screen_clears_confined_to_alternate": true
       },
       "requests": {
         "local_provider": 1,
@@ -59,27 +66,16 @@
       },
       "resources": {
         "memory.max": "4294967296\n",
-        "memory.peak": "2116411392\n",
+        "memory.peak": "2219307008\n",
         "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n"
       }
     }
   },
-  "actual_demo_launcher": {
-    "command": "./gui/run --demo",
-    "evidence": "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-demo-input-z_v9evoy",
-    "selection_ms": [
-      57,
-      52,
-      55,
-      55
-    ],
-    "terminal_modes_restored": true,
-    "exit": 0
-  },
+  "managed_terminal": "../examples/native-project/managed-terminal-0264.json",
   "architecture": {
     "exit": 0,
     "modules": 112,
-    "imports": 2807
+    "imports": 2905
   },
   "shell_syntax_exit": 0,
   "git_diff_check_exit": 0,
@@ -96,137 +92,210 @@
     "managed_owner_model": "https://github.com/etas-project/etas-interpreter/issues/127"
   },
   "known_limits": {
-    "managed_terminal_candidate": "Manual start/read/write/resize/stop/archive passed; agent invocation inside owner fails before HTTP. Candidate remains unselected.",
-    "terminal_probe": "Require prevents primary-screen drawing without alternate-screen negotiation. The fixed upstream 30 ms probe can still reject terminals with absent/late replies.",
-    "iterm2_ppp": "User report; suspected probe artifacts, not reproduced on the exact terminal."
-  },
-  "performance": {
-    "actual_launcher_before_ms": [
-      3894,
-      3889,
-      3910,
-      3878
-    ],
-    "actual_launcher_after_ms": [
-      57,
-      52,
-      55,
-      55
-    ],
-    "stdlib_comparison": {
-      "builder": {
-        "bytes": 15616,
-        "sha256": "df72f91516f79d851d4819f1846c45953c52580dd165d44137eaef59bb12368e",
-        "eval_ms": 8.779917
-      },
-      "concat": {
-        "bytes": 15616,
-        "sha256": "df72f91516f79d851d4819f1846c45953c52580dd165d44137eaef59bb12368e",
-        "eval_ms": 1.420459
-      },
-      "sdk": "Etas 0.26.2 / std 0.12.1",
-      "cli": "3f17fd416c43976eb635d9250e915a87c0484355",
-      "core": "ab6448b58474e9a52ad13ea886177ecdd1ed8cbe",
-      "scope": "Same original synthetic source; only the SDK and generated package lock change. One evaluation per variant, excluding compilation.",
-      "profile_sha256": {
-        "builder.json": "244f324e1d550f613cd1317ef0836a4182584d9b48f8842b8b3fc5d68b8bee78",
-        "concat.json": "84a72e7f396fcf61f66b3f4b627505d8cd0962d4a0bb78102395f40aa88cea61"
-      }
-    },
-    "scope": "One observation per variant; eval timings exclude compilation. Demo keys measured with no concurrent compiler or test run."
+    "iterm2_ppp": "Exact emulator rendering not reproduced; demo emits none of the suspected query sequences.",
+    "live_probe": "Live entry retains capability negotiation for bracketed paste; default 200 ms, missing required replies stop before painting.",
+    "fresh_host_pty": "Stored output is readable; live handles are not reconnectable from a fresh Host."
   },
   "previous_sdk_evidence": {
-    "commit": "067ba1f",
-    "sdk": {
-      "gui": "0.26.0 / std 0.12.0",
-      "application": "0.25.0 / std 0.11.0",
-      "provenance": "sdk.json"
-    },
-    "check": {
-      "command": "etas --no-config --cache off check /project --format json",
-      "exit": 0,
-      "modules": 4,
-      "diagnostics": 0
-    },
-    "launcher": {
-      "command": "./gui/run SYNTHETIC_PROJECT",
-      "evidence": "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-launcher-d4a5w3wf",
+    "sdk": "0.26.2 / std 0.12.1",
+    "native_demo": {
+      "command": "python3 tests/gui_terminal_probe.py demo",
+      "evidence": "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-j_fr8xh1",
       "result": {
-        "exit": 0,
-        "host_terminal_restored": true,
-        "traces": [
-          "trace.json",
-          "gui.trace.json",
-          "trace.json",
-          "gui.trace.json"
-        ],
-        "external_requests": 0
+        "demo": {
+          "exit": 0,
+          "terminal_modes_restored": true,
+          "local_work_settled": true,
+          "selection_ms": [
+            55.63,
+            51.269,
+            51.799,
+            50.819
+          ]
+        },
+        "resources": {
+          "memory.max": "4294967296\n",
+          "memory.peak": "751616000\n",
+          "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n"
+        }
       },
       "verified": [
-        "actual Docker Compose entry",
-        "80x24 compact conversation layout",
-        "native /open approval",
-        "old process completes before opening second project",
-        "both application and GUI traces complete",
-        "host terminal restored"
-      ],
-      "handoff_decoder": "Final GUI-only jq transport produces byte-identical NUL-delimited argv for the retained successful launch record; GUI no longer uses Python for handoff."
-    },
-    "launcher_interrupt": {
-      "evidence": "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-launcher-0yswx3d7",
-      "result": {
-        "signal": "TERM",
-        "exit": 143,
-        "host_terminal_restored": true,
-        "container_removed": true,
-        "external_requests": 0
-      },
-      "verified": [
-        "TERM to launcher",
-        "own container removed",
-        "host termios restored"
+        "animated output",
+        "keyboard node selection",
+        "pause/resume",
+        "132x48 to 80x24 resize",
+        "exact termios restoration",
+        "alternate screen restoration",
+        "four selection events below 500 ms",
+        "all clear-screen operations inside alternate screen",
+        "primary buffer selected after q"
       ]
     },
-    "render": {
-      "command": "./gui/run --snapshot --columns 132 --rows 48",
-      "exit": 0,
-      "bounds_checked": true,
-      "visually_inspected": [
-        [
-          132,
-          48
-        ],
-        [
-          80,
-          24
-        ]
+    "live": {
+      "command": "python3 tests/gui_terminal_probe.py live",
+      "evidence": "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-8dpd1w72",
+      "result": {
+        "live": {
+          "exit": 0,
+          "terminal_modes_restored": true,
+          "local_work_settled": true
+        },
+        "restored": {
+          "exit": 0,
+          "terminal_modes_restored": true,
+          "local_work_settled": true
+        },
+        "requests": {
+          "local_provider": 1,
+          "external_provider": 0
+        },
+        "resources": {
+          "memory.max": "4294967296\n",
+          "memory.peak": "2116411392\n",
+          "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n"
+        }
+      }
+    },
+    "actual_demo_launcher": {
+      "command": "./gui/run --demo",
+      "evidence": "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-demo-input-z_v9evoy",
+      "selection_ms": [
+        57,
+        52,
+        55,
+        55
       ],
-      "demo_media": "Existing preview.gif is an exported synthetic frame sequence; native playback is independently verified above."
+      "terminal_modes_restored": true,
+      "exit": 0
+    },
+    "performance": {
+      "actual_launcher_before_ms": [
+        3894,
+        3889,
+        3910,
+        3878
+      ],
+      "actual_launcher_after_ms": [
+        57,
+        52,
+        55,
+        55
+      ],
+      "stdlib_comparison": {
+        "builder": {
+          "bytes": 15616,
+          "sha256": "df72f91516f79d851d4819f1846c45953c52580dd165d44137eaef59bb12368e",
+          "eval_ms": 8.779917
+        },
+        "concat": {
+          "bytes": 15616,
+          "sha256": "df72f91516f79d851d4819f1846c45953c52580dd165d44137eaef59bb12368e",
+          "eval_ms": 1.420459
+        },
+        "sdk": "Etas 0.26.2 / std 0.12.1",
+        "cli": "3f17fd416c43976eb635d9250e915a87c0484355",
+        "core": "ab6448b58474e9a52ad13ea886177ecdd1ed8cbe",
+        "scope": "Same original synthetic source; only the SDK and generated package lock change. One evaluation per variant, excluding compilation.",
+        "profile_sha256": {
+          "builder.json": "244f324e1d550f613cd1317ef0836a4182584d9b48f8842b8b3fc5d68b8bee78",
+          "concat.json": "84a72e7f396fcf61f66b3f4b627505d8cd0962d4a0bb78102395f40aa88cea61"
+        }
+      },
+      "scope": "One observation per variant; eval timings exclude compilation. Demo keys measured with no concurrent compiler or test run."
+    },
+    "earlier": {
+      "commit": "067ba1f",
+      "sdk": {
+        "gui": "0.26.0 / std 0.12.0",
+        "application": "0.25.0 / std 0.11.0",
+        "provenance": "sdk.json"
+      },
+      "check": {
+        "command": "etas --no-config --cache off check /project --format json",
+        "exit": 0,
+        "modules": 4,
+        "diagnostics": 0
+      },
+      "launcher": {
+        "command": "./gui/run SYNTHETIC_PROJECT",
+        "evidence": "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-launcher-d4a5w3wf",
+        "result": {
+          "exit": 0,
+          "host_terminal_restored": true,
+          "traces": [
+            "trace.json",
+            "gui.trace.json",
+            "trace.json",
+            "gui.trace.json"
+          ],
+          "external_requests": 0
+        },
+        "verified": [
+          "actual Docker Compose entry",
+          "80x24 compact conversation layout",
+          "native /open approval",
+          "old process completes before opening second project",
+          "both application and GUI traces complete",
+          "host terminal restored"
+        ],
+        "handoff_decoder": "Final GUI-only jq transport produces byte-identical NUL-delimited argv for the retained successful launch record; GUI no longer uses Python for handoff."
+      },
+      "launcher_interrupt": {
+        "evidence": "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-launcher-0yswx3d7",
+        "result": {
+          "signal": "TERM",
+          "exit": 143,
+          "host_terminal_restored": true,
+          "container_removed": true,
+          "external_requests": 0
+        },
+        "verified": [
+          "TERM to launcher",
+          "own container removed",
+          "host termios restored"
+        ]
+      },
+      "render": {
+        "command": "./gui/run --snapshot --columns 132 --rows 48",
+        "exit": 0,
+        "bounds_checked": true,
+        "visually_inspected": [
+          [
+            132,
+            48
+          ],
+          [
+            80,
+            24
+          ]
+        ],
+        "demo_media": "Existing preview.gif is an exported synthetic frame sequence; native playback is independently verified above."
+      }
     }
   },
-  "evidence_sha256": {
-    "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-j_fr8xh1/proof/result.json": "1aebd97a212a081a4396577d9e9699cb5142094eb60e76b50cba96819f74755f",
-    "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-j_fr8xh1/proof/demo.trace.json": "0fdfd7606ad3662b4364186278e90e64af2ce8e4955f88b8f17fb69b306be797",
-    "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-j_fr8xh1/proof/demo.ansi": "cc97df017c031fc46d69bccad268010efe0e618c65f10207a2a44576e4849fb1",
-    "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-8dpd1w72/proof/trace.json": "a38ccb3f423d4c9c4852c43eb40e1340c0daf8c5bbb4584a5e949b6a03ab5e70",
-    "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-8dpd1w72/proof/result.json": "c86ce9767de9bd397976827dfa5a35b2aa0a84658bb55b3cddeaf0a4491b1b60",
-    "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-8dpd1w72/proof/model-request.json": "309713753752bb37da86c7cea5e5c504edf47b55d8a0aa89a854b06003d20431",
-    "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-8dpd1w72/proof/live.trace.json": "f28affe5416dfdb0cfff27efcb3fa35558853a11c4f13123ce85838182bea565",
-    "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-8dpd1w72/proof/restored.trace.json": "12b1b3281a1291f73d10c394898edba47cd443d76f0c48097ad6dcfee5874808",
-    "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-8dpd1w72/proof/restored.ansi": "19961a0ba6abf6341b946873ebb5013901ab88d23c4e915b00e4126cd9d799a6",
-    "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-8dpd1w72/proof/live.ansi": "94dc7eabe283f20243a2c4c9b91adb63198e68b5b4049ab07d21fcf73bf367fb",
-    "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-demo-input-z_v9evoy/demo-launcher.ansi": "12baee1c6bc54f08f7cf216a6c37b9d31e0a5080ed87ab55deaa5d0ebf4175d4"
-  },
   "source_sha256": {
-    "gui/src/gui/main.es": "aecd5bdcf514cb06513759a30549abc6b4931ad284239f783a8e65cd9cfed85e",
+    "gui/src/gui/live.es": "73112a6eb062276506ef7236aff00dccc627df2c2ea14e2df831c566a20a3b5c",
+    "gui/src/gui/main.es": "d99c4f470326f4894bfaa75aefd632621a54feb4867eb6675e592e9152595c68",
     "gui/src/gui/state.es": "c75eda87b26fff6cb661a9f3a94edebc7c48aa9a4cd4e72ad737e053f489d22b",
-    "gui/src/gui/view.es": "6ab1e161fc390e90851ced511422b8f25812bcdc55ab6fc9037d398dc81e0d22",
-    "gui/src/gui/live.es": "d89210175c422fcf0a9603c70cf341338bc76afce5813686bcab31eb19944f9c",
-    "gui/etas.toml": "70b3aed1490b94ba21878b7f32d845db31f24245399eb7910336e74dfa30621c",
-    "gui/etas.lock": "4575884de088d52aece223ca2fc9b15dd2d2eb6369ed15aa7df5a38c909ab882",
-    "gui/run": "fdf5daada3d135a8c5766deab3cac00a7626b2f518b8b8349e9ad0c75245fe0a",
-    "scripts/nomo": "3d1073d4f184812b324472adfee266041567c160e2541367641b53d59290f0db",
-    "scripts/gui-terminal-transport": "9de2d2381bc90f2701adfac945186a6f25b56f486cdd74eaf1feaa9b532a53cd",
-    "tests/gui_terminal_probe.py": "0af901cf59b07dfc8fe1112dfefda5d18ff6db1a60e6a45ac4464b7d72742abe"
+    "gui/src/gui/view.es": "d0a73371d335d7a7a8249e7118f0fb98b5b66306870617f2d6a35bfe2f3832df",
+    "gui/etas.toml": "0bbbd652de446e9ef2fc2c3fedca400e595bc4bdcf8f9cd94d07d281de8195c2",
+    "gui/etas.lock": "725b218eaee2bf4e398836f0e7163fffac5ff3dcb9d08a6e8a7857a60e067d5b",
+    "gui/run": "bcb1baeaa0b7ed7bde6d242fa86e9ac87834e0d8440af2b8c836fc400b4d06b7",
+    "scripts/nomo": "ee28925ad2b869f5bd8f80d6d0dfc4504f75190296b2937e6a99f7844e7a38ab",
+    "scripts/gui-terminal-transport": "9670e509b9a4e1009c858e7f4fef7967490293d56ab3dd680dd6a81b6a180d0f",
+    "tests/gui_terminal_probe.py": "6750e1d25596ac70f7f360fda81b9017fad3d3c0dce6a49b4162d983d456b29d",
+    "tests/managed_terminal_probe.py": "166367a3befe25244766e8a8a9ecf46c04eba2607ceacb1d50110994b3c85f5b"
+  },
+  "evidence_sha256": {
+    "/private/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-31ghipxc/proof/result.json": "0f0e2319c236ae81f03c2c7d5854468617df92e7804cdb0ade17eed86eb26729",
+    "/private/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-31ghipxc/proof/demo.trace.json": "ee13d6aea4586827092d08d8017ec77f3643c626159e1495ebcccabe1479794b",
+    "/private/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-31ghipxc/proof/demo.ansi": "ced6cee09b001eb5f9ccefe318ae4522cf99ee09d84b2485e990999f216917ee",
+    "/private/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-6d1q3zwk/proof/trace.json": "55ad73e45cb4cc253e7b0f5e71de6aa05468cc8ba2fa6d52539e016e60bde285",
+    "/private/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-6d1q3zwk/proof/restored.ansi": "bfe8bca9d115ad31ec665192cb23348400ef2e24bb35207ee136ff513d7f6dbe",
+    "/private/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-6d1q3zwk/proof/result.json": "425dafb32c61b48aeb0b9075fa6a26fd81a88dc25438d4ddefad409c7a1aefd3",
+    "/private/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-6d1q3zwk/proof/model-request.json": "df95fbc5cb454ee2f68624eec36db4339ec86367202daa65cad0c2de83a9e3fd",
+    "/private/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-6d1q3zwk/proof/live.ansi": "9c145e252ffb6469186d2217749086d1e5ba32eba4bac8ae26bbd12f693aea37",
+    "/private/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-6d1q3zwk/proof/live.trace.json": "6424004eea32008f7809f25813e5bffc70abc6f38ea0b133530ca60f0daa1d67",
+    "/private/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-6d1q3zwk/proof/restored.trace.json": "b9ffe9ef855b999447d151bdfe8d16a1765493dd0d2527dafc8157de52cc3afe"
   }
 }

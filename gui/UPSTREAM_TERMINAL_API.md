@@ -21,35 +21,37 @@ Mouse events are available upstream, but this first interface uses keyboard inpu
 
 ## Managed PTY and Clock
 
-The GUI and application now select CLI 0.26.2 / std 0.12.1. The application profile
-explicitly grants Clock `monotonic` and `sleep`, and its local policy allows Clock.
-This follows [upstream #91](https://github.com/etas-project/etas/issues/91#issuecomment-7248656804).
-The retained managed-terminal candidate corrects its pending command journal name
-to match the existing completion path. Manual PTY operations pass, but the complete
-owner/model combination still fails `MissingCheckedFact` before a model request.
-The ordinary conversation entry remains selected;
-[issue #127](https://github.com/etas-project/etas-interpreter/issues/127) tracks the composition fault. The GUI's own input timer still uses
-`Terminal.read_event` rather than Clock.
+The GUI and application select CLI 0.26.4 / std 0.12.2. The application profile
+explicitly grants Clock `monotonic` and `sleep`. The ordinary entry now owns
+managed PTY collectors and exposes terminal tools to both user commands and the
+coding agent. Start, input, resize and stop retain native approval; only the sole
+collector's reads are automatically allowed.
 
-The earlier failing result remains in
-[the 0.25.1 receipt](../examples/native-project/candidates/managed-terminal-entry-0251-20261129.json).
-Current acceptance is exercised by `python3 tests/managed_terminal_probe.py`:
+CLI 0.26.4 follows checked program links for model actions inside task callbacks,
+fixing the owner/model failure tracked in
+[issue #127](https://github.com/etas-project/etas-interpreter/issues/127).
+[The 0.26.2 candidate receipt](../examples/native-project/candidates/managed-terminal-0262.json)
+retains the earlier failure and baseline isolation. Current evidence is in
+[the 0.26.4 receipt](../examples/native-project/managed-terminal-0264.json).
+`python3 tests/managed_terminal_probe.py` exercises current source directly:
 actual PTY, Unicode input, resize, exit, stop and archive reads in a fresh Host.
 Saved terminal metadata never authorizes reconnecting or restarting an old child.
 
 ## Alternate-screen negotiation
 
-Both interactive entries now request `AlternateScreen.Require`. Nomo resets
-colors and closes the terminal before returning to the shell. It must not draw
-onto the primary screen when the optional default `Prefer` silently declines
-alternate-screen mode.
+The std 0.12.2 default now requires the alternate screen, so Nomo uses
+`std.terminal.open()` directly. Both entries reset colors and close the terminal
+before returning to the shell. No full-screen drawing precedes successful open.
 
-The Host currently probes all modes with a fixed 30 ms deadline, even for disabled
-features; it lacks a no-query mode policy. Missing replies therefore still can
-prevent startup. A user reports `ppp` artifacts in iTerm2; those query sequences
-are a suspected source, not yet confirmed in the exact terminal. The source-backed
-failure mechanism and synthetic reproducer are filed as
-[etas-core #73](https://github.com/etas-project/etas-core/issues/73).
+The demo profile selects `probe = "vt"`, assuming DEC 1049 support and an initial
+primary screen with a visible cursor. The Host sends no capability queries and
+restores those modes on close. Optional paste/focus/extended keyboard features
+remain unconfirmed in this mode. The real conversation profile uses capability
+queries to preserve multiline paste and extended key support. The default query
+timeout is now 200 ms; missing required replies raise `Unconfirmed` before paint.
+[etas-core #73](https://github.com/etas-project/etas-core/issues/73) records the fix.
+The exact iTerm2 `ppp` rendering has not been reproduced locally; demo mode
+eliminates the suspected query bytes at their source.
 
 A runtime `MissingCheckedFact` during an artificial Error/finish shutdown boundary
 was [reported separately](https://github.com/etas-project/etas-frontend/issues/103#issuecomment-7243996750).

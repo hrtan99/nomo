@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import fcntl, json, os, pty, re, select, signal, struct, subprocess, sys, termios, threading, time, tempfile
 
 OUT = Path('/proof')
-CLI = '/home/nomo/.cargo/etas-0262-release/install/bin/etas'
+CLI = '/home/nomo/.cargo/etas-0264-release/install/bin/etas'
 STAGES = {}
 PROMPT = '请只回复测试确认。\n不要修改文件。'
 ANSWER = 'GUI native conversation verified · 鹈鹕 café'
@@ -39,6 +39,7 @@ class Model(BaseHTTPRequestHandler):
 class Terminal:
     def __init__(self, name, flow, args, environment=None):
         self.name = name
+        self.probe = 'query' if flow == 'live' else 'vt'
         self.master, self.slave = pty.openpty()
         fcntl.ioctl(self.slave, termios.TIOCSWINSZ, struct.pack('HHHH', 48, 132, 0, 0))
         self.before = termios.tcgetattr(self.slave)
@@ -57,9 +58,11 @@ class Terminal:
             try: value = os.read(self.master, 65536)
             except OSError: return
             self.data.extend(value)
-            # This PTY driver emulates the terminal's DECRQM/keyboard replies.
-            # Prefer enables features only after the real Host sees support.
+            # Live mode negotiates bracketed paste; demo uses explicit VT
+            # and must work without any peer capability replies.
             queries = list(re.finditer(rb'\x1b\[\?(\d+)\$p', self.data))
+            if self.probe == 'vt':
+                assert not queries and b'\x1b[?u' not in self.data, 'VT mode sent capability probes'
             for query in queries[self.queries:]:
                 mode = query.group(1)
                 os.write(self.master, b'\x1b[?' + mode + (b';1$y' if mode == b'25' else b';2$y'))
@@ -106,7 +109,8 @@ class Terminal:
         report = json.loads((OUT / (self.name + '.trace.json')).read_text())
         assert report['outcome']['kind'] == 'completed', report['outcome']
         assert report['termination']['local_work_settled'] is True
-        return {'exit': 0, 'terminal_modes_restored': True, 'local_work_settled': True}
+        return {'exit': 0, 'terminal_modes_restored': True, 'local_work_settled': True, 'capability_queries': self.queries + self.keyboard_queries,
+                'screen_clears_confined_to_alternate': True}
 
     def close(self):
         if self.process.poll() is None:
@@ -230,6 +234,7 @@ def launcher(interrupt=False):
         (evidence / name).mkdir()
     ui = object.__new__(Terminal)
     ui.name = 'launcher'
+    ui.probe = 'query'
     ui.master, ui.slave = pty.openpty()
     fcntl.ioctl(ui.slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
     ui.before = termios.tcgetattr(ui.slave)

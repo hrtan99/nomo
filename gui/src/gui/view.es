@@ -15,25 +15,6 @@ import std.text.{
     truncate_columns
 };
 
-// A full-screen UI must own an alternate screen before it paints. The Host
-// restores it at resource-scope exit; absent capability reports cannot authorize
-// overwriting the caller's primary screen.
-public flow terminal_options() -> std.terminal.TerminalOptions {
-    let defaults = std.terminal.DefaultTerminalOptions;
-    return defaults {
-        modes = std.terminal.TerminalModes.Active {
-            raw = true,
-            alternate_screen = std.terminal.FeatureRequest.Require,
-            cursor_visible = false,
-            mouse = std.terminal.FeatureRequest.Off,
-            mouse_mode = std.terminal.MouseMode.Buttons,
-            bracketed_paste = std.terminal.FeatureRequest.Prefer,
-            focus = std.terminal.FeatureRequest.Prefer,
-            enhanced_keyboard = std.terminal.FeatureRequest.Prefer,
-        }
-    };
-}
-
 public type Size = {
     columns: usize,
     rows: usize
