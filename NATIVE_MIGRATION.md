@@ -1,3 +1,40 @@
+# SDK 0.26.2 and managed terminals — 2026-11-29
+
+The selected GUI and application now share official CLI 0.26.2 / std 0.12.1.
+The locked graph and reproducible installation entry are in
+`config/etas-0262-official.json` and `scripts/etas-0262-official-container.sh`.
+The SDK is installed independently at `/home/nomo/.cargo/etas-0262-release/install`.
+
+This adopts the TextBuilder UTF-8 fragment fix and the explicit native Clock grants.
+The retained managed-terminal candidate corrects its pending command event name
+to match completion; the operation-specific attempt label remains. Its manual
+workflow passes, but model invocation inside the owner fails MissingCheckedFact
+before HTTP. The baseline on the same SDK passes a local model request, so the
+complete candidate remains unselected.
+Native start/write/resize/stop still ask for approval. The sole background reader
+is allowed to archive output without prompting between chunks. History and existing
+pipe-job declarations retain their identities; new terminal records are additive.
+
+The GUI requires alternate-screen negotiation before any full-screen painting.
+Current Etas probes all modes and waits 30 ms; unknown replies can still prevent
+startup. The iTerm2 `ppp` observation and this API limitation are tracked in
+https://github.com/etas-project/etas-core/issues/73. Requiring the alternate screen
+prevents silently clearing the caller's primary screen; it does not fix probing.
+
+This follow-up does not claim the broader real-provider/representative-task release
+gates have passed. Old evidence below retains its original source and SDK scope.
+
+Validation: unchanged official PTY example and the full manual candidate pass;
+GUI selection takes 52–57 ms through the actual launcher; the selected baseline
+passes file read, command approval, saved-conversation selection, a multiline
+local-model prompt and fresh-process history recovery. No external model request.
+The default conversation path does not include the failing PTY owner.
+
+[Manual PTY and model-composition receipt](examples/native-project/candidates/managed-terminal-0262.json)
+· [Candidate source patch](examples/native-project/candidates/managed-terminal-0262.patch)
+· [GUI/SDK receipt](gui/verification.json)
+· [Remaining owner/model issue #127](https://github.com/etas-project/etas-interpreter/issues/127).
+
 # Current SDK and managed-terminal slice, 2026-11-28
 
 The normal selector now uses the complete unmodified official CLI 0.25.0 graph

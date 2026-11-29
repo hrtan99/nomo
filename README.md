@@ -9,16 +9,16 @@ The independent [Etas Nocturne TUI](gui/README.md) opens real project conversati
 `./gui/run ~/Projects/nomo-test`. It provides a two-panel interface, prompt editing,
 manual approvals, saved-history selection and native keyboard/resize handling.
 `./gui/run --demo` shows the animated multi-agent topology with synthetic data.
-The GUI uses Etas 0.26.0; its application child keeps the existing 0.25.0 baseline.
+The GUI and application use the same official Etas 0.26.2 / std 0.12.1 SDK.
 
 ## Start a project
 
-Use the existing Docker image and installed official **Etas 0.25.0 / std 0.11.0**.
+Use the existing Docker image and installed official **Etas 0.26.2 / std 0.12.1**.
 After upgrading, `/quit` any old resident Host before starting the updated
-application; detaching keeps its old code and SDK alive. The previous 0.24.13
-binary/SDK remain installed for rollback. Nomo's own managed-PTY commands are
-being integrated; the SDK upgrade alone does not add them to the existing entry.
-[Installation, rollback and exact delivery gates](examples/native-project/managed-terminal-delivery-20261128.md).
+application; detaching keeps its old code and SDK alive. Earlier SDKs remain
+installed. Managed PTY commands remain a retained candidate: manual PTY operations
+pass, but its model composition still fails an upstream execution-contract check.
+[Current SDK and terminal status](NATIVE_MIGRATION.md).
 
 Set `MINIMAX_API_KEY` in your shell, then open an existing project directory:
 
@@ -65,8 +65,10 @@ Commands use JSON arrays, preserving argument boundaries:
 
 Git: `/git status`, `/git diff`, `/git log`, `/git branches`, `/git init`,
 `/git branch NAME`, `/git switch NAME`. `/help` documents commit arguments.
-Native command execution currently uses pipes. The selected SDK now provides
-[managed PTY](https://github.com/etas-project/etas/tree/20d9324e9ceef0d92f61d05ed981a3b7a60ecffb/examples/managed_pty); Nomo's own terminal workflow remains in progress.
+`/spawn` remains a pipe job. The retained `/terminal` candidate passes native
+start/read/write/resize/stop and fresh-Host archive recovery, but is not selected
+in the ordinary entry because its model composition still fails before inference.
+[Candidate and exact results](examples/native-project/candidates/managed-terminal-0262.json).
 
 Ctrl+P then Ctrl+Q detaches the terminal while the project's Etas Host stays
 running. Run the same project command without startup options to reconnect.
@@ -178,9 +180,9 @@ removed. Etas owns current history persistence and recovery. Historical format p
 
 ```sh
 ./scripts/container-build.sh
-./scripts/etas-0250-official-container.sh prepare
-./scripts/etas-0250-official-container.sh build
-./scripts/etas-0250-official-container.sh verify
+./scripts/etas-0262-official-container.sh prepare
+./scripts/etas-0262-official-container.sh build
+./scripts/etas-0262-official-container.sh verify
 python3 -B scripts/check-architecture.py
 python3 -B tests/file_consolidation_probe.py
 python3 -B tests/native_worker_probe.py
@@ -190,7 +192,7 @@ python3 -B tests/native_worker_probe.py
 
 - `nomo`, `nomo-native`: the single application entry and its alias.
 - `container-{build,shell,smoke}.sh`, `nomo-native-tools.sh`: environment setup.
-- The four `etas-*official*` files: the selected compiler's prepare/build/verify path.
+- `etas-*official*`: current SDK preparation/verification and retained migration SDKs.
 - `nomo-migrate-native`, `nomo_migration.py`: explicit saved-state migration.
 - `check-architecture.py`, `count-sloc.py`, `lib/etas_source.py`: code checks.
 - The remaining transport, gateway and fixture helpers serve the current entry or development probes.
