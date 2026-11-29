@@ -15,7 +15,7 @@ Images, compiler caches and the SDK's local trust receipts live in
 to relocate this directory; `NOMO_GUI_CACHE_DIR` remains accepted. Runtime model
 credentials, project bindings and approval settings are supplied to `exec`,
 separately from the image. Conversation state stays in its existing directory.
-Each live launch saves `compile.json`, `compile.profile.json`,
+Each live launch saves `compile.log`, `compile.profile.json`,
 `exec.profile.json` and `trace.json` under the native trace directory.
 Frontend caching defaults to `off`: 0.27.1's shared frontend cache failed when
 preparing the CLI after the TUI, while a source check passed. Matching application
@@ -131,7 +131,7 @@ Nomo's existing slash commands work in the same input field:
 Read the operation preview and native approval in the restored terminal, then enter
 its requested answer. The GUI never generates approval answers.
 
-| Key | Action |
+| Input | Action |
 | --- | --- |
 | Ctrl+O | Choose a recent project with ↑/↓ and Enter, or choose “Open folder by path” |
 | Ctrl+S | Choose a saved conversation in this project. Esc cancels either picker |
@@ -146,8 +146,28 @@ its requested answer. The GUI never generates approval answers.
 | Backspace / Delete, Ctrl+U | Edit the draft or clear it |
 | Tab | Switch between conversation and topology |
 | PageUp / PageDown | Scroll the conversation panel |
+| Left click | Open the project/session/model picker, choose an item, create a conversation or switch panels |
+| Mouse wheel / trackpad | Scroll conversation/activity; move the highlighted item inside a picker |
+| Left drag in conversation/activity | Scroll the transcript without submitting the draft |
+| Click a demo topology card or agent in the rail | Select the agent; wheel moves between agents |
+| Click the topology footer | Return to the conversation |
 | Ctrl+C | Quit and cancel local work owned by this application |
 | Ctrl+Q | Quit; cancel and settle owned work before restoring the terminal |
+
+Sending a prompt immediately displays an animated `Thinking…` indicator and a
+live elapsed time. Commands display `Working…`. After completion, the status and
+assistant heading show elapsed duration. This uses the monotonic clock and counts
+the whole turn, including tool and native approval waits; it is not a measurement
+of private model reasoning. These presentation timings are kept in the current
+interface instance; old history does not receive invented timestamps.
+
+Mouse input uses the existing Etas `TerminalEvent.Mouse` decoder. The VT adapter
+enables SGR drag reporting directly, without capability-query delays, and releases
+it for native approvals and on close. The launchers also release reporting when
+an interrupted application exits. The supported starting state is a normal shell
+terminal with mouse reporting off. The named `MouseKind.Scroll` pattern issue in
+0.27.1 is isolated in `terminal.es` using a standard typed `Message.cast`;
+[frontend #110](https://github.com/etas-project/etas-frontend/issues/110) has the executed reproduction.
 
 A draft entered while Nomo is working stays in the input field; submit it after
 `READY` appears. A controlled quit or project switch saves the project's composer;
@@ -252,7 +272,7 @@ trace; model/project switches start a new trace after the previous Host exits.
 
 ## Verification
 
-[verification.json](verification.json) records the executed checks. Reproduce the
+[verification.json](verification.json) records the executed checks. [interaction-0271.json](interaction-0271.json) records the Thinking, elapsed-time and mouse workflows, including actual-launcher input latency. Reproduce the
 positive workflow with the installed SDKs and Docker image:
 
 ```sh
@@ -303,7 +323,7 @@ std 0.12.1 fixes the builder by sharing UTF-8 string fragments. Frames now use
 measured 74–87 ms through `gui/run --demo`; the 0.26.2 SDK measured **52–57 ms**
 using the fixed builder. On 0.26.4, the native terminal workflow measures
 **47–53 ms** and confirmed zero demo keyboard or mode probes in that run. Complete results are recorded
-in [verification.json](verification.json). No mouse navigation was added.
+in [verification.json](verification.json). Those timings predate the mouse integration below.
 [Upstream performance report](https://github.com/etas-project/etas-core/issues/72).
 
 ### Previous-screen restoration

@@ -1,0 +1,123 @@
+{
+  "date": "2026-11-29",
+  "sdk": "0.27.1 / std 0.12.2",
+  "status": "thinking-elapsed-and-mouse-positive-workflows-passed",
+  "live": {
+    "command": "python3 tests/gui_terminal_probe.py tool",
+    "evidence": "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-dpxjcwak",
+    "result": {
+      "tool": {
+        "exit": 0,
+        "terminal_modes_restored": true,
+        "local_work_settled": true,
+        "capability_queries": 0,
+        "screen_clears_confined_to_alternate": true,
+        "model_requests": 2,
+        "native_approvals": 1,
+        "input_while_model_waiting": true,
+        "draft_not_submitted": true,
+        "thinking_timer": true,
+        "completed_duration": true,
+        "mouse_wheel": true,
+        "drag_scroll": true,
+        "mouse_model_picker": true,
+        "mouse_activity": true,
+        "mouse_session_picker": true
+      },
+      "resources": {
+        "memory.max": "4294967296\n",
+        "memory.peak": "1932746752\n",
+        "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n"
+      }
+    }
+  },
+  "demo": {
+    "command": "python3 tests/gui_terminal_probe.py demo",
+    "evidence": "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-_ykdm13r",
+    "result": {
+      "demo": {
+        "exit": 0,
+        "terminal_modes_restored": true,
+        "local_work_settled": true,
+        "capability_queries": 0,
+        "screen_clears_confined_to_alternate": true,
+        "selection_ms": [
+          41.446,
+          42.32,
+          65.505,
+          42.024
+        ]
+      },
+      "resources": {
+        "memory.max": "4294967296\n",
+        "memory.peak": "1333981184\n",
+        "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n"
+      }
+    },
+    "mouse_verified": [
+      "project picker and project selection",
+      "topology agent selection by click",
+      "topology agent selection by wheel"
+    ]
+  },
+  "upstream": "https://github.com/etas-project/etas-frontend/issues/110",
+  "scope": {
+    "provider": "Two loopback synthetic HTTP requests in the accepted live workflow; no external provider requests.",
+    "time": "Monotonic whole-turn elapsed duration including model, tool and approval waits. UI-instance presentation only; historical wall-clock timestamps and persistent duration metadata are not introduced.",
+    "mouse": "SGR buttons, vertical wheel and drag. VT profile with no DECRQM/keyboard query replies. Normal-shell starting state has mouse reporting off. Native approval releases reporting, restores it afterward and normal exit releases it. Launcher also releases it on interrupted exit.",
+    "formatting": "The only Etas source edit after the live runtime workflow was indentation of the nested mouse-kind match; final images were rebuilt. Demo runtime workflow and actual launcher are recorded separately.",
+    "state": "Only new synthetic state and a copy of earlier synthetic history; production state and credentials unused."
+  },
+  "architecture": {
+    "modules": 123,
+    "imports": 3005,
+    "exit": 0
+  },
+  "shell_syntax_exit": 0,
+  "git_diff_check_exit": 0,
+  "source_sha256": {
+    "src/nomo/adapters/tui/bindings.es": "8af2cee684d032e67831413eefa3354cc0c05f92110dc2493c1e1bff1347eeb7",
+    "src/nomo/adapters/tui/controller.es": "a25bf355cb2023b7895e1cdbf9de58115f705e5b5e53246eb51d6ae9dfb6b86b",
+    "src/nomo/adapters/tui/demo.es": "bcfbaa8e580fb00f5cba9492efb2dae5ce3183a46b6ea124a87103ec7ba1240b",
+    "src/nomo/adapters/tui/samples.es": "3811874188d0394fb4a7544c5789d06b2ccf642931378c85e4a32499c7f62551",
+    "src/nomo/adapters/tui/state.es": "6775a3d0578301881d338d9b20bb15ef6458184ba3ce108ea8a1fd104fc30632",
+    "src/nomo/adapters/tui/terminal.es": "803ecb91ccb154e3b8977601edc4f3c4754287de3b67bee24aa2979e116b20b7",
+    "src/nomo/adapters/tui/theme.es": "030d4b356680346dfc1d9dc54a4a40c770d8dfb13f16d175b04df4494392a2fb",
+    "src/nomo/adapters/tui/view.es": "cdf7f5db40d3937a9be92fda9ed8c426498ed33be3fb1f04928bf13f9a525b61",
+    "src/nomo/adapters/tui/workspace.es": "8f62ad764ee9e332d8fa8f8baed049ead78970db63b916d0ad2e09789d8909ec"
+  },
+  "compiled_flows": {
+    "native_tui": {
+      "artifact": "/Users/hrtan/.cache/nomo/etas-0.27.1/artifacts/native_tui.artifact",
+      "profile": "/Users/hrtan/.cache/nomo/etas-0.27.1/profiles/native_tui/build.profile.json",
+      "status": "ok"
+    },
+    "native_project": {
+      "artifact": "/Users/hrtan/.cache/nomo/etas-0.27.1/artifacts/native_project.artifact",
+      "profile": "/Users/hrtan/.cache/nomo/etas-0.27.1/profiles/native_project/build.profile.json",
+      "status": "ok"
+    },
+    "tui_demo": {
+      "artifact": "/Users/hrtan/.cache/nomo/etas-0.27.1/artifacts/tui_demo.artifact",
+      "profile": "/Users/hrtan/.cache/nomo/etas-0.27.1/profiles/tui_demo/build.profile.json",
+      "status": "ok"
+    }
+  },
+  "launcher": {
+    "evidence": "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-interaction-launcher-1sc955sv",
+    "result": {
+      "exit": 0,
+      "terminal_modes_restored": true,
+      "local_work_settled": true,
+      "containers_removed": true,
+      "launches": 1,
+      "first_frame_s": 1.549,
+      "ready_s": 2.546,
+      "mouse_click_ms": 146.497,
+      "model_requests": 0,
+      "artifact_hit": 1,
+      "restored_messages": 2,
+      "mouse_reporting_released": true
+    }
+  }
+}

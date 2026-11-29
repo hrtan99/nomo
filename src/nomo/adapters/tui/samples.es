@@ -6,16 +6,16 @@ import nomo.adapters.tui.workspace.{Action, Choice, Desk, Pane, Turn, empty};
 flow conversation(desk: Desk, item: Choice) -> Desk {
     let turns = match item.id {
         "reading-1" => [
-            Turn { role = "user", text = "Where does the reader save its position?" },
-            Turn { role = "assistant", text = "Bookmarks and the last reading position live in storage. The engine restores both when a reader reopens the document." }
+            Turn { elapsed = None(), role = "user", text = "Where does the reader save its position?" },
+            Turn { elapsed = None(), role = "assistant", text = "Bookmarks and the last reading position live in storage. The engine restores both when a reader reopens the document." }
         ],
         "reading-2" => [
-            Turn { role = "user", text = "What happens if I close the reader during a save?" },
-            Turn { role = "assistant", text = "The previous bookmark stays available until the new save completes. The recovery check exercises that handoff." }
+            Turn { elapsed = None(), role = "user", text = "What happens if I close the reader during a save?" },
+            Turn { elapsed = None(), role = "assistant", text = "The previous bookmark stays available until the new save completes. The recovery check exercises that handoff." }
         ],
         "notes-1" => [
-            Turn { role = "user", text = "Show me how notes are organized." },
-            Turn { role = "assistant", text = "Each notebook has a title and an ordered list of entries. Open a notebook to review its entries." }
+            Turn { elapsed = None(), role = "user", text = "Show me how notes are organized." },
+            Turn { elapsed = None(), role = "assistant", text = "Each notebook has a title and an ordered list of entries. Open a notebook to review its entries." }
         ],
         _ => [],
     };
@@ -53,8 +53,8 @@ public flow apply(desk: Desk, dashboard: Dashboard, action: Action) -> (Desk, Da
     }
 }
 
-public flow render(desk: Desk, dashboard: Dashboard, size: nomo.adapters.tui.view.Size, colors: nomo.adapters.tui.theme.Palette) -> string {
+public flow render(desk: Desk, dashboard: Dashboard, size: nomo.adapters.tui.view.Size, colors: nomo.adapters.tui.theme.Palette, scroll: usize = 0) -> string {
     return nomo.adapters.tui.view.conversation(dashboard, desk, size,
         ["Offline demo. Open a real project with ./gui/run PATH."], "",
-        "", "", "DEMO   ·   Tab for agent topology", 0, 0, colors);
+        "", "", "DEMO   ·   Tab for agent topology", scroll, 0, colors);
 }

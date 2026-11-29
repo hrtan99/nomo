@@ -137,6 +137,8 @@ class Terminal:
             elif action == b'?1049l': alternate = False
             else: assert alternate, 'screen cleared outside the alternate buffer'
         assert not alternate, 'previous screen was not selected on exit'
+        assert self.data.rfind(b'\x1b[?1002l') > self.data.rfind(b'\x1b[?1002h') >= 0, 'mouse reporting not released'
+        assert self.data.rfind(b'\x1b[?1006l') > self.data.rfind(b'\x1b[?1006h') >= 0, 'SGR mouse reporting not released'
 
         report = json.loads((OUT / (self.name + '.trace.json')).read_text())
         assert report['outcome']['kind'] == ('completed' if expected == 0 else 'failed'), report['outcome']
@@ -157,6 +159,14 @@ def demo():
     try:
         ui.wait(BACKGROUND_QUERY)
         ui.wait('Where does the reader save its position?')
+        at = ui.send(b'\x1b[<0;5;4M\x1b[<0;5;4m')
+        ui.wait('Choose project', at)
+        at = ui.send(b'\x1b[<0;40;9M\x1b[<0;40;9m')
+        ui.wait('Show me how notes are organized.', at)
+        at = ui.send(b'\x1b[<0;5;4M\x1b[<0;5;4m')
+        ui.wait('Choose project', at)
+        at = ui.send(b'\x1b[<0;40;8M\x1b[<0;40;8m')
+        ui.wait('Where does the reader save its position?', at)
         at = ui.send(b'\x10')
         ui.wait('Choose model', at)
         at = ui.send(b'\x1b[B\r')
@@ -187,6 +197,10 @@ def demo():
             ui.wait(marker, at)
             latencies.append(round((time.monotonic() - started) * 1000, 3))
         assert max(latencies) < 500, f'selection latency regressed: {latencies} ms'
+        at = ui.send(b'\x1b[<0;6;28M\x1b[<0;6;28m')
+        ui.wait('Review persistence', at)
+        at = ui.send(b'\x1b[<65;75;20M')
+        ui.wait('Compose a focused', at)
         at = ui.send('5')
         ui.wait('Waiting for engine', at)
         ui.send(' ')
@@ -318,7 +332,7 @@ def tool():
     server.requests = []
     server.command_tool = True
     server.gate = threading.Event()
-    server.answer = 'MODEL_TOOL_VERIFIED'
+    server.answer = '\n'.join(f'Interaction transcript line {i:03d}' for i in range(80)) + '\nMODEL_TOOL_VERIFIED'
     threading.Thread(target=server.serve_forever, daemon=True).start()
     environment = {'NOMO_MODEL_BASE_URL': f'http://127.0.0.1:{server.server_port}/v1',
                    'NOMO_MODEL_ALLOW_PRIVATE': 'true', 'MINIMAX_API_KEY': 'synthetic-unused'}
@@ -327,6 +341,8 @@ def tool():
         ui.wait('READY')
         at = ui.send('Run the synthetic printf command, then report its result.\r')
         ui.wait('You', at)
+        ui.wait('Thinking…', at)
+        ui.wait('1.0s', at)
         deadline = time.monotonic() + 120
         while not server.requests and time.monotonic() < deadline:
             ui.pump()
@@ -342,11 +358,39 @@ def tool():
         assert len(server.requests) == 2
         assert 'model-tool-ok' in json.dumps(server.requests[-1])
         assert 'queued draft' not in json.dumps(server.requests[-1])
+        ui.wait('Completed in', at)
+        at = ui.send(b'\x1b[<64;45;20M')
+        ui.wait('Interaction transcript line 043', at)
+        assert b'MODEL_TOOL_VERIFIED' not in ui.data[at:]
+        at = ui.send(b'\x1b[<65;45;20M')
+        ui.wait('MODEL_TOOL_VERIFIED', at)
+        at = ui.send(b'\x1b[<0;45;12M\x1b[<32;45;22M\x1b[<0;45;22m')
+        ui.wait('Interaction transcript line 036', at)
+        assert b'MODEL_TOOL_VERIFIED' not in ui.data[at:]
+        at = ui.send(b'\x1b[6~')
+        ui.wait('MODEL_TOOL_VERIFIED', at)
+        at = ui.send(b'\x1b[<0;5;42M\x1b[<0;5;42m')
+        ui.wait('Choose model', at)
+        at = ui.send(b'\x1b[<0;40;11M\x1b[<0;40;11m')
+        ui.wait('MODEL_TOOL_VERIFIED', at)
+        at = ui.send(b'\x1b[<0;5;46M\x1b[<0;5;46m')
+        ui.wait('Run activity', at)
+        at = ui.send(b'\x1b[<0;5;46M\x1b[<0;5;46m')
+        ui.wait('Conversation', at)
+        at = ui.send(b'\x1b[<0;5;7M\x1b[<0;5;7m')
+        ui.wait('Choose session', at)
+        at = ui.send(b'\x1b[<0;40;8M\x1b[<0;40;8m')
+        ui.wait('MODEL_TOOL_VERIFIED', at)
+        ui.wait('READY', at)
+        assert len(server.requests) == 2, 'mouse navigation submitted a model request'
         at = ui.send(b'\x15')
         ui.wait('▏', at)
         ui.send(b'\x11')
         record('tool', dict(ui.finish(), model_requests=2, native_approvals=1,
-                           input_while_model_waiting=True, draft_not_submitted=True))
+                           input_while_model_waiting=True, draft_not_submitted=True,
+                           thinking_timer=True, completed_duration=True, mouse_wheel=True,
+                           drag_scroll=True, mouse_model_picker=True, mouse_activity=True,
+                           mouse_session_picker=True))
     finally:
         server.gate.set()
         ui.close()

@@ -2,7 +2,8 @@ module nomo.adapters.tui.view;
 
 import nomo.adapters.tui.state.{Agent, Dashboard, Status, status_text};
 import nomo.adapters.tui.theme.Palette;
-import nomo.adapters.tui.workspace.{Desk, Pane, Picker, Turn, choices};
+import nomo.adapters.tui.workspace.{Action, Desk, Pane, Picker, Turn, choices, navigate, duration_text};
+import std.terminal.KeyCode;
 import std.collections.Map;
 import std.text.{
     TextBuilder,
@@ -975,7 +976,7 @@ type ChatRow = { text: string, speaker: bool, model: bool };
 
 flow transcript(desk: Desk, width: usize, needed: usize) -> Array<ChatRow> {
     let turns = if desk.pending == "" { desk.turns } else {
-        desk.turns.push(Turn { role = "user", text = desk.pending })
+        desk.turns.push(Turn { role = "user", text = desk.pending, elapsed = None() })
     };
     var rows: Array<ChatRow> = [];
     var i = turns.len();
@@ -983,7 +984,13 @@ flow transcript(desk: Desk, width: usize, needed: usize) -> Array<ChatRow> {
         i = i - 1;
         let turn = turns.get(i).unwrap();
         let model = turn.role == "assistant";
-        let heading = ChatRow { text = if model { "Nomo" } else { "You" }, speaker = true, model };
+        let heading = ChatRow {
+            text = (if model { "Nomo" } else { "You" }) + match turn.elapsed {
+                Some(value) => "  ·  " + duration_text(value),
+                None() => "",
+            },
+            speaker = true, model
+        };
         let body = wrapped([turn.text], width, true).iter().map(text => ChatRow {
             text, speaker = false, model
         }).collect();
@@ -1122,16 +1129,91 @@ public flow conversation(
         painter.put(x, top + index, row.text, color, "49", row.speaker);
     }
     painter.horizontal(x, size.rows - 4, width, palette.rule);
-    painter.put(x, size.rows - 3, if status == "READY" && !desk.unresolved.is_empty() {
+    painter.put(x, size.rows - 3, if std.text.starts_with(status, "READY") && !desk.unresolved.is_empty() {
         clipped("RECOVERY REQUIRED  ·  Ctrl+R", width)
     } else { status }, palette.copper);
     painter = composer(painter, size, left, right, status, state.demo);
     painter.put(
         1,
         size.rows,
-        clipped(if state.demo { "Ctrl+P model   Tab topology   Ctrl+O projects   Ctrl+S sessions   q quit" } else { "Enter send   Ctrl+P model   Tab topology   PgUp/Dn scroll   Ctrl+Q quit" }, size.columns),
+        clipped(if state.demo { "Click to select   Wheel scroll   Tab topology   Ctrl+O projects   q quit" } else { "Enter send   Click to select   Wheel / drag scroll   Tab topology   Ctrl+Q quit" }, size.columns),
         palette.quiet
     );
+    return painter.text.build() + live_tick(size, tick, palette);
+}
+
+// Coordinates here are painter cells (one based), shared by live and demo input.
+public flow point(desk: Desk, size: Size, x: usize, y: usize, ready: bool) -> (Desk, Action) {
+    if size.columns < 64 || size.rows < 18 { return (desk, Action.Handled); }
+    let rail: usize = if size.columns >= 100 { 28 } else { 19 };
+    if x < rail {
+        if y == 4 || y == 5 { return navigate(desk, KeyCode.Char('o'), true, ready); }
+        if y == 7 { return navigate(desk, KeyCode.Char('s'), true, ready); }
+        if y == 8 { return navigate(desk, KeyCode.Char('n'), true, ready); }
+        if y == size.rows - 6 || y == size.rows - 5 { return navigate(desk, KeyCode.Char('p'), true, ready); }
+        if y == size.rows - 3 { return navigate(desk, KeyCode.Tab, false, ready); }
+        if y == size.rows - 2 { return navigate(desk, KeyCode.Char('l'), true, ready); }
+        let count = size.rows - 17;
+        let active = desk.sessions.iter().position(item => item.id == desk.session).unwrap_or(0);
+        let first = if active >= count { active + 1 - count } else { 0 };
+        if ready && y >= 10 && y < 10 + count {
+            match desk.sessions.get(first + y - 10) {
+                Some(item) => { return (desk { picker = Picker.Closed }, Action.Resume(item.id)); },
+                None() => (),
+            }
+        }
+    } else if x >= rail + 3 && desk.picker != Picker.Closed {
+        if desk.picker == Picker.Folder || desk.picker == Picker.ModelName {
+            if y == size.rows - 2 { return navigate(desk, KeyCode.Enter, false, ready); }
+            return (desk, Action.Handled);
+        }
+        let inset: usize = if desk.picker == Picker.Models || desk.picker == Picker.Recovery { 6 } else { 2 };
+        let count = size.rows - 6 - inset - 2;
+        let first = if desk.cursor >= count { desk.cursor + 1 - count } else { 0 };
+        if y >= 5 + inset && y < 5 + inset + count {
+            let index = first + y - 5 - inset;
+            if index < choices(desk).len() { return navigate(desk { cursor = index }, KeyCode.Enter, false, ready); }
+        }
+    } else if x >= rail + 3 && y == size.rows - 3 && !desk.unresolved.is_empty() {
+        return navigate(desk, KeyCode.Char('r'), true, ready);
+    }
+    return (desk, Action.Pass);
+}
+
+public flow scroll_limit(desk: Desk, size: Size, lines: Array<string>, partial: string, requested: usize) -> usize {
+    if size.columns < 64 || size.rows < 18 { return 0; }
+    let width = size.columns - (if size.columns >= 100 { 31 } else { 22 });
+    let capacity = size.rows - 9;
+    let rows = if desk.pane == Pane.Activity { wrapped(lines.push(partial), width).len() }
+        else { transcript(desk, if width > 94 { 94 } else { width }, capacity + requested).len() };
+    let maximum = if rows > capacity { rows - capacity } else { 0 };
+    return if requested > maximum { maximum } else { requested };
+}
+
+public flow agent_at(scene: Scene, state: Dashboard, size: Size, x: usize, y: usize) -> Option<string> {
+    if size.columns < 64 || size.rows < 18 { return None(); }
+    if size.columns < 100 || size.rows < 44 {
+        let capacity = (size.rows - 4) / 2;
+        let focus = state.agents.iter().position(item => item.id == scene.selected).unwrap_or(0);
+        let first = if focus >= capacity { focus + 1 - capacity } else { 0 };
+        if x < 20 && y >= 4 {
+            return state.agents.get(first + (y - 4) / 2).map(item => item.id);
+        }
+    } else {
+        if x <= 26 && y >= 18 && y < 18 + ((size.rows - 26) / 3) * 3 {
+            return state.agents.get((y - 18) / 3).map(item => item.id);
+        }
+        return scene.visible.iter().find(card => x >= card.at.x && x < card.at.x + card.width
+            && y >= card.at.y && y < card.at.y + 6).map(card => card.value.id);
+    }
+    return None();
+}
+
+public flow progress(size: Size, status: string, tick: usize, palette: Palette) -> string {
+    if size.columns < 64 || size.rows < 18 { return ""; }
+    var painter = Painter { palette, text = TextBuilder.new() };
+    let x: usize = if size.columns >= 100 { 31 } else { 22 };
+    painter.put(x, size.rows - 3, pad_end(clipped(status, size.columns - x), size.columns - x, ' '), palette.copper);
     return painter.text.build() + live_tick(size, tick, palette);
 }
 
@@ -1157,7 +1239,7 @@ flow composer(
     };
     let draft = if demo {
         "./gui/run PATH  ·  open a live workspace"
-    } else if left == "" && right == "" && status == "READY" {
+    } else if left == "" && right == "" && std.text.starts_with(status, "READY") {
         "▏ Message Nomo…"
     } else {
         shown + "▏" + replace(right, "\n", " ↵ ")

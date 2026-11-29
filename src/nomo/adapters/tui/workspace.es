@@ -10,8 +10,14 @@ public type Choice = {
 
 public type Turn = {
     role: string,
-    text: string
+    text: string,
+    elapsed: Option<std.runtime.time.Duration>
 };
+
+public flow duration_text(value: std.runtime.time.Duration) -> string {
+    return std.text.from_u128(value.millis / 1000) + "."
+        + std.text.from_u128(value.millis / 100 % 10) + "s";
+}
 
 // Typed application snapshots are mapped here by the Nomo presentation adapter.
 public type Snapshot = {

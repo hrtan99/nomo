@@ -14,10 +14,10 @@ import std.effects.{Command, Fs, Terminal};
 import std.task.Async;
 import std.effects.Clock;
 import std.command.DefaultCommandSandbox;
-import std.runtime.time.{Duration, sleep};
+import std.runtime.time.{Duration, Instant, elapsed, monotonic, sleep};
 import std.task.{run as task_run, start as task_start};
 import std.task.scheduler.SchedulerHandle;
-import std.terminal.{KeyCode, KeyKind, KeyModifier, TerminalEvent, TerminalSession};
+import std.terminal.{KeyCode, KeyKind, KeyModifier, MouseButton, MouseKind, TerminalEvent, TerminalSession};
 import std.text.{contains, get_byte_slice, replace, starts_with};
 import std.text.unicode.grapheme_indices;
 
@@ -143,6 +143,7 @@ enum InputMode {
     Running,
     Ended
 }
+enum Progress { Idle, Thinking(Instant), Working(Instant), Complete(Duration) }
 type Session = {
     dashboard: Dashboard,
     lines: Array<string>,
@@ -153,6 +154,8 @@ type Session = {
     scroll: usize,
     desk: Desk,
     restart: Option<string>,
+    progress: Progress,
+    drag: Option<usize>,
 };
 
 flow option(args: Array<string>, name: string, fallback: string) -> string {
@@ -215,6 +218,8 @@ flow initial(args: Array<string>, draft: Draft) -> Session {
                 .iter().map(std.text.trim).filter(name => name != "").collect(),
         },
         restart = None(),
+        progress = Progress.Idle,
+        drag = None(),
     };
 }
 
@@ -225,6 +230,46 @@ flow label(input: InputMode) -> string {
         InputMode.Reply => "INPUT REQUESTED",
         InputMode.Running => "WORKING",
         InputMode.Ended => "SESSION ENDED",
+    };
+}
+
+flow status(state: Session, tick: usize) -> string {
+    if state.input == InputMode.Running {
+        let frames = ["◐", "◓", "◑", "◒"];
+        let text = match state.progress {
+            Progress.Thinking(start) => "Thinking…  ·  " + nomo.adapters.tui.workspace.duration_text(elapsed(start)),
+            Progress.Working(start) => "Working…  ·  " + nomo.adapters.tui.workspace.duration_text(elapsed(start)),
+            _ => label(state.input),
+        };
+        return frames.get(tick / 3 % frames.len()).unwrap() + " " + text;
+    }
+    return label(state.input) + match state.progress {
+        Progress.Complete(value) => "  ·  Completed in " + nomo.adapters.tui.workspace.duration_text(value),
+        _ => "",
+    };
+}
+
+flow finished(state: Session) -> Session {
+    let duration = match state.progress {
+        Progress.Thinking(start) => Some(elapsed(start)),
+        Progress.Working(start) => Some(elapsed(start)),
+        _ => None(),
+    };
+    return match duration {
+        Some(value) => {
+            let assistant = if match state.progress { Progress.Thinking(_) => true, _ => false } {
+                match state.desk.turns.iter().last() {
+                    Some(item) => if item.role == "assistant" { Some(state.desk.turns.len() - 1) } else { None() },
+                    None() => None(),
+                }
+            } else { None() };
+            let turns = state.desk.turns.iter().enumerate().map(pair => {
+                let (index, item) = pair;
+                return if Some(index) == assistant { item { elapsed = Some(value) } } else { item };
+            }).collect();
+            state { progress = Progress.Complete(value), desk = state.desk { turns } }
+        },
+        None() => state,
     };
 }
 
@@ -267,13 +312,13 @@ flow events(state: Session, incoming: Array<Event>) -> Session {
                     sessions = frame.sessions.iter().map(item => nomo.adapters.tui.workspace.Choice { id = item.id, title = item.title }).collect(),
                     unresolved = frame.unresolved.iter().map(item => nomo.adapters.tui.workspace.Choice { id = item.id, title = item.title }).collect(),
                     reset = frame.reset,
-                    messages = frame.messages.iter().map(item => nomo.adapters.tui.workspace.Turn { role = item.role, text = item.text }).collect(),
+                    messages = frame.messages.iter().map(item => nomo.adapters.tui.workspace.Turn { role = item.role, text = item.text, elapsed = None() }).collect(),
                 });
                 next = next { desk, scroll = if frame.reset { 0 } else { next.scroll },
                     dashboard = next.dashboard { title = frame.title } };
             },
             Event.Output(text) => { next = append_output(next, text); },
-            Event.Ready => { next = observed(next, InputMode.Prompt); },
+            Event.Ready => { next = observed(finished(next), InputMode.Prompt); },
             Event.Reply => { next = observed(next, InputMode.Reply); },
             Event.Completed(code) => { next = observed(next { exit = Some(code) }, InputMode.Ended); },
         }
@@ -328,6 +373,7 @@ flow send(state: Session) -> Session {
                 else if state.input == InputMode.Prompt { state.desk { pane = Pane.Activity } }
                 else { state.desk },
             scroll = 0,
+            progress = if prompt { Progress.Thinking(monotonic()) } else { Progress.Working(monotonic()) },
             lines = state.lines.push(
                 "› "
                     + text
@@ -338,6 +384,36 @@ flow send(state: Session) -> Session {
         },
         InputMode.Running
     );
+}
+
+flow dispatch(state: Session, desk: Desk, action: Action) -> Session {
+    let request = match action {
+        Action.Open(path) => Some(Request.Open(path)),
+        Action.Resume(id) => Some(Request.Resume(Some(id))),
+        Action.Resolve(id) => Some(Request.ResolveRun(id, "Closed the unfinished model turn from the recovery panel; retain its history and do not replay it.")),
+        Action.NewChat => Some(Request.New("")),
+        Action.Model(name) => if name != state.desk.model { Some(Request.Quit) } else { None() },
+        _ => None(),
+    };
+    let next = state { desk, scroll = if desk.pane != state.desk.pane { 0 } else { state.scroll } };
+    return match request {
+        Some(value) => {
+            perform Inbox.submit(value);
+            observed(next {
+                desk = desk { pane = Pane.Chat },
+                restart = match action { Action.Model(name) => Some(name), _ => state.restart },
+                draft = match action {
+                    Action.Resolve(_) => state.draft,
+                    Action.Model(_) => state.draft,
+                    Action.Open(_) => state.draft,
+                    _ => Draft { left = "", right = "" },
+                },
+                scroll = 0,
+                progress = Progress.Working(monotonic()),
+            }, InputMode.Running)
+        },
+        None() => next,
+    };
 }
 
 flow render(state: Session, size: Size, tick: usize, colors: Palette) -> string {
@@ -351,7 +427,7 @@ flow render(state: Session, size: Size, tick: usize, colors: Palette) -> string 
         state.partial,
         state.draft.left,
         state.draft.right,
-        label(state.input),
+        status(state, tick),
         state.scroll,
         tick,
         colors
@@ -363,7 +439,7 @@ effect InterfaceLifetime {
 }
 
 flow interact(initial: Session) -> Session {
-    var terminal = std.terminal.open();
+    var terminal = nomo.adapters.tui.terminal.open();
     let dimensions = std.terminal.size(terminal);
     var opened = true;
     var preview_start: usize = 0;
@@ -384,7 +460,7 @@ flow interact(initial: Session) -> Session {
         if state.exit != None() { break; }
         let handoff = perform Inbox.requested_handoff();
         if handoff && opened {
-            std.terminal.close(terminal);
+            nomo.adapters.tui.terminal.close(terminal);
             opened = false;
             for line in state.lines.iter().skip(preview_start) { std.io.println(line); }
             if state.partial != "" { std.io.print(state.partial); }
@@ -392,7 +468,7 @@ flow interact(initial: Session) -> Session {
             preview_start = state.lines.len();
             perform Inbox.acknowledge(true);
         } else if !handoff && !opened {
-            terminal = std.terminal.open();
+            terminal = nomo.adapters.tui.terminal.open();
             opened = true;
             theme = AutoTheme.open(terminal);
             colors = palette(theme.appearance);
@@ -446,6 +522,46 @@ flow interact(initial: Session) -> Session {
                         };
                     }
                 },
+                TerminalEvent.Mouse(mouse) => {
+                    let x = mouse.column + 1;
+                    let y = mouse.row + 1;
+                    match nomo.adapters.tui.terminal.wheel(mouse.kind) {
+                        Some(rows) => {
+                            if state.desk.picker != Picker.Closed {
+                                let (desk, action) = navigate(state.desk, if rows < 0 { KeyCode.Up } else { KeyCode.Down }, false, state.input == InputMode.Prompt);
+                                state = dispatch(state, desk, action);
+                            } else if rows < 0 { state = state { scroll = state.scroll + 3 }; }
+                            else if rows > 0 { state = state { scroll = if state.scroll > 3 { state.scroll - 3 } else { 0 } }; }
+                        },
+                        None() => match mouse.kind {
+                            MouseKind.Down => {
+                                if mouse.button == Some(MouseButton.Left) {
+                                    if state.desk.pane == Pane.Graph && state.desk.picker == Picker.Closed {
+                                        if y == size.rows { state = state { desk = state.desk { pane = Pane.Chat } }; }
+                                    } else {
+                                        let (desk, action) = nomo.adapters.tui.view.point(state.desk, size, x, y, state.input == InputMode.Prompt);
+                                        state = dispatch(state, desk, action);
+                                        if action == Action.Pass && state.desk.picker == Picker.Closed
+                                            && x >= (if size.columns >= 100 { 31 } else { 22 }) && y >= 5 && y < size.rows - 4 {
+                                            state = state { drag = Some(y) };
+                                        }
+                                    }
+                                    redraw = true;
+                                }
+                            },
+                            MouseKind.Drag => match state.drag {
+                                Some(previous) => {
+                                    let scroll = if y >= previous { state.scroll + y - previous }
+                                        else if state.scroll > previous - y { state.scroll - (previous - y) } else { 0 };
+                                    state = state { scroll, drag = Some(y) };
+                                },
+                                None() => (),
+                            },
+                            MouseKind.Up => { state = state { drag = None() }; },
+                            _ => (),
+                        },
+                    }
+                },
                 TerminalEvent.Key(key) => {
                     if key.kind == KeyKind.Release {
                         continue;
@@ -460,32 +576,8 @@ flow interact(initial: Session) -> Session {
                         }
                     } else {
                         let (desk, action) = navigate(state.desk, key.code, ctrl, state.input == InputMode.Prompt);
-                        state = state { desk, scroll = if desk.pane != state.desk.pane { 0 } else { state.scroll } };
-                        let request = match action {
-                            Action.Open(path) => Some(Request.Open(path)),
-                            Action.Resume(id) => Some(Request.Resume(Some(id))),
-                            Action.Resolve(id) => Some(Request.ResolveRun(id, "Closed the unfinished model turn from the recovery panel; retain its history and do not replay it.")),
-                            Action.NewChat => Some(Request.New("")),
-                            Action.Model(name) => if name != state.desk.model { Some(Request.Quit) } else { None() },
-                            _ => None(),
-                        };
+                        state = dispatch(state, desk, action);
                         if action != Action.Pass {
-                            match request {
-                                Some(value) => {
-                                    perform Inbox.submit(value);
-                                    state = observed(state {
-                                        desk = desk { pane = Pane.Chat },
-                                        restart = match action { Action.Model(name) => Some(name), _ => state.restart },
-                                        draft = match action {
-                                            Action.Resolve(_) => state.draft,
-                                            Action.Model(_) => state.draft,
-                                            Action.Open(_) => state.draft,
-                                            _ => Draft { left = "", right = "" },
-                                        }, scroll = 0
-                                    }, InputMode.Running);
-                                },
-                                None() => (),
-                            }
                             edit = true;
                             continue;
                         }
@@ -598,6 +690,9 @@ flow interact(initial: Session) -> Session {
             }
             edit = true;
         }
+        if state.scroll != before.scroll {
+            state = state { scroll = nomo.adapters.tui.view.scroll_limit(state.desk, size, state.lines, state.partial, state.scroll) };
+        }
         redraw = redraw || state.input != before.input || state.scroll != before.scroll
             || state.desk.pane != before.desk.pane || state.desk.picker != before.desk.picker
             || state.desk.cursor != before.desk.cursor;
@@ -615,14 +710,14 @@ flow interact(initial: Session) -> Session {
             std.terminal.write(terminal, utf8_encode(animate(scene.unwrap(), tick)));
         } else if edit {
             std.terminal.write(terminal, utf8_encode(nomo.adapters.tui.view.editor(
-                state.desk, size, state.draft.left, state.draft.right, label(state.input), colors
+                state.desk, size, state.draft.left, state.draft.right, status(state, tick), colors
             )));
         } else if state.input == InputMode.Running || state.input == InputMode.Starting {
-            std.terminal.write(terminal, utf8_encode(nomo.adapters.tui.view.live_tick(size, tick, colors)));
+            std.terminal.write(terminal, utf8_encode(nomo.adapters.tui.view.progress(size, status(state, tick), tick, colors)));
         }
         std.terminal.flush(terminal);
     }
-    if opened { std.terminal.write(terminal, utf8_encode("\u{1b}[0m")); std.terminal.close(terminal); }
+    if opened { nomo.adapters.tui.terminal.close(terminal); }
     return state;
 }
 

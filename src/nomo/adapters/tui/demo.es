@@ -7,7 +7,7 @@ import nomo.adapters.tui.view.{Size, animate, compose};
 import std.codec.text.utf8_encode;
 import std.io.{IOError, print, println};
 import std.runtime.time.Duration;
-import std.terminal.{KeyCode, KeyKind, KeyModifier, TerminalEvent};
+import std.terminal.{KeyCode, KeyKind, KeyModifier, MouseButton, MouseKind, TerminalEvent};
 import std.text.parse_usize;
 
 flow example() -> Dashboard {
@@ -269,7 +269,7 @@ public flow interactive(args: Array<string>) -> i32 {
     }
     return std.resource.scope(
         () => {
-            let terminal = std.terminal.open();
+            let terminal = nomo.adapters.tui.terminal.open();
             let dimensions = std.terminal.size(terminal);
             var size = Size {
                 columns = dimensions.cols,
@@ -288,6 +288,8 @@ public flow interactive(args: Array<string>) -> i32 {
             var paused = false;
             var focused = true;
             var help = false;
+            var scroll: usize = 0;
+            var drag: Option<usize> = None();
             std.terminal.write(terminal, utf8_encode(if desk.pane == Pane.Graph {
                 scene.background + animate(scene, tick)
             } else { nomo.adapters.tui.samples.render(desk, dashboard, size, palette(theme.appearance)) }));
@@ -326,6 +328,66 @@ public flow interactive(args: Array<string>) -> i32 {
                     Some(TerminalEvent.Paste(text)) => {
                         if (desk.picker == Picker.Folder || desk.picker == Picker.ModelName) && nomo.adapters.tui.workspace.single_line(text) {
                             desk = desk { path = desk.path + text };
+                            redraw = true;
+                        }
+                    },
+                    Some(TerminalEvent.Mouse(mouse)) => {
+                        let x = mouse.column + 1;
+                        let y = mouse.row + 1;
+                        if desk.pane == Pane.Graph && desk.picker == Picker.Closed {
+                            if mouse.kind == MouseKind.Down && mouse.button == Some(MouseButton.Left) {
+                                if y == size.rows { desk = desk { pane = Pane.Chat }; }
+                                else {
+                                    match nomo.adapters.tui.view.agent_at(scene, dashboard, size, x, y) {
+                                        Some(id) => { selected = dashboard.agents.iter().position(item => item.id == id).unwrap(); },
+                                        None() => (),
+                                    }
+                                }
+                                redraw = true;
+                            }
+                            match nomo.adapters.tui.terminal.wheel(mouse.kind) {
+                                Some(rows) => {
+                                    selected = if rows < 0 { (selected + dashboard.agents.len() - 1) % dashboard.agents.len() }
+                                        else { (selected + 1) % dashboard.agents.len() };
+                                    redraw = true;
+                                },
+                                None() => (),
+                            }
+                        } else {
+                            let wheel = nomo.adapters.tui.terminal.wheel(mouse.kind);
+                            let (next, action) = if wheel != None() {
+                                let rows = wheel.unwrap();
+                                if desk.picker != Picker.Closed {
+                                    navigate(desk, if rows < 0 { KeyCode.Up } else { KeyCode.Down }, false, true)
+                                } else {
+                                    scroll = if rows < 0 { scroll + 3 } else if scroll > 3 { scroll - 3 } else { 0 };
+                                    (desk, Action.Handled)
+                                }
+                            } else { match mouse.kind {
+                                MouseKind.Down => if mouse.button == Some(MouseButton.Left) {
+                                    if x >= (if size.columns >= 100 { 31 } else { 22 }) && y >= 5 && y < size.rows - 4 { drag = Some(y); }
+                                    nomo.adapters.tui.view.point(desk, size, x, y, true)
+                                } else { (desk, Action.Handled) },
+                                MouseKind.Drag => {
+                                    match drag {
+                                        Some(previous) => {
+                                            scroll = if y >= previous { scroll + y - previous }
+                                                else if scroll > previous - y { scroll - (previous - y) } else { 0 };
+                                            drag = Some(y);
+                                        },
+                                        None() => (),
+                                    }
+                                    (desk, Action.Handled)
+                                },
+                                MouseKind.Up => { drag = None(); (desk, Action.Handled) },
+                                _ => (desk, Action.Handled),
+                            } };
+                            let (changed, project) = nomo.adapters.tui.samples.apply(next, dashboard, action);
+                            relayout = project.project != dashboard.project;
+                            dashboard = project;
+                            desk = changed;
+                            scroll = if action != Action.Pass && action != Action.Handled { 0 }
+                                else { nomo.adapters.tui.view.scroll_limit(desk, size, [], "", scroll) };
                             redraw = true;
                         }
                     },
@@ -402,7 +464,7 @@ public flow interactive(args: Array<string>) -> i32 {
                 }
                 let graph = desk.pane == Pane.Graph && desk.picker == Picker.Closed;
                 if redraw && !graph {
-                    std.terminal.write(terminal, utf8_encode(nomo.adapters.tui.samples.render(desk, dashboard, size, palette(theme.appearance))));
+                    std.terminal.write(terminal, utf8_encode(nomo.adapters.tui.samples.render(desk, dashboard, size, palette(theme.appearance), scroll)));
                     if relayout {
                         scene = compose(dashboard, size, dashboard.agents.get(selected).unwrap().id, palette(theme.appearance), true);
                     }
@@ -423,8 +485,7 @@ public flow interactive(args: Array<string>) -> i32 {
                 }
                 std.terminal.flush(terminal);
             }
-            std.terminal.write(terminal, utf8_encode("\u{1b}[0m"));
-            std.terminal.close(terminal);
+            nomo.adapters.tui.terminal.close(terminal);
             0
         }
     );

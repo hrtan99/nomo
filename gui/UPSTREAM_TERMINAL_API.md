@@ -59,3 +59,21 @@ eliminate the suspected query bytes at their source.
 A runtime `MissingCheckedFact` during an artificial Error/finish shutdown boundary
 was [reported separately](https://github.com/etas-project/etas-frontend/issues/103#issuecomment-7243996750).
 Current task ownership and fresh-process recovery are checked by the single-process acceptance workflow.
+
+## Mouse and elapsed time, 2026-11-29
+
+The live and demo entries now consume typed `TerminalEvent.Mouse` values for
+picker/rail selection, scrolling, dragging and topology selection. Mouse coordinates
+are zero based in the SDK and converted to one-based painter cells at the adapter.
+VT mode does not confirm optional mouse modes. Nomo therefore explicitly enables
+SGR drag reporting through `Terminal.write` and releases it before native handoff
+and normal close; launcher cleanup releases it on an interrupted exit. No DECRQM
+query is added, and the assumed starting shell has mouse reporting off.
+
+The named Scroll pattern misses both a decoded wheel event and a freshly
+source-constructed standard Scroll value on 0.27.1. A standard `Message.cast` to a
+tuple payload reads the actual signed increment, so this workaround is confined
+to the terminal adapter, with no manual mouse-byte parser. Executed reproduction:
+[frontend #110](https://github.com/etas-project/etas-frontend/issues/110).
+`monotonic` / `elapsed` drive turn-duration display; source loop ticks are not used
+as elapsed time. These durations are presentation data for the current instance.

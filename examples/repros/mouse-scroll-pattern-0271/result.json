@@ -1,0 +1,19 @@
+{
+  "version": "0.27.1",
+  "std": "0.12.2",
+  "execution": "compile then exec, VT profile, real PTY",
+  "input_hex": "1b5b3c36343b34353b32304d",
+  "output": [
+    "MOUSE",
+    "WIRE -1",
+    "NO SOURCE"
+  ],
+  "exit": 0,
+  "expected": [
+    "MOUSE",
+    "WIRE -1",
+    "SOURCE -1"
+  ],
+  "scope": "One SGR wheel-up event; also matches a freshly source-constructed MouseKind.Scroll. No model request.",
+  "upstream": "https://github.com/etas-project/etas-frontend/issues/110"
+}
