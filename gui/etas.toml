@@ -44,10 +44,15 @@ pty = true
 
 [runtime.profiles.live.policy]
 mode = "local-static"
-rules = ["console=allow", "terminal=allow", "pty=allow", "command=allow"]
+rules = ["console=allow", "terminal=allow", "pty=allow", "command=allow", "filesystem:Fs.read=allow"]
 
 [[bin]]
 name = "nomo-gui-live"
 module = "gui.main"
 flow = "live"
 profile = "live"
+
+[runtime.profiles.live.filesystem.regions."gui.failure.TraceRoot"]
+root = "/native-evidence"
+read = true
+write = false

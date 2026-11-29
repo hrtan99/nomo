@@ -555,5 +555,74 @@
       "tests/gui_terminal_probe.py": "3b73cdf3ecc030bcc2ff3a902808e1c7c3b87a89530b80c423c203090e49a940"
     },
     "scope": "Incremental composer and folder-path edits, cursor/deletion/Unicode checks, long saved transcript, native project handoff and new-process restore. Local PTY timing; no direct iTerm2 emulator measurement."
+  },
+  "provider_recovery_update": {
+    "date": "2026-11-29",
+    "original_failure": {
+      "provider": "MiniMax",
+      "http_status": 402,
+      "persisted_attempt_phase": "dispatching"
+    },
+    "ark": {
+      "outcome": "passed",
+      "provider": "Volcengine Ark Coding Plan",
+      "model": "doubao-seed-2.1-lite",
+      "base_url": "https://ark.cn-beijing.volces.com/api/coding/v3",
+      "marker": "ARK_NOMO_FILE_READ_OK",
+      "model_requests": 2,
+      "file_read": true,
+      "terminal_restored": true,
+      "project": "synthetic temporary folder"
+    },
+    "real_model_requests_total": 3,
+    "earlier_ark_candidate": {
+      "model_requests": 1,
+      "outcome": "stopped before file IO because an absolute tool pathname was supplied; project-relative path contract clarified before the passing workflow"
+    },
+    "synthetic_recovery": {
+      "provider_error": {
+        "exit": 0,
+        "terminal_modes_restored": true,
+        "local_work_settled": true,
+        "capability_queries": 0,
+        "screen_clears_confined_to_alternate": true
+      },
+      "recovery": {
+        "exit": 0,
+        "terminal_modes_restored": true,
+        "local_work_settled": true,
+        "capability_queries": 0,
+        "screen_clears_confined_to_alternate": true
+      },
+      "requests": {
+        "local_provider": 2,
+        "external_provider": 0,
+        "automatic_replays": 0,
+        "saved_draft_preserved": true
+      },
+      "resources": {
+        "memory.max": "4294967296\n",
+        "memory.peak": "2272403456\n",
+        "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n"
+      }
+    },
+    "evidence": [
+      "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-ark-acceptance-re3s14ud",
+      "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-w0l_a8ac"
+    ],
+    "source_sha256": {
+      "gui/src/gui/failure.es": "5f8625c01a552ed3436e2511ca1cd825e37fe2739948a3eda5a43d54654c68a2",
+      "gui/src/gui/live.es": "562c1aa5d62010f87fce944228484e8e1afa066c2d1d6c2edd116a7bccbb959b",
+      "gui/src/gui/workspace.es": "4ff428c668c7306368319fe32c8b68f993801d21d7ed218de0a7cb21bcde6971",
+      "gui/src/gui/view.es": "a90bbb40d96fdac4ecd42ebc72b2e499295ca35bd38e3b4b252129aca91a8bae",
+      "src/nomo/adapters/model/coding.es": "37bc1baea68603c34f055e588683097a69e09d31cfad0b5374cc2a17f9b36d6d",
+      "src/nomo/application/conversation/interactive.es": "818222a98bd943928804fc777bfc5e3e2364b716b9186abdabce802bda5b3b2f",
+      "scripts/nomo": "415a6ec246cc0b1d0deb73999f4d4d1c3a2d01b7f4d2657fa3619371228e31ad",
+      "scripts/gui-terminal-transport": "2bb61cf455db85ca45384b5c4edbe1ed9ac66be04c446167c5b982d7c0e01005",
+      "gui/etas.toml": "2efcad00c913b24913f570846958a177007aa69a6082fbe081191744d2fdf3ce",
+      "tests/gui_terminal_probe.py": "60edd763940be5f52c5f6378299801e563864c644982b577d9f7a3b5daf4a7d6"
+    },
+    "recovery_semantics": "Explicitly close unresolved model attempts with the existing application operation; preserve unknown outcomes, history and draft. Recovery sends no model request.",
+    "credential_handling": "Existing local key file is read by the launcher. Key values stay in process environment and a private container tmpfs transport file."
   }
 }

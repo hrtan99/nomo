@@ -405,11 +405,18 @@ impl TerminalApplication<
                 let sessions = history.sessions(current.workspace).iter().map(item =>
                     SessionChoice { id = item.id, title = item.title }
                 ).collect();
+                let unresolved = attempts.list(current.id, true).iter().filter(item =>
+                    item.kind == nomo.domain.attempts.AttemptKind.Coding
+                        || item.kind == nomo.domain.attempts.AttemptKind.Summary
+                ).map(item => SessionChoice {
+                    id = item.id, title = item.label + " · " + item.phase.wire()
+                }).collect();
                 perform TerminalOutput.show(TerminalEvent.Workbench(WorkspaceFrame {
                     session = current.id,
                     title = current.title,
                     projects = perform ProjectOperations.recent(),
                     sessions,
+                    unresolved,
                     reset,
                     messages
                 }));

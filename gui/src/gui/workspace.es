@@ -20,20 +20,22 @@ type Frame = {
     title: string,
     projects: Array<string>,
     sessions: Array<Choice>,
+    unresolved: Array<Choice>,
     reset: bool,
     messages: Array<Recorded>
 };
 type Recorded = { id: string, role: string, name: string, text: string };
 
 public enum Pane { Chat, Activity, Graph }
-public enum Picker { Closed, Projects, Sessions, Folder }
-public enum Action { Pass, Handled, Open(string), Resume(string), NewChat }
+public enum Picker { Closed, Projects, Sessions, Folder, Recovery }
+public enum Action { Pass, Handled, Open(string), Resume(string), Resolve(string), NewChat }
 
 public type Desk = {
     session: string,
     title: string,
     projects: Array<string>,
     sessions: Array<Choice>,
+    unresolved: Array<Choice>,
     turns: Array<Turn>,
     pending: string,
     pane: Pane,
@@ -44,7 +46,7 @@ public type Desk = {
 
 public flow empty() -> Desk {
     return Desk {
-        session = "", title = "", projects = [], sessions = [], turns = [], pending = "",
+        session = "", title = "", projects = [], sessions = [], unresolved = [], turns = [], pending = "",
         pane = Pane.Chat, picker = Picker.Closed, cursor = 0, path = ""
     };
 }
@@ -57,6 +59,7 @@ public flow receive(desk: Desk, json: string) -> Desk {
         title = frame.title,
         projects = frame.projects,
         sessions = frame.sessions,
+        unresolved = frame.unresolved,
         pending = "",
         pane = if frame.reset { Pane.Chat }
             else if desk.pending != "" && !frame.messages.iter().any(item => item.role == "assistant") { Pane.Activity }
@@ -66,6 +69,9 @@ public flow receive(desk: Desk, json: string) -> Desk {
 }
 
 public flow choices(desk: Desk) -> Array<Choice> {
+    if desk.picker == Picker.Recovery {
+        return desk.unresolved;
+    }
     if desk.picker == Picker.Projects {
         let rows = desk.projects.iter().map(path => Choice { id = path, title = path }).collect();
         return [Choice { id = "", title = "+ Open folder by path" }].extend(rows);
@@ -79,6 +85,9 @@ public flow single_line(value: string) -> bool {
 
 public flow navigate(desk: Desk, key: KeyCode, ctrl: bool, ready: bool) -> (Desk, Action) {
     if ready && ctrl {
+        if key == KeyCode.Char('r') && !desk.unresolved.is_empty() {
+            return (desk { picker = Picker.Recovery, cursor = 0 }, Action.Handled);
+        }
         if key == KeyCode.Char('o') || key == KeyCode.Char('s') {
             let picker = if key == KeyCode.Char('o') { Picker.Projects } else { Picker.Sessions };
             return (desk { picker, cursor = 0, path = "" }, Action.Handled);
@@ -127,6 +136,9 @@ public flow navigate(desk: Desk, key: KeyCode, ctrl: bool, ready: bool) -> (Desk
                 return (desk { picker = Picker.Folder }, Action.Handled);
             }
             let closed = desk { picker = Picker.Closed };
+            if desk.picker == Picker.Recovery {
+                return (closed, Action.Resolve(item.id));
+            }
             if desk.picker == Picker.Projects {
                 return (closed, Action.Open(item.id));
             }

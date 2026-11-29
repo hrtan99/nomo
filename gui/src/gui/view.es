@@ -996,24 +996,36 @@ flow picker_view(input: Painter, desk: Desk, x: usize, top: usize, width: usize,
     var painter = input;
     let colors = input.palette;
     let folder = desk.picker == Picker.Folder;
-    let title = if folder { "Open folder" } else if desk.picker == Picker.Projects { "Choose project" } else { "Choose session" };
+    let recovery = desk.picker == Picker.Recovery;
+    let title = if recovery { "Recover previous turn" } else if folder { "Open folder" }
+        else if desk.picker == Picker.Projects { "Choose project" } else { "Choose session" };
     painter.put(x, top, title, colors.ink, "49", true);
+    let inset: usize = if recovery { 6 } else { 2 };
+    if recovery {
+        painter.put(x, top + 1, clipped("The previous model turn has no saved completion.", width), colors.secondary);
+        painter.put(x, top + 2, clipped("Inspect Activity /runs for unfinished tool work.", width), colors.secondary);
+        painter.put(x, top + 3, clipped("Enter closes this record. The outcome stays unknown.", width), colors.copper);
+        painter.put(x, top + 4, clipped("Your draft stays here. Enter again to send it later.", width), colors.secondary);
+    }
     if folder {
         painter.put(x, top + 2, "Folder path", colors.secondary);
         painter = folder_editor(painter, desk.path, x, top + 3, width);
     } else {
         let items = choices(desk);
-        let count = height - 4;
+        let count = height - inset - 2;
         let first = if desk.cursor >= count { desk.cursor + 1 - count } else { 0 };
         for (index, item) in items.iter().enumerate().skip(first).take(count) {
             let selected = index == desk.cursor;
             let surface = if selected { colors.selected } else { "49" };
-            let detail = if desk.picker == Picker.Sessions && item.id != "" { "  ·  " + item.id } else { "" };
+            let detail = if (desk.picker == Picker.Sessions || recovery) && item.id != "" {
+                "  ·  " + item.id
+            } else { "" };
             let line = (if selected { "› " } else { "  " }) + item.title + detail;
-            painter.put(x, top + 2 + index - first, pad_end(clipped(line, width), width, ' '), colors.ink, surface, selected);
+            painter.put(x, top + inset + index - first, pad_end(clipped(line, width), width, ' '), colors.ink, surface, selected);
         }
     }
-    painter.put(x, top + height - 1, clipped(if folder { "Enter open   Esc cancel" } else { "↑↓ select   Enter open   Esc cancel" }, width), colors.copper);
+    painter.put(x, top + height - 1, clipped(if recovery { "Enter close record   Esc cancel" }
+        else if folder { "Enter open   Esc cancel" } else { "↑↓ select   Enter open   Esc cancel" }, width), colors.copper);
     return painter;
 }
 
@@ -1099,7 +1111,9 @@ public flow conversation(
         painter.put(x, top + index, row.text, color, "49", row.speaker);
     }
     painter.horizontal(x, size.rows - 4, width, palette.rule);
-    painter.put(x, size.rows - 3, status, palette.copper);
+    painter.put(x, size.rows - 3, if status == "READY" && !desk.unresolved.is_empty() {
+        clipped("RECOVERY REQUIRED  ·  Ctrl+R", width)
+    } else { status }, palette.copper);
     painter = composer(painter, size, left, right, status, state.demo);
     painter.put(
         1,

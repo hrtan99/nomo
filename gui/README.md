@@ -9,13 +9,29 @@ Conversation state remains in Nomo's existing native SQLite store.
 
 ## Start
 
-From the repository root, with Docker running, `jq` available and `MINIMAX_API_KEY` already set:
+From the repository root, with Docker running, `jq` available and model credentials configured:
 
 ```sh
 ./gui/run ~/Projects/nomo-test
 ./gui/run ~/Projects/nomo-test --resume
 ./gui/run ~/Projects/nomo-test --id native-0
 ```
+
+`MINIMAX_API_KEY` selects the existing default route. A custom OpenAI-compatible
+service uses `NOMO_MODEL_API_KEY_FILE` or `NOMO_MODEL_API_KEY`, plus
+`NOMO_MODEL_BASE_URL` and `NOMO_MODEL_NAME`. The key file contains the key itself.
+For the verified Ark Coding Plan setup, use the selected model and service URL
+with a local key file.
+
+```sh
+NOMO_MODEL_API_KEY_FILE="$HOME/API/ark" \
+NOMO_MODEL_BASE_URL=https://ark.cn-beijing.volces.com/api/coding/v3 \
+NOMO_MODEL_NAME=doubao-seed-2.1-lite \
+./gui/run ~/Projects/nomo-test
+```
+
+The [official Ark configuration guide](https://docs.volcengine.com/docs/ark/coding-plan-personal-ai-other-tools?lang=en)
+documents the Coding Plan OpenAI-compatible URL.
 
 The workspace opens with the current project, its sessions and the selected conversation.
 It fits **64 columns × 18 rows**. At 100 columns the navigation rail expands.
@@ -68,6 +84,7 @@ its requested answer. The GUI never generates approval answers.
 | Ctrl+S | Choose a saved conversation in this project. Esc cancels either picker |
 | Ctrl+N | Start a new conversation in this project |
 | Ctrl+L | Toggle run activity, including command results and tool output |
+| Ctrl+R | Inspect an unfinished model turn and explicitly close its record; the draft stays unsent |
 | Enter | Send prompt or answer the current native input request |
 | Shift+Enter | Insert a newline, when supported by the terminal's keyboard protocol |
 | Bracketed paste | Keep multiline text as one draft when the terminal supplies paste markers; Enter submits it |
@@ -83,6 +100,13 @@ A draft entered while Nomo is working stays in the input field; submit it after
 ends this child Host; the launcher also stops its container on HUP/INT/TERM.
 Reopening restores saved conversations, not a detached
 running process. The existing CLI's detach/reconnect transport is separate.
+
+If a previous model turn has no recorded completion, the status reads
+`RECOVERY REQUIRED`. Ctrl+R shows the run ID and phase. Inspect `/runs` and the
+activity pane before closing the record. Closing preserves its history and
+unknown outcome. Your next prompt is submitted only when you press Enter again.
+After a provider failure, the activity pane includes the HTTP status read from
+the child process's native trace.
 
 The real entry currently displays **one Nomo coding agent**. Its state follows
 observed application input, approval and process completion. It does not invent
@@ -122,6 +146,7 @@ Working links carry short light trails, and working nodes breathe. Waiting and
 complete nodes stay still. Motion never changes task facts or invents progress.
 
 - `workspace.es`: project and session pickers, workspace frames and transcript state.
+- `failure.es`: provider HTTP diagnostics from the current child's read-only native trace.
 - `demo.es`: offline sample projects and conversations.
 - `state.es`: typed presentation state and event updates.
 - `theme.es`: terminal background detection and shared palettes.
@@ -170,6 +195,7 @@ positive workflow with the installed SDKs and Docker image:
 ```sh
 python3 tests/gui_terminal_probe.py demo
 python3 tests/gui_terminal_probe.py live
+python3 tests/gui_terminal_probe.py recovery  # provider HTTP 402 and explicit recovery
 python3 tests/gui_terminal_probe.py launcher   # /open approval and folder handoff
 python3 tests/gui_terminal_probe.py interrupt  # launcher termination cleanup
 ```

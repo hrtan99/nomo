@@ -6,7 +6,7 @@ import gui.theme.{AutoTheme, Palette, palette};
 import gui.view.{Scene, Size, animate, compose};
 import std.command.{Command as ChildCommand, DefaultCommandSandbox, ExitStatus, PtyEvent, PtyHandle, PtySize, start_pty};
 import std.codec.text.{MalformedInput, utf8_decode, utf8_encode};
-import std.effects.{Command, Terminal};
+import std.effects.{Command, Terminal, Fs};
 import std.runtime.time.Duration;
 import std.task.{Async, run as task_run, start as task_start};
 import std.task.scheduler.SchedulerHandle;
@@ -233,6 +233,12 @@ flow events(state: Session, incoming: Array<PtyEvent>) -> Session {
                 next = output(next, bytes {
                     data = []
                 }, true);
+                if code != 0 {
+                    let diagnostic = gui.failure.describe();
+                    if diagnostic != "" {
+                        next = next { lines = next.lines.push(diagnostic) };
+                    }
+                }
                 next = observed(next {
                     exit = Some(code)
                 }, InputMode.Ended);
@@ -278,6 +284,9 @@ flow send(state: Session, child: PtyHandle) -> Session {
         };
     }
     let prompt = state.input == InputMode.Prompt && (!starts_with(text, "/") || contains(text, "\n"));
+    if prompt && !state.desk.unresolved.is_empty() {
+        return state { desk = state.desk { picker = Picker.Recovery, cursor = 0 } };
+    }
     let input = if prompt {
         "/prompt " + std.json.stringify(std.json.JsonValue.String(text)).unwrap()
     } else {
@@ -419,6 +428,8 @@ flow interact(terminal: TerminalSession, child: PtyHandle, initial: Session, dim
                         let command = match action {
                             Action.Open(path) => "/open " + path,
                             Action.Resume(id) => "/resume " + id,
+                            Action.Resolve(id) => "/resolve-run " + id
+                                + " Closed the unfinished model turn from the recovery panel; retain its history and do not replay it.",
                             Action.NewChat => "/new",
                             _ => ""
                         };
@@ -427,7 +438,10 @@ flow interact(terminal: TerminalSession, child: PtyHandle, initial: Session, dim
                                 child.write(utf8_encode(command + "\n"));
                                 state = observed(state {
                                     desk = desk { pane = Pane.Chat },
-                                    draft = Draft { left = "", right = "" }, scroll = 0
+                                    draft = match action {
+                                        Action.Resolve(_) => state.draft,
+                                        _ => Draft { left = "", right = "" },
+                                    }, scroll = 0
                                 }, InputMode.Running);
                             }
                             edit = true;
@@ -575,6 +589,7 @@ public flow run(args: Array<string>) -> i32 ![
     Command.write_pty<DefaultCommandSandbox>,
     Command.resize_pty<DefaultCommandSandbox>,
     Command.stop_pty<DefaultCommandSandbox>,
+    Fs.read<gui.failure.TraceRoot>,
     Terminal.open,
     Terminal.close,
     Terminal.size,

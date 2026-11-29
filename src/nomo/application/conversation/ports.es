@@ -265,6 +265,7 @@ public type WorkspaceFrame = {
     title: string,
     projects: Array<string>,
     sessions: Array<SessionChoice>,
+    unresolved: Array<SessionChoice>,
     reset: bool,
     messages: Array<ChatMessage>
 };

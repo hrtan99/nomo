@@ -33,9 +33,17 @@ class Model(BaseHTTPRequestHandler):
         value = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         self.server.requests.append(value)
         (OUT / 'model-request.json').write_text(json.dumps(value, ensure_ascii=False, indent=2))
+        if getattr(self.server, 'reject_first', False) and len(self.server.requests) == 1:
+            body = json.dumps({'error': {'message': 'Synthetic provider quota rejection'}}).encode()
+            self.send_response(402)
+            self.send_header('Content-Type', 'application/json')
+            self.send_header('Content-Length', str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         body = json.dumps({'choices': [{'message': {'role': 'assistant', 'content': None,
             'tool_calls': [{'id': 'gui-output', 'type': 'function', 'function': {
-                'name': 'etas_emit_output', 'arguments': json.dumps({'text': LONG_ANSWER})}}]},
+                'name': 'etas_emit_output', 'arguments': json.dumps({'text': getattr(self.server, 'answer', LONG_ANSWER)})}}]},
             'finish_reason': 'tool_calls'}], 'usage': {'prompt_tokens': 100, 'completion_tokens': 30, 'total_tokens': 130}}).encode()
         self.send_response(200); self.send_header('Content-Type', 'application/json')
         self.send_header('Content-Length', str(len(body))); self.end_headers(); self.wfile.write(body)
@@ -269,9 +277,59 @@ def live():
     record('requests', {'local_provider': len(server.requests), 'external_provider': 0})
 
 
+def recovery():
+    server = ThreadingHTTPServer(('127.0.0.1', 0), Model)
+    server.requests = []
+    server.reject_first = True
+    server.answer = 'RECOVERY_OK'
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    environment = {'NOMO_MODEL_BASE_URL': f'http://127.0.0.1:{server.server_port}/v1',
+                   'NOMO_MODEL_ALLOW_PRIVATE': 'true', 'MINIMAX_API_KEY': 'synthetic-unused'}
+    failed = Terminal('provider-failed', 'live', ['--workspace', '/project'], environment)
+    try:
+        failed.wait('READY')
+        at = failed.send('First synthetic request\r')
+        failed.wait('Model provider returned HTTP 402', at)
+        failed.wait('SESSION ENDED', at)
+        failed.send(b'\x11')
+        record('provider_error', failed.finish())
+        trace = json.loads((OUT / 'provider-failed.trace.json').read_text())
+        assert int(trace['value']['value']) != 0
+        assert len(server.requests) == 1
+    finally:
+        failed.close()
+    ui = Terminal('recovery', 'live', ['--workspace', '/project'], environment)
+    try:
+        ui.wait('RECOVERY REQUIRED')
+        at = ui.send('saved-draft\r')
+        ui.wait('Recover previous turn', at)
+        at = ui.send(b'\x1b')
+        ui.wait('saved-draft▏', at)
+        at = ui.send(b'\x12')
+        ui.wait('native-0-run-0', at)
+        ui.wait('Enter close record', at)
+        at = ui.send(b'\r')
+        ui.wait('READY', at)
+        ui.wait('saved-draft▏', at)
+        assert len(server.requests) == 1, 'recovery submitted a model request'
+        ui.send(b'\x15')
+        at = ui.send('Second explicit synthetic request\r')
+        ui.wait('RECOVERY_OK', at)
+        ui.wait('READY', at)
+        ui.command('/runs', 'closed_unknown')
+        ui.send(b'\x11')
+        record('recovery', ui.finish())
+        assert len(server.requests) == 2
+        record('requests', {'local_provider': 2, 'external_provider': 0,
+                            'automatic_replays': 0, 'saved_draft_preserved': True})
+    finally:
+        ui.close()
+        server.shutdown()
+
+
 def inside(mode):
     try:
-        {'demo': demo, 'live': live}[mode]()
+        {'demo': demo, 'live': live, 'recovery': recovery}[mode]()
     finally:
         record('resources', {name: (Path('/sys/fs/cgroup') / name).read_text()
                             for name in ['memory.max', 'memory.peak', 'memory.events']})
