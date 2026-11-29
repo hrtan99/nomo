@@ -317,7 +317,10 @@ flow events(state: Session, incoming: Array<Event>) -> Session {
                     reset = frame.reset,
                     messages = frame.messages.iter().map(item => nomo.adapters.tui.workspace.Turn { role = item.role, text = item.text, elapsed = None() }).collect(),
                 });
-                next = next { desk, scroll = if frame.reset { 0 } else { next.scroll },
+                let failed = !frame.reset && frame.messages.iter().last().map(item => item.role == "error").unwrap_or(false);
+                next = next { desk = if failed { desk { pane = Pane.Chat } } else { desk },
+                    scroll = if frame.reset || failed { 0 } else { next.scroll },
+                    progress = if failed { Progress.Idle } else { next.progress },
                     dashboard = next.dashboard { title = frame.title } };
             },
             Event.Output(text) => { next = append_output(next, text); },

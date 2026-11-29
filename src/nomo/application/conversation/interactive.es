@@ -17,7 +17,7 @@ import nomo.application.conversation.ports.{
 };
 import nomo.application.conversation.session.{ready, select, supported};
 import nomo.application.editing.ports.ChangeOperations;
-import nomo.application.execution.attempts.resolve;
+import nomo.application.execution.attempts.{report_phase, resolve};
 import nomo.application.execution.commands.{checks_run, commands_requests_execute, git_execute};
 import nomo.application.execution.ports.{AttemptRepository, CommandOperations, ProcessOperations, TerminalOperations};
 import nomo.application.resources.{LaunchRoot, ProjectRoot};
@@ -125,8 +125,8 @@ flow process_command(session: string, request: ProcessRequest) -> unit {
     };
 }
 
-flow generation_supported(settings: Settings) -> bool {
-    return supported(settings) with {
+flow generation_supported<W ~ ConversationWriter>(writer: W, session: string, settings: Settings) -> bool {
+    return supported(writer, session, -1, settings) with {
         ConversationOutput.write(line) => perform ApplicationEvents.show(ApplicationEvent.Message(line));
     };
 }
@@ -393,7 +393,8 @@ impl Application<
                 var messages: Array<nomo.domain.conversation.ChatMessage> = [];
                 while cursor < current.next_event {
                     let message = history.message(current.id, cursor);
-                    if message.role == "user" || message.role == "assistant" {
+                    if message.role == "user" || message.role == "assistant"
+                        || (message.role == "error" && message.name == "model") {
                         messages = messages.push(if message.role == "assistant" {
                             message { text = nomo.domain.conversation.answer_text(message.text) }
                         } else { message });
@@ -560,18 +561,17 @@ impl Application<
                 }
                 commands_Command.Runs => {
                     for attempt in attempts.list(selected.id, false) {
-                        perform ApplicationEvents.show(ApplicationEvent.Run(attempt));
+                        perform ApplicationEvents.show(ApplicationEvent.Run(attempt, report_phase(history, attempt)));
                     }
                 }
                 commands_Command.ResolveRun(id, note) => {
                     let result = resolve(attempts, history, history, history, selected.id, id, note);
-                    perform ApplicationEvents.show(ApplicationEvent.Resolved(result));
+                    perform ApplicationEvents.show(ApplicationEvent.Resolved(result, report_phase(history, result)));
                 }
                 commands_Command.Compact => {
                     if ready_for_turn(attempts, selected.id) {
                         let settings = self.conversation.settings(selected.id, options.check);
-                        if generation_supported(settings) {
-                            self.conversation.compact(selected.id, settings);
+                        if generation_supported(history, selected.id, settings) && self.conversation.compact(selected.id, settings) {
                             perform ApplicationEvents.show(ApplicationEvent.Message("[CONTEXT] Summary saved; full original events retained."));
                         }
                     }

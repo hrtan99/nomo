@@ -41,8 +41,8 @@ public spec SavedJobsReader {
 }
 
 public effect ConversationModel {
-    action code(input: ModelTurn) -> Answer;
-    action summarize(input: ModelTurn) -> Summary;
+    action code(input: ModelTurn) -> Result<Answer, string>;
+    action summarize(input: ModelTurn) -> Result<Summary, string>;
 }
 
 public effect ConversationOutput {
@@ -50,7 +50,7 @@ public effect ConversationOutput {
 }
 
 public spec CodingModel {
-    flow code(self, input: ModelTurn) -> Answer ![
+    flow code(self, input: ModelTurn) -> Result<Answer, string> ![
         CommandOperations,
         WorkspaceObservations,
         ChangeOperations,
@@ -83,7 +83,7 @@ public spec CodingModel {
 }
 
 public spec SummaryModel {
-    flow summarize(self, input: ModelTurn) -> Summary ![];
+    flow summarize(self, input: ModelTurn) -> Result<Summary, string> ![];
 }
 
 public spec ConversationPicker {
@@ -150,7 +150,7 @@ public spec ResultPublication {
         Error<MemoryConflict>,
         Error<BudgetExceeded>
     ];
-    flow result_complete(self, id: string, index: i64) -> bool ![Memory, Error<StorageError>];
+    flow completed_role(self, id: string, index: i64) -> Option<string> ![Memory, Error<StorageError>];
     flow select_summary(self, id: string, index: i64, through: i64) -> unit ![
         Memory,
         Error<StorageError>,
@@ -218,9 +218,11 @@ public spec ConversationService {
         Error<IOError>,
         Error<BudgetExceeded>
     ];
-    flow compact(self, session: string, settings: Settings) -> unit
+    flow compact(self, session: string, settings: Settings) -> bool
     ![
         Agentic,
+        Console,
+        Error<IOError>,
         Memory,
         Fs.read<ProjectRoot>,
         Fs.list<ProjectRoot>,
@@ -299,8 +301,8 @@ public enum ApplicationEvent {
     EditResult(ChangeOutcome),
     Copy(ConversationCopy),
     UnfinishedCopy(ConversationCopy),
-    Run(ExecutionAttempt),
-    Resolved(ExecutionAttempt),
+    Run(ExecutionAttempt, string),
+    Resolved(ExecutionAttempt, string),
     Config(ConfigurationStatus),
     Check(CheckOutcome)
 }

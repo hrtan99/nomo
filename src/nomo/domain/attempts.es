@@ -112,9 +112,9 @@ public type ExecutionAttempt = {
     recovery_event: i64
 };
 
-public flow wire_attempt(input: ExecutionAttempt) -> JsonValue ![] {
+public flow wire_attempt(input: ExecutionAttempt, phase: Option<string> = None()) -> JsonValue ![] {
     return fields(
         json_value(input),
-        [("kind", JsonValue.String(input.kind.wire())), ("phase", JsonValue.String(input.phase.wire()))]
+        [("kind", JsonValue.String(input.kind.wire())), ("phase", JsonValue.String(phase.unwrap_or(input.phase.wire())))]
     );
 }

@@ -69,7 +69,7 @@ public flow receive(desk: Desk, frame: Snapshot) -> Desk {
         unresolved = frame.unresolved,
         pending = "",
         pane = if frame.reset { Pane.Chat }
-            else if desk.pending != "" && !frame.messages.iter().any(item => item.role == "assistant") { Pane.Activity }
+            else if desk.pending != "" && !frame.messages.iter().any(item => item.role == "assistant" || item.role == "error") { Pane.Activity }
             else { desk.pane },
         turns = turns.extend(frame.messages)
     };

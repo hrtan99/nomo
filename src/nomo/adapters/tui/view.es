@@ -977,7 +977,7 @@ flow wrapped(lines: Array<string>, columns: usize, prose: bool = false) -> Array
     return result;
 }
 
-type ChatRow = { text: string, speaker: bool, model: bool };
+type ChatRow = { text: string, speaker: bool, role: string };
 type TranscriptRows = {
     rows: Array<ChatRow>,
     remaining_turns: usize,
@@ -1061,12 +1061,13 @@ impl TranscriptCache {
 
 flow activity_rows(lines: Array<string>, partial: string, width: usize) -> Array<ChatRow> {
     return wrapped(lines.push(partial), width).iter().map(text => ChatRow {
-        text, speaker = false, model = false
+        text, speaker = false, role = ""
     }).collect();
 }
 
 flow row_color(row: ChatRow, activity: bool, palette: Palette) -> string {
-    return if row.speaker { if row.model { palette.jade } else { palette.copper } }
+    return if row.role == "error" { palette.failed }
+        else if row.speaker { if row.role == "assistant" { palette.jade } else { palette.copper } }
         else if activity && std.text.starts_with(row.text, "[ERROR") { palette.failed }
         else { palette.ink };
 }
@@ -1081,18 +1082,18 @@ flow transcript(desk: Desk, width: usize, needed: usize, previous: Option<Transc
     while i > 0 && rows.len() < needed {
         i = i - 1;
         let turn = turns.get(i).unwrap();
-        let model = turn.role == "assistant";
+        let role = turn.role;
         let heading = ChatRow {
-            text = (if model { "Nomo" } else { "You" }) + match turn.elapsed {
+            text = (match role { "error" => "Model error", "assistant" => "Nomo", _ => "You" }) + match turn.elapsed {
                 Some(value) => "  ·  " + duration_text(value),
                 None() => "",
             },
-            speaker = true, model
+            speaker = true, role
         };
         let body = wrapped([turn.text], width, true).iter().map(text => ChatRow {
-            text, speaker = false, model
+            text, speaker = false, role
         }).collect();
-        rows = [heading].extend(body).push(ChatRow { text = "", speaker = false, model }).extend(rows);
+        rows = [heading].extend(body).push(ChatRow { text = "", speaker = false, role }).extend(rows);
     }
     return TranscriptRows { rows, remaining_turns = i };
 }

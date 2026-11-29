@@ -3,7 +3,7 @@ module nomo.application.execution.attempts;
 import nomo.domain.attempts.{AttemptKind, AttemptPhase};
 import nomo.application.conversation.ports.{ConversationReader, ConversationWriter, ResultPublication};
 import nomo.application.execution.ports.AttemptRepository;
-import nomo.domain.attempts.{ExecutionAttempt, Transition, next_phase};
+import nomo.domain.attempts.{ExecutionAttempt, Transition, next_phase, unresolved};
 import std.text.from_i64;
 
 public flow turn_available<R ~ AttemptRepository>(repository: R, session: string) -> unit ![
@@ -76,13 +76,11 @@ public flow complete_attempt<R ~ AttemptRepository, P ~ ResultPublication, C ~ C
     if value.phase == AttemptPhase.Completed {
         return;
     }
-    let complete = if value.result_event >= 0 {
-        publication.result_complete(value.session, value.result_event)
-    } else {
-        false
-    };
-    let phase = next_phase(value, Transition.Complete, complete);
-    if value.kind == AttemptKind.Summary {
+    let role = if value.result_event >= 0 {
+        publication.completed_role(value.session, value.result_event)
+    } else { None() };
+    let phase = next_phase(value, Transition.Complete, role != None());
+    if value.kind == AttemptKind.Summary && role == Some("summary") {
         publication.select_summary(value.session, value.result_event, value.through);
     }
     if value.kind == AttemptKind.Command {
@@ -92,6 +90,14 @@ public flow complete_attempt<R ~ AttemptRepository, P ~ ResultPublication, C ~ C
         }
     }
     repository.update(id, phase, value.result_event, value.recovery_event);
+}
+
+public flow report_phase<P ~ ResultPublication>(publication: P, value: ExecutionAttempt) -> string {
+    if value.phase == AttemptPhase.Completed && (value.kind == AttemptKind.Coding || value.kind == AttemptKind.Summary)
+        && publication.completed_role(value.session, value.result_event) == Some("error") {
+        return "failed";
+    }
+    return value.phase.wire();
 }
 
 public flow resolve<
@@ -105,10 +111,10 @@ public flow resolve<
     if value.session != session {
         abort("attempt belongs to another conversation");
     }
-    if value.phase == AttemptPhase.Completed || value.phase == AttemptPhase.ClosedUnknown {
+    if !unresolved(value) {
         return value;
     }
-    if value.result_event >= 0 && publication.result_complete(session, value.result_event) {
+    if value.result_event >= 0 && publication.completed_role(session, value.result_event) != None() {
         complete_attempt(repository, publication, history, id);
         return repository.load(id);
     }

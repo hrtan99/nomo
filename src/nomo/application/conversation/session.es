@@ -78,7 +78,7 @@ public flow compact<
     A ~ AttemptRepository,
     P ~ ResultPublication,
     C ~ ContextProjection
->(archive: R, generation: G, attempts: A, publication: P, projection: C, session: string, settings: Settings) -> unit {
+>(archive: R, generation: G, attempts: A, publication: P, projection: C, session: string, settings: Settings) -> bool {
     let before = archive.load(session);
     let input = perform ConversationContext.acquire(session, "", settings);
     generation.reserve(session, true, projection.bytes(input));
@@ -107,9 +107,18 @@ public flow compact<
         through
     );
     dispatching(attempts, attempt.id);
-    let summary = perform ConversationModel.summarize(input);
+    let summary = match perform ConversationModel.summarize(input) {
+        Ok(value) => value,
+        Err(message) => {
+            returned(attempts, publication, attempt.id, "error", "model", message, attempt.input_event);
+            complete_attempt(attempts, publication, archive, attempt.id);
+            perform ConversationOutput.write(message);
+            return false;
+        },
+    };
     returned(attempts, publication, attempt.id, "summary", "context_summary", summary.text, -1);
     complete_attempt(attempts, publication, archive, attempt.id);
+    return true;
 }
 
 // Dependencies are resolved at construction. Session/settings stay local to each call.
@@ -228,9 +237,11 @@ impl Conversation<
         };
     }
 
-    public flow compact(self, session: string, settings: Settings) -> unit
+    public flow compact(self, session: string, settings: Settings) -> bool
     ![
         Agentic,
+        Console,
+        Error<IOError>,
         Memory,
         Fs.read<ProjectRoot>,
         Fs.list<ProjectRoot>,
@@ -241,7 +252,7 @@ impl Conversation<
         Error<BudgetExceeded>
     ] {
         let dependencies = self;
-        compact(
+        return compact(
             dependencies.history,
             dependencies.history,
             dependencies.attempts,
@@ -260,6 +271,7 @@ impl Conversation<
                 configuration
             );
             ConversationModel.summarize(input) => dependencies.summary.summarize(input);
+            ConversationOutput.write(line) => dependencies.output.write(line);
         };
     }
 }
@@ -326,10 +338,16 @@ public flow ready<R ~ AttemptRepository>(repository: R, session: string) -> bool
     };
 }
 
-public flow supported(settings: Settings) -> bool {
+flow reject_before_dispatch<W ~ ConversationWriter>(writer: W, session: string, call: i64, message: string) -> bool {
+    writer.append(session, "error", "model", message, call);
+    perform ConversationOutput.write(message);
+    return false;
+}
+
+public flow supported<W ~ ConversationWriter>(writer: W, session: string, call: i64, settings: Settings) -> bool {
     if settings.max_output_tokens != 131072 {
-        perform ConversationOutput.write("[CONFIG ] This native runtime has a static 131072 output cap. The requested max_output_tokens needs an upstream per-call limit API; no model request was submitted.");
-        return false;
+        return reject_before_dispatch(writer, session, call,
+            "Set max_output_tokens to 131072 for this runtime before sending a model request.");
     }
     return true;
 }
@@ -356,18 +374,18 @@ public flow turn<
     }
     let request_event = writer.append(session, "user", "", request, -1);
     let settings = perform ConversationContext.settings(session);
-    if !supported(settings) {
+    if !supported(writer, session, request_event, settings) {
         return false;
     }
     var input = perform ConversationContext.acquire(session, request, settings);
     if projection.needs_compaction(input) {
         perform ConversationOutput.write("[CONTEXT] Summarizing; complete original history stays saved.");
-        compact(archive, generation, attempts, publication, projection, session, settings);
+        if !compact(archive, generation, attempts, publication, projection, session, settings) { return false; }
         input = perform ConversationContext.acquire(session, request, settings);
     }
     if estimated_tokens(projection.bytes(input)) > as_number(effective_window(settings) - settings.max_output_tokens) {
-        perform ConversationOutput.write("[CONTEXT] Saved summary and retained input still exceed the configured context estimate. No coding model request was submitted; complete original history remains saved.");
-        return false;
+        return reject_before_dispatch(writer, session, request_event,
+            "The summary and retained messages exceed the configured context window. Start a new conversation or adjust the context settings.");
     }
     generation.reserve(session, false, projection.bytes(input));
     let attempt = begin(
@@ -379,7 +397,15 @@ public flow turn<
         archive.load(session).next_event - 1
     );
     dispatching(attempts, attempt.id);
-    let generated = perform ConversationModel.code(input);
+    let generated = match perform ConversationModel.code(input) {
+        Ok(value) => value,
+        Err(message) => {
+            returned(attempts, publication, attempt.id, "error", "model", message, request_event);
+            complete_attempt(attempts, publication, archive, attempt.id);
+            perform ConversationOutput.write(message);
+            return false;
+        },
+    };
     let answer = generated { text = nomo.domain.conversation.answer_text(generated.text) };
     returned(attempts, publication, attempt.id, "assistant", "", answer.text, request_event);
     complete_attempt(attempts, publication, archive, attempt.id);

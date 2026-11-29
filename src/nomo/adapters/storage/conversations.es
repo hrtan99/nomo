@@ -66,8 +66,11 @@ impl NativeHistory ~ ResultPublication {
         complete_result(id, index, text);
     }
 
-    flow result_complete(self, id: string, index: i64) -> bool {
-        return complete_event(id, index);
+    flow completed_role(self, id: string, index: i64) -> Option<string> {
+        return match Data.Events.get(key(id, index)) {
+            Some(event) => if event.complete { Some(event.role) } else { None() },
+            None() => None(),
+        };
     }
 
     flow select_summary(self, id: string, index: i64, through: i64) -> unit ![
@@ -403,13 +406,6 @@ public flow complete_result(id: string, index: i64, text: string) -> unit
     if !event.complete {
         write_event(id, index, event.role, event.name, text, event.call);
     }
-}
-
-public flow complete_event(id: string, index: i64) -> bool ![Memory, Error<StorageError>] {
-    return match Data.Events.get(key(id, index)) {
-        Some(value) => value.complete,
-        None() => false
-    };
 }
 
 public flow acknowledge_command(id: string, call: i64, note: string) -> i64

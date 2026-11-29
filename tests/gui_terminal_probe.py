@@ -34,15 +34,23 @@ class Model(BaseHTTPRequestHandler):
         value = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         self.server.requests.append(value)
         (OUT / 'model-request.json').write_text(json.dumps(value, ensure_ascii=False, indent=2))
-        if getattr(self.server, 'reject_first', False) and len(self.server.requests) == 1:
-            body = json.dumps({'error': {'message': 'Synthetic provider quota rejection'}}).encode()
-            self.send_response(402)
+        reply = getattr(self.server, 'failures', {}).get(len(self.server.requests))
+        if reply == 'timeout':
+            time.sleep(3)
+            return
+        if reply == 'disconnect':
+            self.close_connection = True
+            return
+        if reply:
+            status, payload = reply
+            body = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
+            self.send_response(status)
             self.send_header('Content-Type', 'application/json')
             self.send_header('Content-Length', str(len(body)))
             self.end_headers()
             self.wfile.write(body)
             return
-        if getattr(self.server, 'command_tool', False) and len(self.server.requests) == 1:
+        if len(self.server.requests) in getattr(self.server, 'command_requests', ()):
             self.server.gate.wait()
             assert any(tool['function']['name'] == 'run_command' for tool in value['tools'])
             name = 'run_command'
@@ -358,11 +366,32 @@ def busy():
         server.gate.set()
         server.shutdown()
 
+    restored = Terminal('interrupted', 'live', ['--workspace', '/project'], environment)
+    try:
+        restored.wait('RECOVERY REQUIRED')
+        at = restored.send('saved-draft\r')
+        restored.wait('Recover previous turn', at)
+        at = restored.send(b'\x1b')
+        restored.wait('saved-draft▏', at)
+        at = restored.send(b'\x12')
+        restored.wait('native-0-run-0', at)
+        restored.wait('Enter close record', at)
+        at = restored.send(b'\r')
+        restored.wait('READY', at)
+        restored.wait('saved-draft▏', at)
+        restored.send(b'\x11')
+        record('interrupted', restored.finish())
+        report = json.loads((OUT / 'interrupted.trace.json').read_text())
+        assert not any(event.get('request_kind') == 'model' for event in report['events'])
+    finally:
+        restored.close()
+
 
 def tool():
     server = ThreadingHTTPServer(('127.0.0.1', 0), Model)
     server.requests = []
-    server.command_tool = True
+    server.command_requests = (1, 3)
+    server.failures = {4: (503, {'error': {'message': 'Temporarily unavailable'}})}
     server.gate = threading.Event()
     server.answer = '\n'.join(f'Interaction transcript line {i:03d}' for i in range(80)) + '\nMODEL_TOOL_VERIFIED'
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -417,8 +446,14 @@ def tool():
         assert len(server.requests) == 2, 'mouse navigation submitted a model request'
         at = ui.send(b'\x15')
         ui.wait('▏', at)
+        at = ui.send('Run the synthetic command again.\r')
+        ui.wait('Type `yes` to approve:', at)
+        ui.command('yes', 'Model error')
+        assert len(server.requests) == 4
+        assert 'model-tool-ok' in json.dumps(server.requests[-1]['messages'])
         ui.send(b'\x11')
-        record('tool', dict(ui.finish(), model_requests=2, native_approvals=1,
+        record('tool', dict(ui.finish(), model_requests=4, native_approvals=2,
+                           failure_after_tool=True,
                            input_while_model_waiting=True, draft_not_submitted=True,
                            thinking_timer=True, completed_duration=True, mouse_wheel=True,
                            drag_scroll=True, mouse_model_picker=True, mouse_activity=True,
@@ -432,48 +467,81 @@ def tool():
 def recovery():
     server = ThreadingHTTPServer(('127.0.0.1', 0), Model)
     server.requests = []
-    server.reject_first = True
+    usage = {'prompt_tokens': 100, 'completion_tokens': 30, 'total_tokens': 130}
+    def response(reason, **fields):
+        return (200, {'choices': [{'message': {'role': 'assistant', **fields}, 'finish_reason': reason}],
+                      'usage': usage})
+
+    rejected = {'error': {'message': 'Synthetic provider error'}}
+    unavailable = 'The model request failed.'
+    cases = [
+        ('Authentication', (401, rejected), unavailable),
+        ('Rate limit', (429, rejected), unavailable),
+        ('Service unavailable', (503, rejected), unavailable),
+        ('Connection closed', 'disconnect', unavailable),
+        ('Request timed out', 'timeout', unavailable),
+        ('Malformed JSON', (200, b'{'), unavailable),
+        ('Invalid answer', response('stop', content='not a structured answer'), 'response Nomo could not read'),
+        ('Refusal', response('content_filter', content=None), 'declined to generate'),
+        ('Unknown tool', response('tool_calls', content=None, tool_calls=[{'id': 'unknown',
+            'type': 'function', 'function': {'name': 'not_a_real_tool', 'arguments': '{}'}}]),
+            'invalid tool request'),
+        ('Truncation', response('length', content='unfinished'), 'reached its output limit'),
+    ]
+    server.failures = {i: reply for i, (_, reply, _) in enumerate(cases, 1)}
+    server.failures[len(cases) + 2] = (402, rejected)
     server.answer = 'RECOVERY_OK'
     threading.Thread(target=server.serve_forever, daemon=True).start()
     environment = {'NOMO_MODEL_BASE_URL': f'http://127.0.0.1:{server.server_port}/v1',
                    'NOMO_MODEL_ALLOW_PRIVATE': 'true', 'MINIMAX_API_KEY': 'synthetic-unused'}
-    failed = Terminal('provider-failed', 'live', ['--workspace', '/project'], environment)
-    try:
-        failed.wait('READY')
-        at = failed.send('First synthetic request\r')
-        record('provider_error', failed.finish(expected=None))
-        trace = json.loads((OUT / 'provider-failed.trace.json').read_text())
-        assert 'ProviderRejected' in json.dumps(trace['outcome']), trace['outcome']
-        assert len(server.requests) == 1
-    finally:
-        failed.close()
+    environment.update(ETAS_HOST_MODEL_REQUEST_DEADLINE_MS='1500', ETAS_HOST_MODEL_CONNECT_TIMEOUT_MS='1000')
     ui = Terminal('recovery', 'live', ['--workspace', '/project'], environment)
     try:
-        ui.wait('RECOVERY REQUIRED')
-        at = ui.send('saved-draft\r')
-        ui.wait('Recover previous turn', at)
-        at = ui.send(b'\x1b')
-        ui.wait('saved-draft▏', at)
-        at = ui.send(b'\x12')
-        ui.wait('native-0-run-0', at)
-        ui.wait('Enter close record', at)
-        at = ui.send(b'\r')
-        ui.wait('READY', at)
-        ui.wait('saved-draft▏', at)
-        assert len(server.requests) == 1, 'recovery submitted a model request'
-        ui.send(b'\x15')
-        at = ui.send('Second explicit synthetic request\r')
+        ui.wait('READY')
+        for i, (label, _, expected) in enumerate(cases, 1):
+            at = ui.send(label + ' synthetic request\r')
+            ui.wait(expected, at)
+            ui.wait('READY', at)
+            assert b'\x1b[?1049l' not in ui.data[at:]
+            assert b'RECOVERY REQUIRED' not in ui.data[at:]
+            assert len(server.requests) == i, label
+        at = ui.send('Final explicit synthetic request\r')
         ui.wait('RECOVERY_OK', at)
         ui.wait('READY', at)
-        ui.command('/runs', 'closed_unknown')
+        fcntl.ioctl(ui.slave, termios.TIOCSWINSZ, struct.pack('HHHH', 48, 200, 0, 0))
+        ui.command('/runs', '"phase":"failed"')
+        at = ui.send('/compact\r')
+        ui.wait('Model error', at)
+        ui.wait('The model request failed.', at)
+        ui.wait('READY', at)
+        assert b'Summary saved' not in ui.data[at:]
+        Path('/project/.nomo.toml').write_text('[project]\nmax_output_tokens = 4096\n')
+        at = ui.send('Check the configured output limit\r')
+        for program in [b'/bin/taplo', b'/usr/bin/jq']:
+            ui.wait('Type `yes` to approve:', at)
+            assert program in ui.data[at:] and b'max_output_tokens' in ui.data[at:]
+            at = ui.send('yes\r')
+        ui.wait('Set max_output_tokens to 131072', at)
+        ui.wait('READY', at)
         ui.send(b'\x11')
         record('recovery', ui.finish())
-        assert len(server.requests) == 2
-        record('requests', {'local_provider': 2, 'external_provider': 0,
-                            'automatic_replays': 0, 'saved_draft_preserved': True})
+        trace = json.loads((OUT / 'recovery.trace.json').read_text())
+        assert any(event.get('outcome', {}).get('code') == 'ProviderRejected' for event in trace['events'])
     finally:
         ui.close()
         server.shutdown()
+    restored = Terminal('restored', 'live', ['--workspace', '/project'], environment)
+    try:
+        restored.wait('READY')
+        restored.wait('Model error')
+        restored.wait('reached its output limit')
+        restored.wait('RECOVERY_OK')
+        restored.send(b'\x11')
+        record('restored', restored.finish())
+    finally:
+        restored.close()
+    assert len(server.requests) == len(cases) + 2
+    record('requests', {'local_provider': len(server.requests), 'external_provider': 0, 'automatic_replays': 0})
 
 
 def models():

@@ -225,9 +225,17 @@ If a previous model turn has no recorded completion, the status reads
 `RECOVERY REQUIRED`. Ctrl+R shows the run ID and phase. Inspect `/runs` and the
 activity pane before closing the record. Closing preserves its history and
 unknown outcome. Your next prompt is submitted only when you press Enter again.
-If the native interpreter fails, its diagnostic appears after terminal restoration.
-Reopen the project to inspect and resolve retained unfinished work. A provider
-failure never automatically resubmits the prompt.
+When a model request fails, the conversation shows **Model error** and returns
+to `READY`. This includes HTTP errors, connection failures, truncated replies,
+refusals, invalid typed answers and invalid tool calls. Errors stay in history,
+and `/runs` lists dispatched attempts as `failed`. You can change the model or
+send a new message. If compaction fails, Nomo keeps the previous summary.
+
+Etas 0.27.5 reports transport errors to the application without the HTTP status.
+The private runtime trace records the status when the service provided one.
+Some malformed HTTP 200 envelopes, including an empty choices array with valid
+usage, can still terminate this SDK. Reopen the session to inspect the unfinished
+run in that case. [Upstream issue](https://github.com/etas-project/etas-interpreter/issues/129)
 
 The real entry currently displays **one Nomo coding agent**. Its state follows
 observed application input, approval and process completion. It does not invent
@@ -324,7 +332,7 @@ positive workflow with the installed SDKs and Docker image:
 python3 tests/gui_terminal_probe.py demo
 python3 tests/gui_terminal_probe.py live
 python3 tests/gui_terminal_probe.py tool      # asynchronous input and native model-tool approval
-python3 tests/gui_terminal_probe.py recovery  # provider HTTP 402 and explicit recovery
+python3 tests/gui_terminal_probe.py recovery  # model errors, next prompt and restored history
 python3 tests/gui_terminal_probe.py models    # model switching and readable text envelopes
 python3 tests/gui_terminal_probe.py startup   # old source, cold image, warm image and actual launcher
 python3 tests/gui_terminal_probe.py launcher   # /open approval and folder handoff

@@ -194,14 +194,14 @@ public flow show(event: ApplicationEvent) -> unit ![Console, Error<IOError>] {
                 + "; /resume-copy " + job.id + " or /discard-copy "
                 + job.id
         ),
-        ApplicationEvent.Run(value) => json(
+        ApplicationEvent.Run(value, phase) => json(
             "[RUN    ] ",
-            wire_attempt(value),
+            wire_attempt(value, Some(phase)),
             "run conversion failed",
             "run encoding failed"
         ),
-        ApplicationEvent.Resolved(value) => println(
-            "[RUN    ] " + value.id + " " + value.phase.wire()
+        ApplicationEvent.Resolved(value, phase) => println(
+            "[RUN    ] " + value.id + " " + phase
                 + "; prior operations were not replayed."
         ),
         ApplicationEvent.Config(value) => json(

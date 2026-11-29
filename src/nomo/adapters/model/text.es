@@ -110,3 +110,22 @@ public flow delegation_main(context: TextContext) -> string {
 public flow delegation_child(context: TextContext) -> string {
     return (ChildModel {}).run(context);
 }
+
+// Etas exposes Host transport failures inside a single-attempt scope as
+// exhausted attempts. Other budget errors retain their original resource.
+public flow failure_message(error: BudgetExceeded) -> string {
+    return if error.resource == "attempts" {
+        "The model request failed. Check the selected model, API key, quota and connection before sending another message."
+    } else {
+        "The model request reached its " + error.resource + " limit (" + std.text.from_u128(error.limit) + ")."
+    };
+}
+
+public flow stop_message(reason: std.agent.StopReason) -> string {
+    return match reason {
+        std.agent.StopReason.Truncated => "The model reached its output limit before finishing the response.",
+        std.agent.StopReason.Refused(_) => "The model provider declined to generate this response.",
+        std.agent.StopReason.InvalidOutput(_) => "The model returned a response Nomo could not read.",
+        std.agent.StopReason.InvalidToolCall(_) => "The model returned an invalid tool request.",
+    };
+}

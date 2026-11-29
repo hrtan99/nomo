@@ -45,7 +45,7 @@ impl QuietPreview ~ CommandPreviewSink { flow show(self, request: CommandRequest
 impl InterruptedPublication ~ ResultPublication {
     flow prepare_result(self, id: string, role: string, name: string, call: i64) -> i64 ![Memory, Error<StorageError>, Error<MemoryConflict>] { return (NativeHistory {}).prepare_result(id, role, name, call); }
     flow publish_result(self, id: string, index: i64, text: string) -> unit { abort("fixture interrupted before result archive completion"); }
-    flow result_complete(self, id: string, index: i64) -> bool { return (NativeHistory {}).result_complete(id, index); }
+    flow completed_role(self, id: string, index: i64) -> Option<string> { return (NativeHistory {}).completed_role(id, index); }
     flow select_summary(self, id: string, index: i64, through: i64) -> unit ![Memory, Error<StorageError>, Error<MemoryConflict>] { (NativeHistory {}).select_summary(id, index, through); }
     flow finish_command(self, id: string, call: i64) -> unit ![Memory, Error<StorageError>, Error<MemoryConflict>, Error<BudgetExceeded>] { (NativeHistory {}).finish_command(id, call); }
     flow acknowledge(self, id: string, call: i64, note: string) -> i64 ![Memory, Error<StorageError>, Error<MemoryConflict>, Error<BudgetExceeded>] { return (NativeHistory {}).acknowledge(id, call, note); }
@@ -95,14 +95,14 @@ flow main(args: Array<string>) -> i32 ![Memory, Console, Command.run<DefaultComm
         }
         let before = archive.load(id);
         let index = outstanding[0].result_event;
-        if archive.result_complete(id, index) || archive.message(id, index).name != "archive_interrupted" {
+        if archive.completed_role(id, index) != None() || archive.message(id, index).name != "archive_interrupted" {
             abort("incomplete result was presented as complete");
         }
         let closed = resolve(repository, archive, archive, archive, id, outstanding[0].id, "Inspected the partial archive; the result remains unknown.");
         if closed.phase != "closed_unknown" || closed.result_event != index || closed.recovery_event < 0 {
             abort("incomplete result was not retained as unknown");
         }
-        if archive.load(id).next_event != before.next_event + 1 || archive.result_complete(id, index)
+        if archive.load(id).next_event != before.next_event + 1 || archive.completed_role(id, index) != None()
             || archive.message(id, index).name != "archive_interrupted" {
             abort("unknown-result closure rewrote or replayed the result");
         }

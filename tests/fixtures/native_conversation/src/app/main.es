@@ -73,14 +73,14 @@ public flow main(args: Array<string>) -> i32 ![Memory, Console, Error<StorageErr
             if input.request != "" || input.initial_request != request || input.history.len() != 1 || input.history[0].text != request {
                 abort("summary did not receive complete original context");
             }
-            resume Summary { text = "A compact summary" };
+            resume Ok(Summary { text = "A compact summary" });
         }
         ConversationModel.code(input) => {
             dispatched(history, attempts, saved.id, "coding", 163840);
             if input.request != request || input.initial_request != request || input.summary != "A compact summary" || input.history.len() != 0 {
                 abort("coding did not receive the rebuilt summarized context");
             }
-            resume Answer { text = "Completed deterministic turn" };
+            resume Ok(Answer { text = "Completed deterministic turn" });
         }
         ConversationOutput.write(line) => println("OUTPUT " + line);
     };
