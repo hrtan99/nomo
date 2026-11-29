@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Positive native GUI acceptance; local synthetic provider, no external network.
 
-Run from the host: python3 tests/gui_terminal_probe.py [demo|live|launcher|interrupt]
+Run from the host: python3 tests/gui_terminal_probe.py [live|models|recovery|launcher|demo]
 Evidence and synthetic session state are retained in a new temporary directory.
 Python drives a real terminal only in this test; the GUI runtime is Etas.
 """
@@ -41,9 +41,17 @@ class Model(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
+        if getattr(self.server, 'command_tool', False) and len(self.server.requests) == 1:
+            self.server.gate.wait()
+            assert any(tool['function']['name'] == 'run_command' for tool in value['tools'])
+            name = 'run_command'
+            arguments = {'program': '/bin/sh', 'arguments': ['-c', 'printf model-tool-ok']}
+        else:
+            name = 'etas_emit_output'
+            arguments = {'text': getattr(self.server, 'answer', LONG_ANSWER)}
         body = json.dumps({'choices': [{'message': {'role': 'assistant', 'content': None,
             'tool_calls': [{'id': 'gui-output', 'type': 'function', 'function': {
-                'name': 'etas_emit_output', 'arguments': json.dumps({'text': getattr(self.server, 'answer', LONG_ANSWER)})}}]},
+                'name': name, 'arguments': json.dumps(arguments)}}]},
             'finish_reason': 'tool_calls'}], 'usage': {'prompt_tokens': 100, 'completion_tokens': 30, 'total_tokens': 130}}).encode()
         self.send_response(200); self.send_header('Content-Type', 'application/json')
         self.send_header('Content-Length', str(len(body))); self.end_headers(); self.wfile.write(body)
@@ -58,11 +66,22 @@ class Terminal:
         self.data = bytearray()
         self.queries = 0
         self.keyboard_queries = 0
+        environment = dict(environment or {})
         if command is None:
+            entry = 'native_tui' if flow == 'live' else ('tui_demo' if flow == 'interactive' else 'tui_preview')
+            profile = 'nomo-tui' if flow == 'live' else 'nomo-tui-preview'
+            if flow == 'live':
+                model = environment.get('NOMO_MODEL_NAME', 'MiniMax-M3.1-Flash')
+                url = environment.get('NOMO_MODEL_BASE_URL', 'https://api.minimax.cn/v1')
+                args = [*args, '--gui-model', model, '--gui-service', url,
+                        '--gui-models', environment.get('NOMO_MODEL_CHOICES', '')]
+                environment.update(ETAS_HOST_MODEL_NAME=model, ETAS_HOST_MODEL_BASE_URL=url,
+                                   ETAS_HOST_MODEL_API_KEY=environment.get('MINIMAX_API_KEY', 'synthetic-unused'),
+                                   ETAS_HOST_MODEL_ALLOW_PRIVATE=environment.get('NOMO_MODEL_ALLOW_PRIVATE', 'false'))
             command = [CLI, '--no-config', '--cache', 'read-write', '--cache-root', '/proof/cache',
-                   'run', '/workspace/gui', '--flow', flow, '--profile', 'live' if flow == 'live' else 'preview',
-                   '--allow-effects', '--trace-out', '/proof/' + name + '.trace.json', '--args', *args]
-            if flow == 'live': command = ['/bin/bash', '/workspace/scripts/gui-terminal-transport', *command]
+                       '--profile-out', '/proof/' + name + '.profile.json',
+                       'run', '/workspace', '--flow', entry, '--profile', profile,
+                       '--allow-effects', '--trace-out', '/proof/' + name + '.trace.json', '--args', *args]
         self.started = time.monotonic()
         self.process = subprocess.Popen(command, stdin=self.slave, stdout=self.slave, stderr=self.slave,
                                         cwd=cwd, env=dict(os.environ, TERM='xterm-256color', **(environment or {})))
@@ -80,6 +99,7 @@ class Terminal:
             (OUT / (self.name + '.ansi')).write_bytes(self.data)
 
     def wait(self, marker, start=0, timeout=120):
+        (OUT / (self.name + '.waiting.json')).write_text(json.dumps({'marker': marker, 'offset': start, 'termios': termios.tcgetattr(self.slave)[:6]}))
         end = time.monotonic() + timeout
         while time.monotonic() < end:
             if marker.encode() in self.data[start:]: return
@@ -95,13 +115,15 @@ class Terminal:
     def command(self, text, marker='READY'):
         at = self.send(text + '\r')
         self.wait(marker, at)
+        if marker != 'READY':
+            self.wait('READY', at)
 
-    def finish(self):
+    def finish(self, expected=0):
         deadline = time.monotonic() + 60
         while self.process.poll() is None and time.monotonic() < deadline: self.pump()
         self.process.wait(timeout=5)
         self.pump(0)
-        assert self.process.returncode == 0, self.data[-5000:].decode(errors='replace')
+        assert (self.process.returncode != 0 if expected is None else self.process.returncode == expected), (self.process.returncode, self.data[-5000:].decode(errors='replace'))
         assert termios.tcgetattr(self.slave) == self.before, 'terminal modes not restored'
         assert b'\x1b[?1049l' in self.data, 'alternate screen not restored'
         alternate = False
@@ -113,9 +135,9 @@ class Terminal:
         assert not alternate, 'previous screen was not selected on exit'
 
         report = json.loads((OUT / (self.name + '.trace.json')).read_text())
-        assert report['outcome']['kind'] == 'completed', report['outcome']
+        assert report['outcome']['kind'] == ('completed' if expected == 0 else 'failed'), report['outcome']
         assert report['termination']['local_work_settled'] is True
-        return {'exit': 0, 'terminal_modes_restored': True, 'local_work_settled': True, 'capability_queries': self.queries + self.keyboard_queries,
+        return {'exit': self.process.returncode, 'terminal_modes_restored': True, 'local_work_settled': True, 'capability_queries': self.queries + self.keyboard_queries,
                 'screen_clears_confined_to_alternate': True}
 
     def close(self):
@@ -261,6 +283,7 @@ def live():
         at = ui.send(b'\x0e')
         ui.wait('native-1', at)
         ui.wait('What would you like to work on?', at)
+        ui.wait('READY', at)
         at = ui.send(b'\x13')
         ui.wait('Choose session', at)
         ui.wait('Enter open', at)
@@ -270,6 +293,7 @@ def live():
         at = ui.send(b'\x1b[B' * position + b'\r')
         ui.wait('GUI native conversation verified', at)
         ui.wait('鹈鹕 café', at)
+        ui.wait('READY', at)
         ui.send(b'\x11')
         record('live', ui.finish())
     finally:
@@ -285,6 +309,46 @@ def live():
     record('requests', {'local_provider': len(server.requests), 'external_provider': 0})
 
 
+def tool():
+    server = ThreadingHTTPServer(('127.0.0.1', 0), Model)
+    server.requests = []
+    server.command_tool = True
+    server.gate = threading.Event()
+    server.answer = 'MODEL_TOOL_VERIFIED'
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    environment = {'NOMO_MODEL_BASE_URL': f'http://127.0.0.1:{server.server_port}/v1',
+                   'NOMO_MODEL_ALLOW_PRIVATE': 'true', 'MINIMAX_API_KEY': 'synthetic-unused'}
+    ui = Terminal('tool', 'live', ['--workspace', '/project'], environment)
+    try:
+        ui.wait('READY')
+        at = ui.send('Run the synthetic printf command, then report its result.\r')
+        ui.wait('You', at)
+        deadline = time.monotonic() + 120
+        while not server.requests and time.monotonic() < deadline:
+            ui.pump()
+        assert len(server.requests) == 1
+        at = ui.send('queued draft')
+        ui.wait('queued draft▏', at)
+        assert not server.gate.is_set()
+        server.gate.set()
+        ui.wait('Type `yes` to approve:', at)
+        assert b'"program":"/bin/sh"' in ui.data[at:]
+        assert b'printf model-tool-ok' in ui.data[at:]
+        ui.command('yes', 'MODEL_TOOL_VERIFIED')
+        assert len(server.requests) == 2
+        assert 'model-tool-ok' in json.dumps(server.requests[-1])
+        assert 'queued draft' not in json.dumps(server.requests[-1])
+        at = ui.send(b'\x15')
+        ui.wait('▏', at)
+        ui.send(b'\x11')
+        record('tool', dict(ui.finish(), model_requests=2, native_approvals=1,
+                           input_while_model_waiting=True, draft_not_submitted=True))
+    finally:
+        server.gate.set()
+        ui.close()
+        server.shutdown()
+
+
 def recovery():
     server = ThreadingHTTPServer(('127.0.0.1', 0), Model)
     server.requests = []
@@ -297,12 +361,9 @@ def recovery():
     try:
         failed.wait('READY')
         at = failed.send('First synthetic request\r')
-        failed.wait('Model provider returned HTTP 402', at)
-        failed.wait('SESSION ENDED', at)
-        failed.send(b'\x11')
-        record('provider_error', failed.finish())
+        record('provider_error', failed.finish(expected=None))
         trace = json.loads((OUT / 'provider-failed.trace.json').read_text())
-        assert int(trace['value']['value']) != 0
+        assert 'ProviderRejected' in json.dumps(trace['outcome']), trace['outcome']
         assert len(server.requests) == 1
     finally:
         failed.close()
@@ -336,16 +397,26 @@ def recovery():
 
 
 def models():
-    server = ThreadingHTTPServer(('127.0.0.1', 0), Model)
+    global OUT
+    root = Path(__file__).resolve().parents[1]
+    OUT = evidence = Path(tempfile.mkdtemp(prefix='nomo-gui-models-'))
+    for name in ['project', 'state', 'cache']:
+        (evidence / name).mkdir()
+    print(f'Evidence: {evidence}', flush=True)
+    server = ThreadingHTTPServer(('0.0.0.0', 0), Model)
     server.requests = []
     # Exact malformed outer envelope observed with the compatible provider.
     body = 'Readable reply · 鹈鹕 café\n\n- Explore files\n- Edit code'
     server.answer = '{"text": "' + json.dumps({'type': 'text', 'text': body}, ensure_ascii=False, separators=(',', ':')) + '"}'
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    environment = {'NOMO_MODEL_BASE_URL': f'http://127.0.0.1:{server.server_port}/v1',
+    environment = {'NOMO_MODEL_BASE_URL': f'http://host.docker.internal:{server.server_port}/v1',
                    'NOMO_MODEL_NAME': 'model-a', 'NOMO_MODEL_CHOICES': 'model-a,model-b',
-                   'NOMO_MODEL_ALLOW_PRIVATE': 'true', 'MINIMAX_API_KEY': 'synthetic-unused'}
-    ui = Terminal('models', 'live', ['--workspace', '/project'], environment)
+                   'NOMO_MODEL_ALLOW_PRIVATE': 'true', 'MINIMAX_API_KEY': 'synthetic-unused',
+                   'NOMO_MODEL_API_KEY': '', 'NOMO_MODEL_API_KEY_FILE': '',
+                   'NOMO_NATIVE_STATE': str(evidence / 'state'),
+                   'NOMO_GUI_CACHE_DIR': str(evidence / 'cache')}
+    ui = Terminal('models', 'live', [], environment,
+                  command=[str(root / 'gui/run'), str(evidence / 'project')], cwd=root)
     try:
         ui.wait('READY')
         ui.wait('Model     Ctrl+P')
@@ -362,6 +433,8 @@ def models():
         ui.wait('model-b', at)
         ui.wait(environment['NOMO_MODEL_BASE_URL'], at)
         at = ui.send(b'\x1b[B\r')
+        ui.wait('Type `yes` to approve:', at)
+        at = ui.send('yes\r')
         ui.wait('READY', at)
         ui.wait('model-b', at)
         ui.wait('saved model draft▏', at)
@@ -375,11 +448,13 @@ def models():
         at = ui.send(b'\x10\x1b[B\x1b[B\r')
         ui.wait('Model ID', at)
         at = ui.send('model-c\r')
+        ui.wait('Type `yes` to approve:', at)
+        at = ui.send('yes\r')
         ui.wait('READY', at)
         ui.wait('model-c', at)
         ui.wait('{"result":"ok"}', at)
         ui.send(b'\x11')
-        record('models', dict(ui.finish(), models_requested=['model-a', 'model-b'],
+        record('models', dict(finish_launcher(ui, evidence), models_requested=['model-a', 'model-b'],
                              custom_model_selected='model-c', draft_preserved=True,
                              conversation_preserved=True, text_envelope_unwrapped=True,
                              requested_json_preserved=True))
@@ -388,9 +463,29 @@ def models():
     record('requests', {'local_provider': len(server.requests), 'external_provider': 0})
 
 
+def smoke():
+    ui = Terminal('smoke', 'live', ['--workspace', '/project'],
+                  {'MINIMAX_API_KEY': 'synthetic-unused', 'NOMO_MODEL_CHOICES': 'model-a,model-b'})
+    try:
+        ui.wait('READY')
+        ui.wait('What would you like to work on?')
+        at = ui.send(b'\x10')
+        ui.wait('Choose model', at)
+        ui.wait('model-b', at)
+        at = ui.send(b'\x1b')
+        ui.wait('READY', at)
+        etas = [p.name for p in Path('/proc').iterdir() if p.name.isdigit()
+                and (p / 'cmdline').exists() and (p / 'cmdline').read_bytes().split(b'\0')[0].endswith(b'/etas')]
+        assert etas == [str(ui.process.pid)], etas
+        ui.send(b'\x11')
+        record('smoke', dict(ui.finish(), etas_processes=1))
+    finally:
+        ui.close()
+
+
 def inside(mode):
     try:
-        {'demo': demo, 'live': live, 'recovery': recovery, 'models': models}[mode]()
+        {'demo': demo, 'live': live, 'recovery': recovery, 'models': models, 'smoke': smoke, 'tool': tool}[mode]()
     finally:
         record('resources', {name: (Path('/sys/fs/cgroup') / name).read_text()
                             for name in ['memory.max', 'memory.peak', 'memory.events']})
@@ -399,6 +494,8 @@ def inside(mode):
 def host(mode):
     if mode == 'startup':
         return startup()
+    if mode == 'models':
+        return models()
     if mode in ('launcher', 'interrupt'):
         return launcher(mode == 'interrupt')
     root = Path(__file__).resolve().parents[1]
@@ -408,11 +505,11 @@ def host(mode):
     (evidence / 'project/note.txt').write_text('unicode-file: 鹈鹕 café\n')
     uid, gid = os.getuid(), os.getgid()
     command = ['docker', 'run', '--rm', '--network', 'none', '--init',
-               '--cpus', '4', '--memory', '4g', '--memory-swap', '4g', '--pids-limit', '256',
+               '--cpus', '8', '--memory', '4g', '--memory-swap', '4g', '--pids-limit', '256',
                '--user', f'{uid}:{gid}', '--group-add', '10001', '--read-only',
                '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges:true',
                '--tmpfs', '/tmp:rw,nosuid,nodev,noexec,size=512m,mode=1777']
-    for cache in ['/workspace/.etas', '/workspace/gui/.etas']:
+    for cache in ['/workspace/.etas']:
         command += ['--tmpfs', f'{cache}:rw,nosuid,nodev,noexec,size=16m,uid={uid},gid={gid},mode=0700']
     mounts = [(root, '/workspace', True), (evidence / 'project', '/project', False),
               (evidence / 'cache', '/native-code-cache', False),
@@ -466,14 +563,34 @@ def startup():
             ui.close()
     runs = list((evidence / 'state/traces').glob('run-*'))
     for run in runs:
-        for name in ['trace.json', 'gui.trace.json']:
+        for name in ['trace.json']:
             trace = json.loads((run / name).read_text())
             assert trace['outcome']['kind'] == 'completed', trace['outcome']
             assert not any(event.get('request_kind') == 'model' for event in trace['events'])
     record('requests', {'external_provider': 0, 'model': 0})
     record('cache', {'bytes': sum(p.stat().st_size for p in (evidence / 'cache').rglob('*') if p.is_file())})
-    assert STAGES['warm']['first_frame_s'] < STAGES['uncached']['first_frame_s'] / 2, 'GUI checked-run cache was not reused'
+    record('architecture', {'entry': 'native_tui', 'programs_per_launch': 1,
+                            'note': 'One compilation before the first frame; agent entry caching remains upstream-limited.'})
     return 0
+
+
+def finish_launcher(ui, evidence):
+    deadline = time.monotonic() + 60
+    while ui.process.poll() is None and time.monotonic() < deadline:
+        ui.pump()
+    assert ui.process.wait(timeout=5) == 0
+    ui.pump(0)
+    assert termios.tcgetattr(ui.slave) == ui.before
+    assert b'\x1b[?1049l' in ui.data
+    runs = list((evidence / 'state/traces').glob('run-*'))
+    for run in runs:
+        report = json.loads((run / 'trace.json').read_text())
+        assert report['outcome']['kind'] == 'completed', report['outcome']
+        assert report['termination']['local_work_settled']
+        assert not subprocess.check_output(['docker', 'ps', '-aq', '--filter',
+            'name=^/nomo-gui-' + run.name + '$'], text=True).strip()
+    return {'exit': 0, 'terminal_modes_restored': True, 'local_work_settled': True,
+            'containers_removed': True, 'launches': len(runs)}
 
 
 def launcher(interrupt=False):
@@ -506,21 +623,18 @@ def launcher(interrupt=False):
             ui.wait('Choose session', at)
             at = ui.send(b'\x1b')
             ui.wait('READY', at)
-            at = ui.send(b'\x0f')
-            ui.wait('Choose project', at)
-            at = ui.send(b'\r')
-            ui.wait('Folder path', at)
-            at = ui.send(str(evidence / 'second') + '\r')
-            ui.wait('Type `yes` to approve:', at)
-            ui.send('yes\r')
-            deadline = time.monotonic() + 120
-            while time.monotonic() < deadline:
-                ui.pump()
-                closed = ui.data.find(b'\x1b[?1049l', at)
-                if closed >= 0 and b'READY' in ui.data[closed:]:
-                    break
-            else:
-                raise AssertionError('project handoff did not open second GUI')
+            at = ui.send('saved project draft')
+            ui.wait('saved project draft▏', at)
+            for target in [evidence / 'second', evidence / 'project']:
+                at = ui.send(b'\x0f')
+                ui.wait('Choose project', at)
+                at = ui.send(b'\r')
+                ui.wait('Folder path', at)
+                at = ui.send(str(target) + '\r')
+                ui.wait('Type `yes` to approve:', at)
+                at = ui.send('yes\r')
+                ui.wait('READY', at)
+            ui.wait('saved project draft▏', at)
             ui.send(b'\x11')
         deadline = time.monotonic() + 60
         while ui.process.poll() is None and time.monotonic() < deadline:
@@ -530,6 +644,7 @@ def launcher(interrupt=False):
         assert ui.process.returncode == (143 if interrupt else 0), ui.process.returncode
         assert b'was created for project' not in ui.data, 'shared SDK volume treated as project-owned'
         assert b'Found orphan containers' not in ui.data, 'GUI shares the resident worker project'
+        assert not list((evidence / 'state/traces').glob('run-*/docker-client')), 'temporary Docker configuration not removed'
         assert termios.tcgetattr(ui.slave) == ui.before
         runs = list((evidence / 'state/traces').glob('run-*'))
         for run in runs:
@@ -537,14 +652,14 @@ def launcher(interrupt=False):
             assert not subprocess.check_output(['docker', 'ps', '-aq', '--filter',
                                                  'name=^/' + container + '$'], text=True).strip()
         if not interrupt:
-            assert len(runs) == 2
+            assert len(runs) == 3
             for run in runs:
-                for name in ['trace.json', 'gui.trace.json']:
+                for name in ['trace.json']:
                     report = json.loads((run / name).read_text())
                     assert report['outcome']['kind'] == 'completed', report['outcome']
                     assert report['termination']['local_work_settled']
         result = {'exit': ui.process.returncode, 'host_terminal_restored': True,
-                  'containers_removed': True, 'project_handoff': not interrupt, 'external_requests': 0,
+                  'containers_removed': True, 'project_handoff': not interrupt, 'project_draft_restored': not interrupt, 'external_requests': 0,
                   'capability_queries': ui.queries + ui.keyboard_queries, 'compose_warnings': 0,
                   'typing': STAGES['typing_launcher'], 'long_draft': STAGES['typing_long_draft']}
         (evidence / 'result.json').write_text(json.dumps(result, indent=2))

@@ -1,4 +1,4 @@
-module gui.state;
+module nomo.adapters.tui.state;
 
 // Presentation values only. Scheduling, approvals and model calls belong to Nomo.
 public enum Status {

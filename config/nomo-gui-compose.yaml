@@ -15,5 +15,3 @@ services:
         target: /native-code-cache
         bind:
           create_host_path: false
-    tmpfs:
-      - /workspace/gui/.etas:rw,nosuid,nodev,noexec,size=16m,uid=${NOMO_NATIVE_UID},gid=${NOMO_NATIVE_GID},mode=0700

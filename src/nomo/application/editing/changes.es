@@ -1,5 +1,6 @@
 module nomo.application.editing.changes;
 
+import nomo.application.scope.NativeInteraction;
 import nomo.domain.changes.ChangeCommand;
 import nomo.domain.changes.{
     FileChangeOperation,
@@ -65,7 +66,8 @@ flow bindings<
     MutationFiles,
     ChangeJournal,
     MutationHistory,
-    MutationOutput => SessionContext.current,
+    MutationOutput => NativeInteraction,
+    SessionContext.current,
     CommandOperations,
     Memory,
     Console,
@@ -85,7 +87,12 @@ flow bindings<
         MutationFiles.normalize(path) => files.normalize(path);
         MutationFiles.exists(path) => files.exists(path);
         MutationFiles.read(path) => files.read(path);
-        MutationFiles.replace(path, text) => files.replace(path, text);
+        MutationFiles.replace(path, text) => {
+            perform NativeInteraction.begin();
+            files.replace(path, text);
+            perform NativeInteraction.end();
+            ()
+        };
         MutationFiles.command(program, arguments, call) => files.command(program, arguments, call);
         ChangeJournal.lookup(id) => journals.lookup(id);
         ChangeJournal.insert(value) => journals.insert(value);
@@ -118,6 +125,7 @@ public flow mutations_handlers_execute<
     request: ChangeCommand
 ) -> ChangeOutcome
 ![
+    NativeInteraction,
     CommandOperations,
     Memory,
     Console,
@@ -152,6 +160,7 @@ public flow replace<
     O ~ MutationOutputSink
 >(files: F, journals: J, history: H, output: O, session: string, change: FileChange) -> FileOutcome
 ![
+    NativeInteraction,
     CommandOperations,
     Memory,
     Console,
@@ -179,6 +188,7 @@ public flow mutations_handlers_list<
     O ~ MutationOutputSink
 >(files: F, journals: J, history: H, output: O, session: string, observing: bool) -> Array<FileJournal>
 ![
+    NativeInteraction,
     CommandOperations,
     Memory,
     Console,
@@ -205,7 +215,8 @@ public flow operations<
         + ConversationReader,
     O ~ MutationOutputSink
 >(files: F, journals: J, history: H, output: O) -> ![
-    ChangeOperations => CommandOperations,
+    ChangeOperations => NativeInteraction,
+    CommandOperations,
     Memory,
     Console,
     Command.run<DefaultCommandSandbox>,

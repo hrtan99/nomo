@@ -1,6 +1,5 @@
-module gui.workspace;
+module nomo.adapters.tui.workspace;
 
-import std.agent.message.Message;
 import std.terminal.KeyCode;
 import std.text.{contains, from_char, trim};
 
@@ -14,17 +13,16 @@ public type Turn = {
     text: string
 };
 
-// Native sends the durable user/assistant messages added since its last frame.
-type Frame = {
+// Typed application snapshots are mapped here by the Nomo presentation adapter.
+public type Snapshot = {
     session: string,
     title: string,
     projects: Array<string>,
     sessions: Array<Choice>,
     unresolved: Array<Choice>,
     reset: bool,
-    messages: Array<Recorded>
+    messages: Array<Turn>
 };
-type Recorded = { id: string, role: string, name: string, text: string };
 
 public enum Pane { Chat, Activity, Graph }
 public enum Picker { Closed, Projects, Sessions, Folder, Recovery, Models, ModelName }
@@ -55,8 +53,7 @@ public flow empty() -> Desk {
     };
 }
 
-public flow receive(desk: Desk, json: string) -> Desk {
-    let frame = Message.new(std.json.parse(json).unwrap()).cast<Frame>().unwrap().body;
+public flow receive(desk: Desk, frame: Snapshot) -> Desk {
     let turns: Array<Turn> = if frame.reset { [] } else { desk.turns };
     return desk {
         session = frame.session,
@@ -68,7 +65,7 @@ public flow receive(desk: Desk, json: string) -> Desk {
         pane = if frame.reset { Pane.Chat }
             else if desk.pending != "" && !frame.messages.iter().any(item => item.role == "assistant") { Pane.Activity }
             else { desk.pane },
-        turns = turns.extend(frame.messages.iter().map(item => Turn { role = item.role, text = item.text }).collect())
+        turns = turns.extend(frame.messages)
     };
 }
 

@@ -1,7 +1,7 @@
-module gui.demo;
+module nomo.adapters.tui.samples;
 
-import gui.state.Dashboard;
-import gui.workspace.{Action, Choice, Desk, Pane, Turn, empty};
+import nomo.adapters.tui.state.Dashboard;
+import nomo.adapters.tui.workspace.{Action, Choice, Desk, Pane, Turn, empty};
 
 flow conversation(desk: Desk, item: Choice) -> Desk {
     let turns = match item.id {
@@ -53,8 +53,8 @@ public flow apply(desk: Desk, dashboard: Dashboard, action: Action) -> (Desk, Da
     }
 }
 
-public flow render(desk: Desk, dashboard: Dashboard, size: gui.view.Size, colors: gui.theme.Palette) -> string {
-    return gui.view.conversation(dashboard, desk, size,
+public flow render(desk: Desk, dashboard: Dashboard, size: nomo.adapters.tui.view.Size, colors: nomo.adapters.tui.theme.Palette) -> string {
+    return nomo.adapters.tui.view.conversation(dashboard, desk, size,
         ["Offline demo. Open a real project with ./gui/run PATH."], "",
         "", "", "DEMO   ·   Tab for agent topology", 0, 0, colors);
 }

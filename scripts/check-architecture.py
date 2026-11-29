@@ -97,6 +97,9 @@ def main():
             forbidden = ('nomo.application.', 'nomo.adapters.', 'nomo.bootstrap.') if layer == 'domain' else ('nomo.adapters.', 'nomo.bootstrap.') if layer == 'application' else ()
             if owner.startswith(forbidden):
                 errors.append(f'{path.relative_to(ROOT)}: {layer} must not import {owner}')
+            for consumer, excluded in policy.get('adapter_boundaries', {}).items():
+                if name.startswith(consumer) and owner.startswith(tuple(excluded)):
+                    errors.append(f'{path.relative_to(ROOT)}: presentation must depend on ports, not {owner}')
     colors = {}
     stack = []
     def visit(name):

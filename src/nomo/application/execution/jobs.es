@@ -1,5 +1,6 @@
 module nomo.application.execution.jobs;
 
+import nomo.application.scope.NativeInteraction;
 import nomo.application.execution.ports.{TerminalControl, TerminalRepository, TerminalOperations};
 import nomo.domain.processes.{
     TerminalId,
@@ -73,7 +74,8 @@ public flow bindings<
     C ~ ProcessControl<Live>,
     R ~ OutputArchive
 >(history: H, attempts: A, control: C, jobs: J, archive: R, preview: O) -> ![
-    ProcessOperations => Memory,
+    ProcessOperations => NativeInteraction,
+    Memory,
     Console,
     Command.start<DefaultCommandSandbox>,
     Command.reconnect<DefaultCommandSandbox>,
@@ -228,7 +230,10 @@ flow attach<Live, C ~ ProcessControl<Live>, V ~ ProcessPreviewSink>(
             handle = job.handle
         }
     );
-    return control.attach(job.handle);
+    perform NativeInteraction.begin();
+    let process = control.attach(job.handle);
+    perform NativeInteraction.end();
+    return process;
 }
 
 flow event<J ~ JobRepository, O ~ OutputArchive>(
@@ -268,6 +273,7 @@ public flow start<
     arguments: Array<string>
 ) -> ProcessJob
 ![
+    NativeInteraction,
     Memory,
     Console,
     Command.start<DefaultCommandSandbox>,
@@ -294,7 +300,9 @@ public flow start<
     jobs.insert(job);
     let root = control.root();
     preview(preview_sink, request);
+    perform NativeInteraction.begin();
     let process = control.start(root, program, arguments);
+    perform NativeInteraction.end();
     let result = job {
         program,
         arguments,
@@ -330,6 +338,7 @@ public flow read<
     max_bytes: usize
 ) -> ProcessOutput
 ![
+    NativeInteraction,
     Memory,
     Console,
     Command.reconnect<DefaultCommandSandbox>,
@@ -349,7 +358,10 @@ public flow read<
     let attempt = prepare(attempts, writer, session, "read_job", request);
     let process = attach(control, preview_sink, selected);
     preview(preview_sink, request);
-    let result = event(jobs, archive, selected, attempt.input_event, control.read(process, max_bytes));
+    perform NativeInteraction.begin();
+    let observed = control.read(process, max_bytes);
+    perform NativeInteraction.end();
+    let result = event(jobs, archive, selected, attempt.input_event, observed);
     complete(attempts, publication, history, attempt, result);
     return result;
 }
@@ -376,6 +388,7 @@ public flow write<
     input: string
 ) -> InputResult
 ![
+    NativeInteraction,
     Memory,
     Console,
     Command.reconnect<DefaultCommandSandbox>,
@@ -395,7 +408,9 @@ public flow write<
     let attempt = prepare(attempts, writer, session, "write_job", request);
     let process = attach(control, preview_sink, selected);
     preview(preview_sink, request);
+    perform NativeInteraction.begin();
     control.write(process, utf8_encode(input));
+    perform NativeInteraction.end();
     let result = InputResult {
         job,
         operation = ProcessOperation.Write
@@ -425,6 +440,7 @@ public flow close_input<
     job: string
 ) -> InputResult
 ![
+    NativeInteraction,
     Memory,
     Console,
     Command.reconnect<DefaultCommandSandbox>,
@@ -443,7 +459,9 @@ public flow close_input<
     let attempt = prepare(attempts, writer, session, "close_job_input", request);
     let process = attach(control, preview_sink, selected);
     preview(preview_sink, request);
+    perform NativeInteraction.begin();
     control.close_input(process);
+    perform NativeInteraction.end();
     let result = InputResult {
         job,
         operation = ProcessOperation.CloseStdin
@@ -475,6 +493,7 @@ public flow stop<
     job: string
 ) -> ProcessOutput
 ![
+    NativeInteraction,
     Memory,
     Console,
     Command.reconnect<DefaultCommandSandbox>,
@@ -493,7 +512,10 @@ public flow stop<
     let attempt = prepare(attempts, writer, session, "stop_job", request);
     let process = attach(control, preview_sink, selected);
     preview(preview_sink, request);
-    let result = event(jobs, archive, selected, attempt.input_event, control.stop(process));
+    perform NativeInteraction.begin();
+    let observed = control.stop(process);
+    perform NativeInteraction.end();
+    let result = event(jobs, archive, selected, attempt.input_event, observed);
     complete(attempts, publication, history, attempt, result);
     return result;
 }

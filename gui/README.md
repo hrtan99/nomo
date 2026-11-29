@@ -1,18 +1,17 @@
 # Nomo GUI — Nocturne
 
-Nocturne is an independent Etas terminal interface for real Nomo conversations.
-It opens a project, sends prompts, displays the application's output and forwards
-manual answers to its existing approval and conversation-selection prompts.
-Conversation state remains in Nomo's existing native SQLite store.
+Nocturne is the TUI adapter of Nomo's application. One Etas program and one
+Host run both the interface and the core. It opens projects and conversations,
+sends prompts and displays saved replies. Conversation state remains in the
+existing native SQLite store.
 
 Startup retains Etas compilation artifacts across launches, project switches and
 model switches. Both the frontend cache and the SDK's checked-run cache live in
 `${XDG_CACHE_HOME:-~/.cache}/nomo/etas-0.26.4`; set `NOMO_GUI_CACHE_DIR` to relocate
-them. The SDK validates source and toolchain identities before reuse. The first
-launch after a source/toolchain change still prepares the interface. Etas 0.26.4
-can reuse the GUI's checked program, but excludes reachable frozen agent calls
-from its full run-entry cache. The native engine therefore still repeats its
-compiler preparation; this is separate from reading conversation history.
+them. The SDK validates source and toolchain identities before reuse. The unified
+program is prepared before the first frame. Etas 0.26.4 excludes
+reachable frozen agent calls from its full run-entry cache, so the application
+still repeats compiler preparation; this is separate from reading history.
 This remaining limitation is tracked in [etas-frontend#107](https://github.com/etas-project/etas-frontend/issues/107).
 These artifacts are separate from conversation state. For diagnostics,
 `NOMO_GUI_COMPILE_CACHE=off` disables reuse.
@@ -50,8 +49,7 @@ It fits **64 columns × 18 rows**. At 100 columns the navigation rail expands.
 Tab opens the topology, which uses a compact layout in smaller windows.
 The interface fills the terminal grid: header and footer meet the first and last
 rows, and panel dividers and input use the available width. Spacing is inside
-panels, without an outer frame margin. Resizing updates both the interface and
-the child PTY.
+panels, without an outer frame margin. Resizing updates the interface in place.
 
 Both the demo and real sessions use automatic colors. The canvas inherits the
 terminal profile’s background, including when the window is transparent. Nomo
@@ -62,14 +60,19 @@ Nomo uses terminal palette colors and reverse video for selection. Snapshots and
 frame exports use that same fallback without querying the terminal.
 
 The conversation shows saved **You** and **Nomo** turns when you open or resume
-a session. Type a prompt in the bottom composer. Native approval prompts open
-in the activity pane and wait for your answer. Model replies appear after the
+a session. Type a prompt in the bottom composer. Before an operation requiring native policy or approval, the TUI releases
+its raw terminal and restores the ordinary screen. The operation preview and
+native Host approval appear there; type the requested answer. The TUI resumes
+after the operation. Only one reader owns terminal input at a time. Model replies appear after the
 turn completes.
 
 The left rail shows the current **Model**. Press **Ctrl+P** to see the configured
 service URL and choose a model, or enter another model ID enabled for that key.
-Switching restarts the native application inside the same interface and restores
-the current conversation and unsent draft. It sends no model request. The choice
+The launcher reserves Ctrl+P for Nomo by setting Docker's detach key to Ctrl+]
+for this launch; it leaves your global Docker configuration unchanged.
+Switching closes the current application and relaunches the same unified entry,
+restoring the conversation and unsent draft. This controlled restart uses the
+native launch approval. There is never a child Etas engine inside the TUI. It sends no model request. The choice
 applies until this GUI closes; the next launch uses `NOMO_MODEL_NAME` again.
 Finish live background jobs and terminals before switching: native live handles
 belong to the application Host being replaced; saved job records remain available.
@@ -102,7 +105,7 @@ Nomo's existing slash commands work in the same input field:
 
 `/resume` opens the native conversation selector; enter its number or ID.
 `/open` uses Nomo's project picker and restarts the interface in the chosen folder.
-Read each approval in the activity pane, scroll back if necessary, and enter
+Read the operation preview and native approval in the restored terminal, then enter
 its requested answer. The GUI never generates approval answers.
 
 | Key | Action |
@@ -120,12 +123,13 @@ its requested answer. The GUI never generates approval answers.
 | Backspace / Delete, Ctrl+U | Edit the draft or clear it |
 | Tab | Switch between conversation and topology |
 | PageUp / PageDown | Scroll the conversation panel |
-| Ctrl+C | Send an interrupt to the Nomo child process |
-| Ctrl+Q | Quit; while work is running, interrupt the child and wait for it to exit |
+| Ctrl+C | Quit and cancel local work owned by this application |
+| Ctrl+Q | Quit; cancel and settle owned work before restoring the terminal |
 
 A draft entered while Nomo is working stays in the input field; submit it after
-`READY` appears. Long drafts scroll to keep the caret visible. Closing the GUI
-ends this child Host; the launcher also stops its container on HUP/INT/TERM.
+`READY` appears. A controlled quit or project switch saves the project's composer;
+returning to that project restores it. Long drafts scroll to keep the caret visible. Closing the GUI
+ends its Host; the launcher also stops its container on HUP/INT/TERM.
 Reopening restores saved conversations, not a detached
 running process. The existing CLI's detach/reconnect transport is separate.
 
@@ -133,8 +137,9 @@ If a previous model turn has no recorded completion, the status reads
 `RECOVERY REQUIRED`. Ctrl+R shows the run ID and phase. Inspect `/runs` and the
 activity pane before closing the record. Closing preserves its history and
 unknown outcome. Your next prompt is submitted only when you press Enter again.
-After a provider failure, the activity pane includes the HTTP status read from
-the child process's native trace.
+If the native interpreter fails, its diagnostic appears after terminal restoration.
+Reopen the project to inspect and resolve retained unfinished work. A provider
+failure never automatically resubmits the prompt.
 
 The real entry currently displays **one Nomo coding agent**. Its state follows
 observed application input, approval and process completion. It does not invent
@@ -173,48 +178,54 @@ and selected-agent details.
 Working links carry short light trails, and working nodes breathe. Waiting and
 complete nodes stay still. Motion never changes task facts or invents progress.
 
-- `workspace.es`: project and session pickers, workspace frames and transcript state.
-- `failure.es`: provider HTTP diagnostics from the current child's read-only native trace.
-- `demo.es`: offline sample projects and conversations.
-- `state.es`: typed presentation state and event updates.
-- `theme.es`: terminal background detection and shared palettes.
-- `view.es`: layout, Unicode column clipping, conversation wrapping and animation.
-- `main.es`: native interactive demo and deterministic frame export.
-- `live.es`: Terminal input and a single native PTY collector for Nomo output.
+All source belongs to the root Etas package:
 
-The renderer uses std 0.12 Unicode display-width and grapheme APIs. Animation ticks
-come from `Terminal.read_event` timeouts, so no separate Clock handler is needed.
-Input bursts are drained before rendering; the conversation view does not compute
-an unused topology. Typing, caret movement, deletion and folder-path editing
-repaint their input line. Conversation output, navigation, resizing and theme
-changes repaint the relevant view. Demo selection reuses a neutral canvas and routed graph;
-`select(scene, state, size, id)` is for selection-only updates, while changed data
-or window size requires `compose`. PTY reads are never raced against timer cancellation.
-`resource.scope` owns terminal/PTY cleanup; normal exit drains the collector.
+- `application/conversation/ports.es`: typed `ApplicationRequests` and `ApplicationEvents`.
+- `application/conversation/interactive.es`: shared application flow, independent of CLI/TUI.
+- `application/scope.es`: native interaction boundaries, independent of terminal APIs.
+- `adapters/tui/controller.es`: input, rendering, typed inbox and task ownership.
+- `adapters/tui/bindings.es`: request/event and native interaction Handlers.
+- `adapters/tui/workspace.es`, `state.es`, `theme.es`, `view.es`: presentation state and rendering.
+- `adapters/tui/demo.es`, `samples.es`: offline demo and deterministic frame export.
+- `adapters/storage/tui.es`: draft persistence, separate from conversation schemas.
+- `bootstrap/tui.es`: concrete service composition and controlled model restart.
 
-The GUI and Nomo child use the same official **Etas 0.26.4 / std 0.12.2** SDK.
-Exact revisions and binary/std fingerprints are in [sdk.json](sdk.json). Install
-or verify the pinned SDK with:
+The application imports its own ports and domain types. CLI and TUI adapters
+implement those contracts; bootstrap selects and connects them. The TUI has no
+child-engine command, PTY transport, output markers or per-process credential file.
+Tool PTYs remain available to the coding agent through the existing execution
+service; they are unrelated to connecting the UI to Nomo.
 
-```sh
-./scripts/etas-0264-official-container.sh prepare
-./scripts/etas-0264-official-container.sh build
-./scripts/etas-0264-official-container.sh verify
+```mermaid
+flowchart LR
+    B[Bootstrap] --> T[TUI adapter]
+    B --> A[Application]
+    B --> S[Storage / model / filesystem adapters]
+    T --> P[Application ports and effects]
+    A --> P
+    S --> P
+    A --> D[Domain]
 ```
 
-The Docker volume retains earlier SDKs. The current binary is
-`/home/nomo/.cargo/etas-0264-release/install/bin/etas`.
+Two cooperative tasks share the same Host: one owns the terminal and another
+runs the application. Requests, snapshots and completion are typed values, passed
+through Handlers. Before a native approved operation the application asks for
+terminal handoff and waits for acknowledgement; the UI stops reading and closes
+its terminal. Afterward the Host yields ownership back and the UI reopens and
+redraws. Native policy still decides whether approval is required.
 
-`gui/run`, `scripts/nomo` and `scripts/gui-terminal-transport` only launch and
-configure processes. All interface and application behavior is Etas. Since native
-PTY children start with an empty environment, the transport passes the selected
-model environment through a mode-0600 file in the container's private `/tmp`
-tmpfs for this GUI's lifetime, and keeps credentials out of argv,
-Etas values, traces and persistent state. Model calls use the existing application
-profile and approvals. The GUI host itself has no model configuration. Animation/input traces are disabled
-by default; set `NOMO_GUI_TRACE=1` only when diagnosing the interface. The child
-application retains its normal execution trace. Model switches archive the
-previous child trace before starting a new native Host.
+The renderer uses std 0.12 display-width and grapheme APIs. Input bursts are
+drained before rendering; typing repaints only the composer. Animation uses
+terminal read timeouts. `std.resource.scope` owns terminal cleanup, and task scopes
+settle local work before exit. Old conversation and tool PTY schema identities
+remain unchanged.
+
+The entry uses official **Etas 0.26.4 / std 0.12.2**. Exact SDK provenance is in
+[sdk.json](sdk.json). The installed binary is
+`/home/nomo/.cargo/etas-0264-release/install/bin/etas`.
+`gui/run` and `scripts/nomo` launch and configure it. Credentials remain in the
+Host environment, outside Etas values and argv. Each launch produces one native
+trace; model/project switches start a new trace after the previous Host exits.
 
 ## Verification
 
@@ -224,6 +235,7 @@ positive workflow with the installed SDKs and Docker image:
 ```sh
 python3 tests/gui_terminal_probe.py demo
 python3 tests/gui_terminal_probe.py live
+python3 tests/gui_terminal_probe.py tool      # asynchronous input and native model-tool approval
 python3 tests/gui_terminal_probe.py recovery  # provider HTTP 402 and explicit recovery
 python3 tests/gui_terminal_probe.py models    # model switching and readable text envelopes
 python3 tests/gui_terminal_probe.py startup   # uncached/cold/warm launch with two saved messages
@@ -234,7 +246,8 @@ python3 tests/gui_terminal_probe.py interrupt  # launcher termination cleanup
 The test driver uses real terminal handles. Both entries run without any mode
 or keyboard capability replies. Demo mode exercises light and dark background
 replies. Live mode checks themed conversation and topology views, and supplies
-bracketed paste markers to verify decoding. `live` opens a synthetic project, reads a Unicode file, answers a native
+bracketed paste markers to verify decoding. `tool` holds a synthetic model response until a draft has been typed, then requests
+an exact printf command and checks the native approval and result. `live` opens a synthetic project, reads a Unicode file, answers a native
 command approval, selects a saved conversation, submits a multiline prompt to a
 local synthetic HTTP provider, exits, and starts a new process to read the saved
 history. Docker networking is disabled; no real provider credentials are read.

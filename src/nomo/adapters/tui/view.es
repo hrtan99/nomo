@@ -1,8 +1,8 @@
-module gui.view;
+module nomo.adapters.tui.view;
 
-import gui.state.{Agent, Dashboard, Status, status_text};
-import gui.theme.Palette;
-import gui.workspace.{Desk, Pane, Picker, Turn, choices};
+import nomo.adapters.tui.state.{Agent, Dashboard, Status, status_text};
+import nomo.adapters.tui.theme.Palette;
+import nomo.adapters.tui.workspace.{Desk, Pane, Picker, Turn, choices};
 import std.collections.Map;
 import std.text.{
     TextBuilder,
@@ -1006,7 +1006,7 @@ flow picker_view(input: Painter, desk: Desk, x: usize, top: usize, width: usize,
     if model {
         painter.put(x, top + 1, clipped(desk.service, width), colors.secondary);
         painter.put(x, top + 2, clipped("Current: " + desk.model, width), colors.jade);
-        painter.put(x, top + 3, clipped("Reloads the engine; finish live jobs before switching.", width), colors.secondary);
+        painter.put(x, top + 3, clipped("Restarts Nomo; finish live jobs before switching.", width), colors.secondary);
         painter.put(x, top + 4, clipped("Switching keeps this conversation and your draft.", width), colors.secondary);
     }
     if recovery {

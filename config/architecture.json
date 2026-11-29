@@ -24,5 +24,14 @@
       "HistoryWorkStages ~ WorkModelStages",
       "NaturalStages ~ ReadStages"
     ]
+  },
+  "adapter_boundaries": {
+    "nomo.adapters.tui.": [
+      "nomo.bootstrap.",
+      "nomo.adapters.storage.",
+      "nomo.adapters.model.",
+      "nomo.adapters.filesystem.",
+      "nomo.adapters.process."
+    ]
   }
 }

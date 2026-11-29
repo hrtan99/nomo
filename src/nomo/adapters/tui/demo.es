@@ -1,10 +1,9 @@
-module gui.main;
+module nomo.adapters.tui.demo;
 
-import gui.state.{Activity, Agent, Dashboard, Link, Status};
-import gui.workspace.{Action, Pane, Picker, navigate};
-import gui.theme.{Appearance, AutoTheme, palette};
-import gui.live.run as run_live;
-import gui.view.{Size, animate, compose};
+import nomo.adapters.tui.state.{Activity, Agent, Dashboard, Link, Status};
+import nomo.adapters.tui.workspace.{Action, Pane, Picker, navigate};
+import nomo.adapters.tui.theme.{Appearance, AutoTheme, palette};
+import nomo.adapters.tui.view.{Size, animate, compose};
 import std.codec.text.utf8_encode;
 import std.io.{IOError, print, println};
 import std.runtime.time.Duration;
@@ -233,9 +232,9 @@ public flow main(args: Array<string>) -> i32 ![Console, Error<IOError>, Error<In
     }
     let colors = palette(Appearance.Terminal);
     if !config.export_frames && !args.iter().any(item => item == "--agent") {
-        let desk = gui.demo.workspace("reading-room");
+        let desk = nomo.adapters.tui.samples.workspace("reading-room");
         let dashboard = example();
-        print(gui.demo.render(desk, dashboard { project = "reading-room" }, config.size, colors) + "\u{1b}[0m\n");
+        print(nomo.adapters.tui.samples.render(desk, dashboard { project = "reading-room" }, config.size, colors) + "\u{1b}[0m\n");
         return 0;
     }
     let scene = compose(example(), config.size, config.selected, colors);
@@ -279,7 +278,7 @@ public flow interactive(args: Array<string>) -> i32 {
             var theme = AutoTheme.open(terminal);
             let sample = example();
             var dashboard = sample { project = "reading-room" };
-            var desk = gui.demo.workspace(dashboard.project);
+            var desk = nomo.adapters.tui.samples.workspace(dashboard.project);
             if args.iter().any(item => item == "--agent") {
                 desk = desk { pane = Pane.Graph };
             }
@@ -291,7 +290,7 @@ public flow interactive(args: Array<string>) -> i32 {
             var help = false;
             std.terminal.write(terminal, utf8_encode(if desk.pane == Pane.Graph {
                 scene.background + animate(scene, tick)
-            } else { gui.demo.render(desk, dashboard, size, palette(theme.appearance)) }));
+            } else { nomo.adapters.tui.samples.render(desk, dashboard, size, palette(theme.appearance)) }));
             while !config.bounded || tick < config.frames {
                 let event = std.terminal.read_event(terminal, Some(Duration {
                     millis = 80
@@ -325,7 +324,7 @@ public flow interactive(args: Array<string>) -> i32 {
                         focused = value;
                     },
                     Some(TerminalEvent.Paste(text)) => {
-                        if (desk.picker == Picker.Folder || desk.picker == Picker.ModelName) && gui.workspace.single_line(text) {
+                        if (desk.picker == Picker.Folder || desk.picker == Picker.ModelName) && nomo.adapters.tui.workspace.single_line(text) {
                             desk = desk { path = desk.path + text };
                             redraw = true;
                         }
@@ -340,7 +339,7 @@ public flow interactive(args: Array<string>) -> i32 {
                         let ctrl = key.modifiers.contains(KeyModifier.Ctrl);
                         let (next, action) = navigate(desk, key.code, ctrl, true);
                         if action != Action.Pass {
-                            let (changed, project) = gui.demo.apply(next, dashboard, action);
+                            let (changed, project) = nomo.adapters.tui.samples.apply(next, dashboard, action);
                             relayout = project.project != dashboard.project;
                             dashboard = project;
                             desk = changed;
@@ -403,7 +402,7 @@ public flow interactive(args: Array<string>) -> i32 {
                 }
                 let graph = desk.pane == Pane.Graph && desk.picker == Picker.Closed;
                 if redraw && !graph {
-                    std.terminal.write(terminal, utf8_encode(gui.demo.render(desk, dashboard, size, palette(theme.appearance))));
+                    std.terminal.write(terminal, utf8_encode(nomo.adapters.tui.samples.render(desk, dashboard, size, palette(theme.appearance))));
                     if relayout {
                         scene = compose(dashboard, size, dashboard.agents.get(selected).unwrap().id, palette(theme.appearance), true);
                     }
@@ -413,11 +412,11 @@ public flow interactive(args: Array<string>) -> i32 {
                         compose(dashboard, size, id, palette(theme.appearance), true)
                     }
                     else {
-                        gui.view.select(scene, dashboard, size, id)
+                        nomo.adapters.tui.view.select(scene, dashboard, size, id)
                     };
                     std.terminal.write(terminal, utf8_encode(scene.background + animate(scene, tick)));
                     if help {
-                        std.terminal.write(terminal, utf8_encode(gui.view.help(size, palette(theme.appearance))));
+                        std.terminal.write(terminal, utf8_encode(nomo.adapters.tui.view.help(size, palette(theme.appearance))));
                     }
                 } else if frame && graph {
                     std.terminal.write(terminal, utf8_encode(animate(scene, tick)));
@@ -429,8 +428,4 @@ public flow interactive(args: Array<string>) -> i32 {
             0
         }
     );
-}
-
-flow live(args: Array<string>) -> i32 {
-    return run_live(args);
 }

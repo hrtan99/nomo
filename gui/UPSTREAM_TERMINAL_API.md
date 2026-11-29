@@ -14,11 +14,12 @@ The originally requested user-terminal capabilities landed in official Etas
 | Unicode layout | `display_width`, `truncate_columns`, `slice_columns`, `expand_tabs`, grapheme iteration | Standard-library algorithms; no OS service |
 | Native child PTY | `std.command.start_pty`, `PtyHandle.read/write/resize`, `PtyEvent` | Create and manage the child terminal and process |
 
-The GUI owns the user's terminal, and one collector owns the Nomo child PTY's
-read cursor. This separates keyboard input from Nomo's own approvals. Application
-output is rendered as text, never executed as terminal control sequences.
-Timeouts from `read_event` drive animation; the GUI does not depend on Clock.
-Mouse events are available upstream, but this first interface uses keyboard input.
+The TUI owns the user's terminal. Application requests, snapshots and output
+are delivered in-process through typed Handlers, without a child-engine PTY.
+Before native approved operations, `NativeInteraction` hands the ordinary terminal
+to the Host and waits for restoration before continuing. Only one input reader
+is active. Tool PTYs have their own sole collector and remain application tools.
+Mouse events are available upstream; this interface uses keyboard input.
 
 ## Managed PTY and Clock
 
@@ -57,5 +58,4 @@ eliminate the suspected query bytes at their source.
 
 A runtime `MissingCheckedFact` during an artificial Error/finish shutdown boundary
 was [reported separately](https://github.com/etas-project/etas-frontend/issues/103#issuecomment-7243996750).
-The GUI now uses normal task-scope drainage after child exit; its acceptance
-workflow and fresh-process history recovery both complete successfully.
+Current task ownership and fresh-process recovery are checked by the single-process acceptance workflow.

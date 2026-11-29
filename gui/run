@@ -2,16 +2,16 @@
 # Transport only. The dashboard, layout and animation frames are all Etas.
 set -euo pipefail
 gui_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-gui_flow=interactive
+gui_flow=tui_demo
 gui_demo=false
 gui_arguments=()
 for gui_argument in "$@"; do
     case "$gui_argument" in
-        --snapshot) gui_flow=main; gui_demo=true ;;
+        --snapshot) gui_flow=tui_preview; gui_demo=true ;;
         --animate) gui_demo=true ;;
-        --export-frames) gui_flow=main; gui_demo=true; gui_arguments+=("$gui_argument") ;;
+        --export-frames) gui_flow=tui_preview; gui_demo=true; gui_arguments+=("$gui_argument") ;;
         --demo) gui_demo=true; gui_arguments+=("$gui_argument") ;;
-        --help) gui_flow=main; gui_demo=true; gui_arguments+=("$gui_argument") ;;
+        --help) gui_flow=tui_preview; gui_demo=true; gui_arguments+=("$gui_argument") ;;
         *) gui_arguments+=("$gui_argument") ;;
     esac
 done
@@ -19,7 +19,7 @@ if [[ "$gui_demo" == false ]]; then
     exec "$gui_root/../scripts/nomo" --gui "$@"
 fi
 if [[ " ${gui_arguments[*]-} " != *" --demo "* ]]; then gui_arguments+=(--demo); fi
-if [[ "$gui_flow" == interactive ]]; then
+if [[ "$gui_flow" == tui_demo ]]; then
     if [[ ! -t 0 || ! -t 1 ]]; then
         echo 'Interactive GUI needs a terminal; use --snapshot or --export-frames for redirected output.' >&2
         exit 2
@@ -30,19 +30,19 @@ else
 fi
 
 # Reuse the repository's installed official SDK without touching its cache.
-mkdir -p "$gui_root/.etas"
+gui_project="$(cd -- "$gui_root/.." && pwd)"
 gui_cache="${NOMO_GUI_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/nomo/etas-0.26.4}"
 mkdir -p -- "$gui_cache"
 gui_cache="$(cd -- "$gui_cache" && pwd -P)"
-docker run --rm ${gui_tty[@]+"${gui_tty[@]}"} --network none --cpus 4 --memory 4g --pids-limit 256 \
+docker run --rm --detach-keys 'ctrl-]' ${gui_tty[@]+"${gui_tty[@]}"} --network none --cpus 8 --memory 4g --pids-limit 256 \
     --user "$(id -u):$(id -g)" --group-add 10001 --read-only --tmpfs /tmp:rw,mode=1777 \
-    --tmpfs "/project/.etas:rw,nosuid,nodev,noexec,size=16m,uid=$(id -u),gid=$(id -g),mode=0700" \
-    --mount "type=bind,source=$gui_root,target=/project,readonly" \
+    --tmpfs "/workspace/.etas:rw,nosuid,nodev,noexec,size=16m,uid=$(id -u),gid=$(id -g),mode=0700" \
+    --mount "type=bind,source=$gui_project,target=/workspace,readonly" \
     --mount "type=bind,source=$gui_cache,target=/native-code-cache" \
     --mount type=volume,source=nomo-cargo-0230-20261126-f904fa0,target=/home/nomo/.cargo,readonly \
-    -e HOME=/tmp -e CARGO_HOME=/home/nomo/.cargo -e XDG_CACHE_HOME=/native-code-cache/host -w /project \
+    -e HOME=/tmp -e CARGO_HOME=/home/nomo/.cargo -e XDG_CACHE_HOME=/native-code-cache/host -w /workspace \
     nomo-dev:ubuntu-26.04-arm64 \
     /home/nomo/.cargo/etas-0264-release/install/bin/etas \
     --no-config --cache "${NOMO_GUI_COMPILE_CACHE:-read-write}" --cache-root /native-code-cache/gui \
-    run /project --flow "$gui_flow" \
-    --profile preview --allow-effects --args "${gui_arguments[@]}"
+    run /workspace --flow "$gui_flow" \
+    --profile nomo-tui-preview --allow-effects --args "${gui_arguments[@]}"

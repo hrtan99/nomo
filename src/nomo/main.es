@@ -56,6 +56,8 @@ import nomo.adapters.cli.terminal.{help as terminal_help_2, run, run_once};
 import nomo.adapters.cli.work.{abandon, history_work_run, recoverable_history_work_run, run_save, run_show};
 import nomo.bootstrap.harness.{reject, turn};
 import nomo.bootstrap.main.{main_run, native_migration_run, project};
+import nomo.bootstrap.tui.run as run_tui;
+import nomo.adapters.tui.demo.{main as tui_preview_run, interactive as tui_demo_run};
 import nomo.domain.conversation.{EntryMode, fresh};
 import nomo.domain.limits.request_bytes;
 import std.io.{println, read_line};
@@ -73,17 +75,8 @@ flow native_project(args: Array<string>) -> i32 {
     return completed(main_run(args, EntryMode.Interactive), "Nomo native project stopped");
 }
 
-// The GUI owns the outer terminal; line-input readiness belongs to this child.
-// This signal also covers conversation and project pickers, not just prompts.
-flow native_gui(args: Array<string>) -> i32 {
-    return handle completed(main_run(args, EntryMode.Workbench), "Nomo workspace stopped") with {
-        Console.stderr_write(frame) => std.io.print(frame);
-        Console.stdout_write(text) => perform Console.stdout_write(std.text.replace(text, "\u{1e}", "␞"));
-        Console.stdin_read_line() => {
-            println("\n\u{1e}NOMO_INPUT");
-            perform Console.stdin_read_line()
-        };
-    };
+flow native_tui(args: Array<string>) -> i32 {
+    return completed(run_tui(args), "Nomo workspace stopped; retained work can be inspected on restart");
 }
 
 flow native_attach(args: Array<string>) -> i32 {
@@ -430,4 +423,12 @@ flow history_followup(args: Array<string>) -> i32 {
 
 flow history_followup_check(args: Array<string>) -> i32 {
     return completed(history_followup_check_run(args), "Nomo followup check stopped; inspect recorded status");
+}
+
+flow tui_demo(args: Array<string>) -> i32 {
+    return completed(tui_demo_run(args), "Nomo TUI demo stopped");
+}
+
+flow tui_preview(args: Array<string>) -> i32 {
+    return completed(tui_preview_run(args), "Nomo TUI preview stopped");
 }

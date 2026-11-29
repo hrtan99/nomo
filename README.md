@@ -5,7 +5,7 @@ The default entry runs the Etas application: conversation selection, history,
 context projection, model tools, reviewed edits, Git and process operations are
 owned by Etas modules. `scripts/nomo-native` is an alias for the same entry.
 
-The independent [Etas Nocturne TUI](gui/README.md) opens real project conversations:
+The [Etas Nocturne TUI](gui/README.md) opens real project conversations:
 `./gui/run ~/Projects/nomo-test`. The left rail switches projects and sessions, and the conversation opens
 with its saved user and assistant turns. Ctrl+O opens projects, Ctrl+S opens
 sessions, Ctrl+N starts a chat and Tab opens the agent topology.

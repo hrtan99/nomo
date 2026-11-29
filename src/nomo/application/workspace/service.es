@@ -1,5 +1,6 @@
 module nomo.application.workspace.service;
 
+import nomo.application.scope.NativeInteraction;
 import nomo.application.conversation.ports.{ConversationConfiguration, ConversationReader, ConversationWriter};
 import nomo.application.execution.commands.execute_readonly;
 import nomo.application.execution.ports.CommandOperations;
@@ -171,7 +172,8 @@ public flow operations<P ~ RecentProjects, L ~ ProjectLaunchControl, R ~ Project
     launch: L,
     renderer: R
 ) -> ![
-    ProjectOperations => Memory,
+    ProjectOperations => NativeInteraction,
+    Memory,
     Console,
     Fs.atomic_replace<LaunchRoot>,
     Error<StorageError>,
@@ -213,9 +215,11 @@ public flow show<R ~ RecentProjects>(recent: R) -> unit ![ProjectDisplay, Memory
 }
 
 public flow launch_project<L ~ ProjectLaunchControl>(control: L, request: LaunchRequest) -> unit
-![ProjectDisplay, Fs.atomic_replace<LaunchRoot>, Error<fs_IOError>] {
+![NativeInteraction, ProjectDisplay, Fs.atomic_replace<LaunchRoot>, Error<fs_IOError>] {
     perform ProjectDisplay.preview(request.workspace);
+    perform NativeInteraction.begin();
     control.publish(request);
+    perform NativeInteraction.end();
 }
 
 public flow open<R ~ RecentProjects, L ~ ProjectLaunchControl>(
@@ -226,6 +230,7 @@ public flow open<R ~ RecentProjects, L ~ ProjectLaunchControl>(
     arguments: Array<string>
 ) -> bool
 ![
+    NativeInteraction,
     ProjectDisplay,
     Memory,
     Fs.atomic_replace<LaunchRoot>,

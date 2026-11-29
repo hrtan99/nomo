@@ -6,10 +6,15 @@ task_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 task_gui=false
 if [[ "${1:-}" == --gui ]]; then task_gui=true; shift; fi
 task_gui_container=""
+task_docker_config=""
 task_close_gui() {
   if [[ -n "$task_gui_container" ]]; then
     docker stop --timeout 10 "$task_gui_container" >/dev/null 2>&1 || true
     task_gui_container=""
+  fi
+  if [[ -n "$task_docker_config" ]]; then
+    rm -rf -- "$task_docker_config"
+    task_docker_config=""
   fi
 }
 if [[ "$task_gui" == true ]]; then
@@ -22,7 +27,7 @@ if [[ "${1:-}" == --help || "${1:-}" == -h ]]; then
   cat <<'HELP'
 Usage: nomo [PROJECT_DIRECTORY | --root DIRECTORY] [OPTIONS]
 
---new, --id ID, --resume [ID], --latest, --title TITLE
+--new, --id ID, --resume [ID], --latest, --title TITLE, --model MODEL_ID
 --projects, --open [FOLDER], --sessions [--all], --history, --events, --status
 --import FILE, --export FILE, --once PROMPT, --check PROGRAM [ARG ...]
 Use gui/run [PROJECT_DIRECTORY] for the native graphical terminal interface.
@@ -99,6 +104,15 @@ if [[ "$task_gui" == true ]]; then
   export NOMO_GUI_CACHE_DIR="$(cd -- "$task_cache" && pwd -P)"
 fi
 while true; do
+  task_arguments=()
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --model) export NOMO_MODEL_NAME="$2"; shift 2 ;;
+      --check|--check=*) task_arguments+=("$@"); break ;;
+      *) task_arguments+=("$1"); shift ;;
+    esac
+  done
+  set -- ${task_arguments[@]+"${task_arguments[@]}"}
   if [[ "$task_project" == "~/"* ]]; then task_project="$HOME/${task_project:2}"; fi
   export NOMO_NATIVE_WORKSPACE="$(cd -- "$task_project" && pwd -P)"
   export NOMO_NATIVE_EVIDENCE="$(mktemp -d "$task_traces/run-XXXXXXXX")"
@@ -118,13 +132,25 @@ while true; do
     --trace-out /native-evidence/trace.json \
     --args --workspace "$NOMO_NATIVE_WORKSPACE" "$@")
   if [[ "$task_gui" == true ]]; then
-    mkdir -p "$task_root/gui/.etas"
     task_gui_container="nomo-gui-${NOMO_NATIVE_EVIDENCE##*/}"
-    task_gui_trace=()
-    if [[ "${NOMO_GUI_TRACE:-0}" == 1 ]]; then task_gui_trace=(--trace-out /native-evidence/gui.trace.json); fi
-    # GUI and application each own their terminal. The application keeps its
-    # storage and approval profile; both use the selected official SDK.
-    task_command=(docker compose --project-name nomo-gui --env-file /dev/null \
+    # Compose reserves Ctrl+P for Docker detach. Keep Nomo's model shortcut
+    # immediate using an invocation-local client config, without copying auth.
+    task_docker_source="${DOCKER_CONFIG:-$HOME/.docker}"
+    task_docker_config="$NOMO_NATIVE_EVIDENCE/docker-client"
+    mkdir -m 700 -- "$task_docker_config"
+    if [[ -f "$task_docker_source/config.json" ]]; then
+      jq '{detachKeys: "ctrl-]", currentContext: (.currentContext // "default"), cliPluginsExtraDirs: (.cliPluginsExtraDirs // [])}' \
+        "$task_docker_source/config.json" > "$task_docker_config/config.json"
+    else
+      printf '%s\n' '{"detachKeys":"ctrl-]"}' > "$task_docker_config/config.json"
+    fi
+    for task_directory in contexts cli-plugins; do
+      if [[ -d "$task_docker_source/$task_directory" ]]; then
+        ln -s "$task_docker_source/$task_directory" "$task_docker_config/$task_directory"
+      fi
+    done
+    # TUI and core share one Host, one policy profile and one execution trace.
+    task_command=(docker --config "$task_docker_config" compose --project-name nomo-gui --env-file /dev/null \
       --file "$task_root/compose.yaml" \
       --file "$task_root/config/etas-0264-official-compose.yaml" \
       --file "$task_root/config/local-tryout-compose.yaml" \
@@ -132,12 +158,15 @@ while true; do
       --file "$task_root/config/nomo-native-compose.yaml" \
       --file "$task_root/config/nomo-gui-compose.yaml" \
       run --rm --name "$task_gui_container" --no-deps --pull never --tty=true dev \
-      /bin/bash /workspace/scripts/gui-terminal-transport \
       /home/nomo/.cargo/etas-0264-release/install/bin/etas --no-config \
-      --cache "${NOMO_GUI_COMPILE_CACHE:-read-write}" --cache-root /native-code-cache/gui \
-      run /workspace/gui --flow live --profile live --allow-effects \
-      ${task_gui_trace[@]+"${task_gui_trace[@]}"} \
-      --args --workspace "$NOMO_NATIVE_WORKSPACE" "$@")
+      --cache "${NOMO_GUI_COMPILE_CACHE:-read-write}" --cache-root /native-code-cache/application \
+      run /workspace --flow native_tui --profile nomo-tui --allow-effects \
+      --max-tool-rounds "${NOMO_NATIVE_MAX_TOOL_ROUNDS:-256}" \
+      --trace-out /native-evidence/trace.json \
+      --args --workspace "$NOMO_NATIVE_WORKSPACE" "$@" \
+      --gui-model "${NOMO_MODEL_NAME:-MiniMax-M3.1-Flash}" \
+      --gui-service "${NOMO_MODEL_BASE_URL:-https://api.minimax.cn/v1}" \
+      --gui-models "${NOMO_MODEL_CHOICES:-}")
     task_offline=true
   fi
   if [[ "$task_offline" == true ]]; then
@@ -168,7 +197,13 @@ while true; do
     task_status=$?
   fi
   set -e
-  if [[ "$task_status" -ne 0 ]]; then exit "$task_status"; fi
+  if [[ "$task_status" -ne 0 ]]; then
+    if [[ "$task_gui" == true && -f "$NOMO_NATIVE_EVIDENCE/trace.json" ]]; then
+      jq -r '[.events[] | select(.kind == "host_request_finished" and .outcome.code == "ProviderRejected") | .outcome.details[] | select(.key == "status") | .value] | last | select(. != null) | "[MODEL  ] Provider returned HTTP \(.). Reopen the project to inspect retained work; the request was not replayed."' \
+        "$NOMO_NATIVE_EVIDENCE/trace.json" >&2
+    fi
+    exit "$task_status"
+  fi
   if [[ ! -f "$NOMO_NATIVE_EVIDENCE/next-project" ]]; then exit 0; fi
   # The application chose the folder and argv. Decode its private transport
   # record, preserving argument boundaries without terminal input injection.

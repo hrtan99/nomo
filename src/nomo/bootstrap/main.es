@@ -1,5 +1,6 @@
 module nomo.bootstrap.main;
 
+import nomo.application.scope.NativeInteraction;
 import std.command.PtyError;
 import std.runtime.time.TimeError;
 import std.resource.ResourceError;
@@ -31,8 +32,8 @@ import nomo.adapters.cli.console.{
     ConsoleCommandPreview,
     ConsoleConversationPicker,
     ConsoleLines,
-    ConsoleTerminalDisplay,
-    ConsoleTerminalInput,
+    events as console_events,
+    next_request as console_next_request,
     TerminalProjects,
     TerminalTransfer
 };
@@ -51,8 +52,8 @@ import nomo.adapters.storage.jobs.{NativeJobs, NativeOutputArchive, NativeTermin
 import nomo.adapters.storage.journals.{NativeAttempts, NativeChangeJournals};
 import nomo.adapters.storage.migration.NativeStateWriter;
 import nomo.adapters.storage.workspace.{NativeConfigurationCache, NativeRecentProjects};
-import nomo.application.conversation.interactive.{TerminalApplication, output as interactive_output};
-import nomo.application.conversation.ports.{ConversationReader, ConversationWriter, GenerationReservation, ResultPublication};
+import nomo.application.conversation.interactive.Application;
+import nomo.application.conversation.ports.{ApplicationRequests, ApplicationEvents, ConversationReader, ConversationWriter, GenerationReservation, ResultPublication};
 import nomo.application.conversation.session.Conversation;
 import nomo.application.editing.changes.operations;
 import nomo.application.execution.commands.bindings;
@@ -158,6 +159,54 @@ public flow main_run(args: Array<string>, mode: EntryMode) -> i32
     Error<IndexError>,
     Error<BudgetExceeded>
 ] {
+    let input: ![ApplicationRequests => Console, Error<io_IOError>] = handler {
+        ApplicationRequests.next() => console_next_request();
+    };
+    let output = console_events();
+    let interaction: ![NativeInteraction => []] = handler {
+        NativeInteraction.begin() => ();
+        NativeInteraction.end() => ();
+    };
+    return ((application_run(args, mode) with input) with output) with interaction;
+}
+
+public flow application_run(args: Array<string>, mode: EntryMode) -> i32
+![
+    NativeInteraction,
+    ApplicationRequests,
+    ApplicationEvents,
+    Async,
+    Clock,
+    Command.start_pty<DefaultCommandSandbox>,
+    Command.read_pty<DefaultCommandSandbox>,
+    Command.write_pty<DefaultCommandSandbox>,
+    Command.resize_pty<DefaultCommandSandbox>,
+    Command.stop_pty<DefaultCommandSandbox>,
+    Error<PtyError>,
+    Error<TimeError>,
+    Error<ResourceError>,
+    Agentic,
+    Memory,
+    Console,
+    Command.run<DefaultCommandSandbox>,
+    Command.start<DefaultCommandSandbox>,
+    Command.reconnect<DefaultCommandSandbox>,
+    Command.read<DefaultCommandSandbox>,
+    Command.write<DefaultCommandSandbox>,
+    Command.stop<DefaultCommandSandbox>,
+    Fs.read<ProjectRoot>,
+    Fs.list<ProjectRoot>,
+    Fs.stat<ProjectRoot>,
+    Fs.atomic_replace<ProjectRoot>,
+    Fs.atomic_replace<LaunchRoot>,
+    Error<StorageError>,
+    Error<MemoryConflict>,
+    Error<IOError>,
+    Error<ReadLimitError>,
+    Error<io_IOError>,
+    Error<IndexError>,
+    Error<BudgetExceeded>
+] {
     let history = NativeHistory {};
     let attempts = NativeAttempts {};
     let jobs = NativeJobs {};
@@ -165,21 +214,18 @@ public flow main_run(args: Array<string>, mode: EntryMode) -> i32
     let output = ConsoleLines {};
     return terminal_scope(
         () => {
-            let application = TerminalApplication<
+            let application = Application<
                 NativeHistory,
                 NativeAttempts,
                 ConsoleConversationPicker,
-                ConfiguredConversation<NativeHistory, NativeAttempts>,
-                ConsoleTerminalInput
+                ConfiguredConversation<NativeHistory, NativeAttempts>
             > {
                 history,
                 attempts,
                 picker = ConsoleConversationPicker {},
-                input = ConsoleTerminalInput {},
                 conversation = conversation_create(history, attempts, guidance, jobs, output),
             };
             // Bind factories in their original outer-to-inner order before composing.
-            let terminal = interactive_output(ConsoleTerminalDisplay {});
             let commands = bindings(history, attempts, HostCommandRunner {}, ConsoleCommandPreview {});
             let observations = service_bindings(history, ProjectFiles {}, guidance);
             let changes = operations(ProjectMutationFiles {}, NativeChangeJournals {}, history, output);
@@ -215,14 +261,21 @@ public flow main_run(args: Array<string>, mode: EntryMode) -> i32
                     )
                     with observations
                 ) with commands
-            ) with terminal;
+            );
         }
     );
+}
+
+effect TerminalLifetime {
+    action close(value: TerminalOwnerClosed) -> TerminalOwnerClosed;
 }
 
 // The concrete composition owns tasks and live capabilities for this Host.
 flow terminal_scope(
     body: () -> i32 ![
+        NativeInteraction,
+        ApplicationRequests,
+        ApplicationEvents,
         Async,
         Clock,
         Command.start_pty<DefaultCommandSandbox>,
@@ -262,6 +315,9 @@ flow terminal_scope(
         TerminalOperations.list
     ]
 ) -> i32 ![
+    NativeInteraction,
+    ApplicationRequests,
+    ApplicationEvents,
     Async,
     Clock,
     Command.start_pty<DefaultCommandSandbox>,
@@ -296,163 +352,162 @@ flow terminal_scope(
 ] {
     return std.resource.scope(
         () => {
-            let ended: Result<i32, TerminalOwnerClosed> = handle {
-                Ok(
-                    task_run(
-                        (scheduler: SchedulerHandle) => {
-                            let control = HostTerminalControl {};
-                            let repository = NativeTerminals {};
-                            let history = NativeHistory {};
-                            let attempts = NativeAttempts {};
-                            let preview = ConsoleLines {};
-                            var active: Array<LiveTerminal<PtyHandle>> = [];
-                            var owned: Array<TerminalId> = [];
-                            let terminals = handler {
-                                TerminalOperations.start(session, program, arguments, size) => {
-                                    let payload = fields(
-                                        json_value(size),
-                                        [("program", json_value(program)), ("arguments", json_value(arguments))]
-                                    );
-                                    let attempt = terminal_prepare(
-                                        attempts,
-                                        history,
-                                        preview,
-                                        session,
-                                        "start_terminal",
-                                        payload
-                                    );
-                                    let id = TerminalId {
-                                        value = session + "-terminal-" + from_i64(attempt.input_event)
-                                    };
-                                    let record = TerminalRecord {
-                                        id,
-                                        session,
-                                        workspace = history.load(session).workspace,
-                                        program,
-                                        arguments,
-                                        initial_size = size
-                                    };
-                                    repository.insert(record);
-                                    let process = control.start(size, program, arguments);
-                                    active = active.push(LiveTerminal<PtyHandle> {
-                                        id = id.value,
-                                        process
-                                    });
-                                    owned = owned.push(id);
-                                    repository.save_head(
-                                        id,
-                                        TerminalHead {
-                                            chunks = 0,
-                                            total_bytes = 0,
-                                            state = TerminalState.Running
-                                        }
-                                    );
-                                    let collector = task_start(
-                                        () => terminal_collect(control, repository, id, process)
-                                    );
-                                    let result = terminal_view(repository, active, record);
-                                    terminal_complete(attempts, history, attempt, result);
-                                    result
-                                };
-                                TerminalOperations.read(session, id, offset, maximum, wait_ms) => terminal_read(
-                                    repository,
+            let ended = handle {
+                task_run(
+                    (scheduler: SchedulerHandle) => {
+                        let control = HostTerminalControl {};
+                        let repository = NativeTerminals {};
+                        let history = NativeHistory {};
+                        let attempts = NativeAttempts {};
+                        let preview = ConsoleLines {};
+                        var active: Array<LiveTerminal<PtyHandle>> = [];
+                        var owned: Array<TerminalId> = [];
+                        let terminals = handler {
+                            TerminalOperations.start(session, program, arguments, size) => {
+                                let payload = fields(
+                                    json_value(size),
+                                    [("program", json_value(program)), ("arguments", json_value(arguments))]
+                                );
+                                let attempt = terminal_prepare(
+                                    attempts,
                                     history,
-                                    active,
+                                    preview,
                                     session,
+                                    "start_terminal",
+                                    payload
+                                );
+                                let id = TerminalId {
+                                    value = session + "-terminal-" + from_i64(attempt.input_event)
+                                };
+                                let record = TerminalRecord {
                                     id,
-                                    offset,
-                                    maximum,
-                                    wait_ms
-                                );
-                                TerminalOperations.write(session, id, input) => {
-                                    let record = terminal_owned(repository, history, session, id);
-                                    let process = terminal_live(active, id);
-                                    let payload = fields(
-                                        json_value(id),
-                                        [("bytes", json_value(input.length))]
-                                    );
-                                    let attempt = terminal_prepare(
-                                        attempts,
-                                        history,
-                                        preview,
-                                        session,
-                                        "write_terminal",
-                                        payload
-                                    );
-                                    control.write(process, utf8_encode(input));
-                                    let result = terminal_view(repository, active, record);
-                                    terminal_complete(attempts, history, attempt, result);
-                                    result
+                                    session,
+                                    workspace = history.load(session).workspace,
+                                    program,
+                                    arguments,
+                                    initial_size = size
                                 };
-                                TerminalOperations.resize(session, id, size) => {
-                                    let record = terminal_owned(repository, history, session, id);
-                                    let process = terminal_live(active, id);
-                                    let payload = fields(
-                                        json_value(size),
-                                        [("terminal", json_value(id.value))]
-                                    );
-                                    let attempt = terminal_prepare(
-                                        attempts,
-                                        history,
-                                        preview,
-                                        session,
-                                        "resize_terminal",
-                                        payload
-                                    );
-                                    control.resize(process, size);
-                                    repository.save_size(id, size);
-                                    let result = terminal_view(repository, active, record);
-                                    terminal_complete(attempts, history, attempt, result);
-                                    result
-                                };
-                                TerminalOperations.stop(session, id) => {
-                                    let record = terminal_owned(repository, history, session, id);
-                                    let process = terminal_live(active, id);
-                                    let attempt = terminal_prepare(
-                                        attempts,
-                                        history,
-                                        preview,
-                                        session,
-                                        "stop_terminal",
-                                        json_value(id.value)
-                                    );
-                                    control.stop(process);
-                                    // stop returns unit. Only the collector publishes the final event.
-                                    while repository.head(id).state.running() {
-                                        sleep(Duration.from_millis(10));
+                                repository.insert(record);
+                                perform NativeInteraction.begin();
+                                let process = control.start(size, program, arguments);
+                                perform NativeInteraction.end();
+                                active = active.push(LiveTerminal<PtyHandle> {
+                                    id = id.value,
+                                    process
+                                });
+                                owned = owned.push(id);
+                                repository.save_head(
+                                    id,
+                                    TerminalHead {
+                                        chunks = 0,
+                                        total_bytes = 0,
+                                        state = TerminalState.Running
                                     }
-                                    let result = terminal_view(repository, active, record);
-                                    terminal_complete(attempts, history, attempt, result);
-                                    result
-                                };
-                                TerminalOperations.list(session) => terminal_list(
-                                    repository,
-                                    active,
-                                    history.load(session).workspace
                                 );
+                                let collector = task_start(
+                                    () => terminal_collect(control, repository, id, process)
+                                );
+                                let result = terminal_view(repository, active, record);
+                                terminal_complete(attempts, history, attempt, result);
+                                result
                             };
-                            let status = body() with terminals;
-                            return perform Error<TerminalOwnerClosed>.raise(
-                                TerminalOwnerClosed {
-                                    status,
-                                    terminals = owned
-                                }
+                            TerminalOperations.read(session, id, offset, maximum, wait_ms) => terminal_read(
+                                repository,
+                                history,
+                                active,
+                                session,
+                                id,
+                                offset,
+                                maximum,
+                                wait_ms
                             );
-                        }
-                    )
+                            TerminalOperations.write(session, id, input) => {
+                                let record = terminal_owned(repository, history, session, id);
+                                let process = terminal_live(active, id);
+                                let payload = fields(
+                                    json_value(id),
+                                    [("bytes", json_value(input.length))]
+                                );
+                                let attempt = terminal_prepare(
+                                    attempts,
+                                    history,
+                                    preview,
+                                    session,
+                                    "write_terminal",
+                                    payload
+                                );
+                                perform NativeInteraction.begin();
+                                control.write(process, utf8_encode(input));
+                                perform NativeInteraction.end();
+                                let result = terminal_view(repository, active, record);
+                                terminal_complete(attempts, history, attempt, result);
+                                result
+                            };
+                            TerminalOperations.resize(session, id, size) => {
+                                let record = terminal_owned(repository, history, session, id);
+                                let process = terminal_live(active, id);
+                                let payload = fields(
+                                    json_value(size),
+                                    [("terminal", json_value(id.value))]
+                                );
+                                let attempt = terminal_prepare(
+                                    attempts,
+                                    history,
+                                    preview,
+                                    session,
+                                    "resize_terminal",
+                                    payload
+                                );
+                                perform NativeInteraction.begin();
+                                control.resize(process, size);
+                                perform NativeInteraction.end();
+                                repository.save_size(id, size);
+                                let result = terminal_view(repository, active, record);
+                                terminal_complete(attempts, history, attempt, result);
+                                result
+                            };
+                            TerminalOperations.stop(session, id) => {
+                                let record = terminal_owned(repository, history, session, id);
+                                let process = terminal_live(active, id);
+                                let attempt = terminal_prepare(
+                                    attempts,
+                                    history,
+                                    preview,
+                                    session,
+                                    "stop_terminal",
+                                    json_value(id.value)
+                                );
+                                perform NativeInteraction.begin();
+                                control.stop(process);
+                                perform NativeInteraction.end();
+                                // stop returns unit. Only the collector publishes the final event.
+                                while repository.head(id).state.running() {
+                                    sleep(Duration.from_millis(10));
+                                }
+                                let result = terminal_view(repository, active, record);
+                                terminal_complete(attempts, history, attempt, result);
+                                result
+                            };
+                            TerminalOperations.list(session) => terminal_list(
+                                repository,
+                                active,
+                                history.load(session).workspace
+                            );
+                        };
+                        let status = body() with terminals;
+                        return perform TerminalLifetime.close(
+                            TerminalOwnerClosed {
+                                status,
+                                terminals = owned
+                            }
+                        );
+                    }
                 )
             } with {
-                Error<TerminalOwnerClosed>.raise(value) => {
-                    finish Err(value);
-                };
+                TerminalLifetime.close(value) => finish value;
             };
-            return match ended {
-                Err(value) => {
-                    terminal_owner_closed(NativeTerminals {}, value.terminals);
-                    value.status
-                },
-                Ok(value) => value
-            };
+            terminal_owner_closed(NativeTerminals {}, ended.terminals);
+            return ended.status;
         }
     );
 }

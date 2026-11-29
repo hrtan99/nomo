@@ -957,6 +957,62 @@ module = "nomo.main"
 flow = "native_project"
 profile = "nomo-native"
 
+[runtime.profiles.nomo-tui]
+boundary_policy = "nomo-native"
+[runtime.profiles.nomo-tui.memory]
+backend = "sqlite"
+path = "/native-state/conversations.sqlite3"
+[runtime.profiles.nomo-tui.model]
+adapter = "openai"
+model = "MiniMax-M3.1-Flash"
+base_url = "https://api.minimax.cn/v1"
+api_key_env = "MINIMAX_API_KEY"
+allow_private = false
+typed_output_encoding = "output-tool"
+[runtime.profiles.nomo-tui.model.timeout]
+request_deadline_ms = 600000
+connect_timeout_ms = 10000
+[runtime.profiles.nomo-tui.model.retry]
+attempts = 1
+delay_ms = 0
+[runtime.profiles.nomo-tui.filesystem.regions."nomo.application.resources.ProjectRoot"]
+root = "/project"
+read = true
+write = true
+[runtime.profiles.nomo-tui.filesystem.regions."nomo.application.resources.LaunchRoot"]
+root = "/native-launch"
+read = false
+write = true
+[runtime.profiles.nomo-tui.clock]
+allow = ["monotonic", "sleep"]
+[runtime.profiles.nomo-tui.command]
+allow = ["/usr/bin/git", "/usr/bin/python3", "/bin/sh", "/bin/cp", "/bin/mkdir", "/bin/rm", "/bin/mv", "/usr/bin/diff", "/usr/bin/rg", "/usr/bin/jq", "/home/nomo/.cargo/nomo-native-tools/taplo-0.10.0/bin/taplo"]
+isolation = "trusted-unconfined"
+pty = true
+[runtime.profiles.nomo-tui.policy]
+mode = "local-static"
+rules = ["terminal=allow", "console=allow", "memory=allow", "agentic=allow", "model=allow", "tool=allow", "approval=allow", "clock=allow", "command:Command.read_pty=allow", "command=approval", "filesystem:Fs.read=allow", "filesystem:Fs.list=allow", "filesystem:Fs.stat=allow", "filesystem:Fs.atomic_replace=approval"]
+[runtime.profiles.nomo-tui.approval]
+mode = "prompt"
+
+[[bin]]
+name = "nomo-tui"
+module = "nomo.main"
+flow = "native_tui"
+profile = "nomo-tui"
+
+[runtime.profiles.nomo-tui.terminal]
+probe = "vt"
+allow = ["open", "close", "size", "read_event", "write", "flush"]
+
+[runtime.profiles.nomo-tui-preview.policy]
+mode = "local-static"
+rules = ["console=allow", "terminal=allow"]
+
+[runtime.profiles.nomo-tui-preview.terminal]
+probe = "vt"
+allow = ["open", "close", "size", "read_event", "write", "flush"]
+
 [runtime.profiles.nomo-native-migrate.memory]
 backend = "sqlite"
 path = "/migration-target/conversations.sqlite3"

@@ -1,4 +1,4 @@
-module gui.theme;
+module nomo.adapters.tui.theme;
 
 import std.codec.text.{Replace, utf8_decode, utf8_encode};
 import std.terminal.TerminalSession;

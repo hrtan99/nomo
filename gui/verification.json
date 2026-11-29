@@ -1,6 +1,6 @@
 {
   "date": "2026-11-29",
-  "status": "selected-sdk-gui-managed-pty-and-model-composition-passed",
+  "status": "single-process-application-handlers-passed",
   "sdk": {
     "gui": "0.26.4 / std 0.12.2",
     "application": "0.26.4 / std 0.12.2",
@@ -794,5 +794,310 @@
       "invoking_user_cache_mount": true,
       "macos_bash_empty_argument_array": "fixed"
     }
+  },
+  "single_process_refactor": {
+    "status": "passed",
+    "entry": "nomo.main.native_tui",
+    "runtime": "one Etas program / one Host",
+    "sdk": "0.26.4 / std 0.12.2",
+    "provider": "local synthetic HTTP only; no real credentials",
+    "checks": {
+      "single_process_smoke": {
+        "evidence": "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-gu64acj6",
+        "result": {
+          "smoke": {
+            "exit": 0,
+            "terminal_modes_restored": true,
+            "local_work_settled": true,
+            "capability_queries": 0,
+            "screen_clears_confined_to_alternate": true,
+            "etas_processes": 1
+          },
+          "resources": {
+            "memory.max": "4294967296\n",
+            "memory.peak": "1713205248\n",
+            "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n"
+          }
+        }
+      },
+      "conversation_and_history": {
+        "evidence": "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-5k63_qag",
+        "result": {
+          "typing_with_history": {
+            "key_ms": [
+              15.612,
+              16.087,
+              17.235,
+              16.46,
+              18.812,
+              18.612,
+              19.769,
+              19.667
+            ],
+            "output_bytes": 984,
+            "screen_clears": 0
+          },
+          "live": {
+            "exit": 0,
+            "terminal_modes_restored": true,
+            "local_work_settled": true,
+            "capability_queries": 0,
+            "screen_clears_confined_to_alternate": true
+          },
+          "restored": {
+            "exit": 0,
+            "terminal_modes_restored": true,
+            "local_work_settled": true,
+            "capability_queries": 0,
+            "screen_clears_confined_to_alternate": true
+          },
+          "requests": {
+            "local_provider": 1,
+            "external_provider": 0
+          },
+          "resources": {
+            "memory.max": "4294967296\n",
+            "memory.peak": "1842515968\n",
+            "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n"
+          }
+        }
+      },
+      "model_selection": {
+        "evidence": "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-models-47nfu54q",
+        "result": {
+          "models": {
+            "exit": 0,
+            "terminal_modes_restored": true,
+            "local_work_settled": true,
+            "containers_removed": true,
+            "launches": 3,
+            "models_requested": [
+              "model-a",
+              "model-b"
+            ],
+            "custom_model_selected": "model-c",
+            "draft_preserved": true,
+            "conversation_preserved": true,
+            "text_envelope_unwrapped": true,
+            "requested_json_preserved": true
+          },
+          "requests": {
+            "local_provider": 2,
+            "external_provider": 0
+          }
+        }
+      },
+      "provider_failure_and_recovery": {
+        "evidence": "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-q0tzq8s8",
+        "result": {
+          "provider_error": {
+            "exit": 3,
+            "terminal_modes_restored": true,
+            "local_work_settled": true,
+            "capability_queries": 0,
+            "screen_clears_confined_to_alternate": true
+          },
+          "recovery": {
+            "exit": 0,
+            "terminal_modes_restored": true,
+            "local_work_settled": true,
+            "capability_queries": 0,
+            "screen_clears_confined_to_alternate": true
+          },
+          "requests": {
+            "local_provider": 2,
+            "external_provider": 0,
+            "automatic_replays": 0,
+            "saved_draft_preserved": true
+          },
+          "resources": {
+            "memory.max": "4294967296\n",
+            "memory.peak": "1781104640\n",
+            "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n"
+          }
+        }
+      },
+      "project_round_trip": {
+        "evidence": "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-launcher-l61g2ohd",
+        "result": {
+          "exit": 0,
+          "host_terminal_restored": true,
+          "containers_removed": true,
+          "project_handoff": true,
+          "project_draft_restored": true,
+          "external_requests": 0,
+          "capability_queries": 0,
+          "compose_warnings": 0,
+          "typing": {
+            "key_ms": [
+              16.287,
+              15.779,
+              16.588,
+              17.402,
+              18.301,
+              18.697,
+              18.819,
+              19.699
+            ],
+            "output_bytes": 640,
+            "screen_clears": 0
+          },
+          "long_draft": {
+            "characters": 1205,
+            "key_ms": 143.247
+          }
+        }
+      },
+      "launcher_interrupt": {
+        "evidence": "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-launcher-1pzz1om8",
+        "result": {
+          "exit": 143,
+          "host_terminal_restored": true,
+          "containers_removed": true,
+          "project_handoff": false,
+          "external_requests": 0,
+          "capability_queries": 0,
+          "compose_warnings": 0,
+          "typing": {
+            "key_ms": [
+              14.748,
+              15.8,
+              14.491,
+              16.162,
+              18.05,
+              18.711,
+              17.604,
+              19.764
+            ],
+            "output_bytes": 640,
+            "screen_clears": 0
+          },
+          "long_draft": {
+            "characters": 1205,
+            "key_ms": 140.491
+          }
+        }
+      },
+      "legacy_sqlite": {
+        "evidence": "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-legacy-tui-_2nq5b6s",
+        "result": {
+          "exit": 0,
+          "terminal_modes_restored": true,
+          "local_work_settled": true,
+          "containers_removed": true,
+          "launches": 1,
+          "old_database_sha256": "bfdf50756ba92b7ec19e0c180ae3cc8bbebb99d850a1f1ca7b33a3d53cf987ac",
+          "source_database_unchanged": true,
+          "old_messages_restored": 2,
+          "external_requests": 0
+        }
+      },
+      "demo": {
+        "evidence": "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-xfw4dybc",
+        "result": {
+          "demo": {
+            "exit": 0,
+            "terminal_modes_restored": true,
+            "local_work_settled": true,
+            "capability_queries": 0,
+            "screen_clears_confined_to_alternate": true,
+            "selection_ms": [
+              47.016,
+              45.682,
+              46.74,
+              43.955
+            ]
+          },
+          "resources": {
+            "memory.max": "4294967296\n",
+            "memory.peak": "1040072704\n",
+            "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n"
+          }
+        }
+      },
+      "asynchronous_model_tool": {
+        "evidence": "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-yi27rfch",
+        "result": {
+          "tool": {
+            "exit": 0,
+            "terminal_modes_restored": true,
+            "local_work_settled": true,
+            "capability_queries": 0,
+            "screen_clears_confined_to_alternate": true,
+            "model_requests": 2,
+            "native_approvals": 1,
+            "input_while_model_waiting": true,
+            "draft_not_submitted": true
+          },
+          "resources": {
+            "memory.max": "4294967296\n",
+            "memory.peak": "1732866048\n",
+            "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n"
+          }
+        }
+      },
+      "cli_and_tool_pty": {
+        "evidence": "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-pty-0264-n_l0xhkh",
+        "status": "passed",
+        "native_pty": {
+          "terminal": "native-0-terminal-0",
+          "pid": "29",
+          "text": "pid:29\r\n24 80\r\ntty-ready\r\n鹈鹕 café\r\n40 120\r\n尾:鹈鹕 café",
+          "head": {
+            "chunks": 3.0,
+            "exit": {
+              "fields": [
+                {
+                  "fields": [
+                    7.0
+                  ],
+                  "name": "Code"
+                }
+              ],
+              "name": "Some"
+            },
+            "state": "exited",
+            "total_bytes": 64.0
+          },
+          "approvals": 3
+        },
+        "restart_archive_read": {
+          "completed": true,
+          "local_work_settled": true,
+          "clock_requests": [
+            "Clock.monotonic"
+          ],
+          "pty_requests": []
+        },
+        "official_example": {
+          "exit": 0,
+          "seconds": 1.3180496670011053
+        }
+      }
+    },
+    "architecture": {
+      "modules": 122,
+      "imports": 3002,
+      "status": "passed",
+      "rule": "TUI imports application ports; concrete model/storage/filesystem/process implementations remain in bootstrap."
+    },
+    "source_hashes": {
+      "src/nomo/adapters/tui/bindings.es": "8af2cee684d032e67831413eefa3354cc0c05f92110dc2493c1e1bff1347eeb7",
+      "src/nomo/adapters/tui/controller.es": "6b50f96bb71fbe38a2915917965cd43a2b2ddd70b3a199e32850b0b5a79f0db6",
+      "src/nomo/adapters/tui/demo.es": "ebc686d87f662dd7ae8c793493fbebd16e8bbc85810c4fc1babb88321e531328",
+      "src/nomo/adapters/tui/samples.es": "39dc799044c2cf11993ea00fa21f415747cfd49c0b60510c3bcbbe3887d9cac2",
+      "src/nomo/adapters/tui/state.es": "6775a3d0578301881d338d9b20bb15ef6458184ba3ce108ea8a1fd104fc30632",
+      "src/nomo/adapters/tui/theme.es": "030d4b356680346dfc1d9dc54a4a40c770d8dfb13f16d175b04df4494392a2fb",
+      "src/nomo/adapters/tui/view.es": "197c3892b2f9469fe39b93d84e6aa222e0f9eca4aafabde913932ca50bd6d9bf",
+      "src/nomo/adapters/tui/workspace.es": "504b6a20e0bed988619f2c8382456a3a15d914b6f375888ea32c15177faaeb90",
+      "src/nomo/bootstrap/tui.es": "ce26a643793ebb73c41781baf66dc523a62f3fb3ce35c7a88f50d56e1873f4e5",
+      "src/nomo/application/conversation/ports.es": "2238f269f43865f9a1d4c9a059ff574490f93c265fedf263db87077bc31c7386",
+      "src/nomo/application/scope.es": "a2c7f49db728be706691cf2e395adedcbe4a62100a005b8d30847fb39b3bfe8d",
+      "scripts/nomo": "413c728ced26bf3c993ce3dd7f4cbe76049ce354acd2ad2510cda7e7f3f7d2b5",
+      "gui/run": "265845a0898593e27da91862a9dadbae7a9a34b7dbeb586dafc08767be855862",
+      "tests/gui_terminal_probe.py": "4d06873db72c3e44c82c256342177d74fbbcb9c656fbf66109a19aad30fb8d66",
+      "src/nomo/bootstrap/main.es": "d061b774823be5a552aac88493320fd03a8be51d7ea0f6c0873f59faf47a4bf0"
+    },
+    "scope": "Positive synthetic workflows during this refactor. Final model-tool workflow and project draft round trip use the delivered application composition. Original user databases and credentials were not used."
   }
 }

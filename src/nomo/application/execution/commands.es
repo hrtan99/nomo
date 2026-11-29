@@ -1,5 +1,6 @@
 module nomo.application.execution.commands;
 
+import nomo.application.scope.NativeInteraction;
 import nomo.application.conversation.ports.{ConversationReader, ConversationWriter, ResultPublication};
 import nomo.application.execution.attempts.{begin, complete_attempt, dispatching, returned};
 import nomo.application.execution.ports.{AttemptRepository, CommandOperations, CommandPreviewSink, CommandRunner};
@@ -155,7 +156,8 @@ public flow bindings<
     R ~ CommandRunner,
     V ~ CommandPreviewSink
 >(history: H, attempts: A, runner: R, preview: V) -> ![
-    CommandOperations => Memory,
+    CommandOperations => NativeInteraction,
+    Memory,
     Console,
     Command.run<DefaultCommandSandbox>,
     Error<StorageError>,
@@ -265,6 +267,7 @@ public flow commands_service_run<
     request: CommandRequest
 ) -> CommandObservation
 ![
+    NativeInteraction,
     Memory,
     Command.run<DefaultCommandSandbox>,
     Console,
@@ -278,7 +281,9 @@ public flow commands_service_run<
     let attempt = begin(repository, session, entry.kind.attempt_kind(), entry.label, call, call);
     dispatching(repository, attempt.id);
     preview.show(request);
+    perform NativeInteraction.begin();
     let output = runner.run(request);
+    perform NativeInteraction.end();
     let index = returned(repository, publication, attempt.id, "tool", entry.name, result_text(output), call);
     complete_attempt(repository, publication, history, attempt.id);
     return CommandObservation {
@@ -296,6 +301,7 @@ public flow step<R ~ CommandRunner, V ~ CommandPreviewSink, W ~ ConversationWrit
     parent: i64
 ) -> CommandOutput
 ![
+    NativeInteraction,
     Memory,
     Command.run<DefaultCommandSandbox>,
     Console,
@@ -306,7 +312,9 @@ public flow step<R ~ CommandRunner, V ~ CommandPreviewSink, W ~ ConversationWrit
 ] {
     writer.append(session, "operation", "command", request_text(request), parent);
     preview.show(request);
+    perform NativeInteraction.begin();
     let output = runner.run(request);
+    perform NativeInteraction.end();
     writer.append(session, "operation_result", "command", step_result(output), parent);
     return output;
 }

@@ -260,7 +260,7 @@ public type SessionChoice = {
     title: string
 };
 
-public type WorkspaceFrame = {
+public type WorkspaceSnapshot = {
     session: string,
     title: string,
     projects: Array<string>,
@@ -270,8 +270,8 @@ public type WorkspaceFrame = {
     messages: Array<ChatMessage>
 };
 
-public enum TerminalEvent {
-    Workbench(WorkspaceFrame),
+public enum ApplicationEvent {
+    Workbench(WorkspaceSnapshot),
     Message(string),
     Help,
     Welcome,
@@ -305,14 +305,10 @@ public enum TerminalEvent {
     Check(CheckOutcome)
 }
 
-public spec TerminalInput {
-    flow next(self) -> Option<commands_Command> ![Console, Error<IOError>];
+public effect ApplicationRequests {
+    action next() -> Option<commands_Command>;
 }
 
-public spec TerminalDisplay {
-    flow show(self, event: TerminalEvent) -> unit ![Console, Error<IOError>];
-}
-
-public effect TerminalOutput {
-    action show(event: TerminalEvent) -> unit;
+public effect ApplicationEvents {
+    action show(event: ApplicationEvent) -> unit;
 }

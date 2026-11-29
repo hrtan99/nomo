@@ -1,5 +1,6 @@
 module nomo.application.transfer.service;
 
+import nomo.application.scope.NativeInteraction;
 import nomo.domain.archives.{CopyKind, CopyPhase};
 import nomo.domain.attempts.AttemptKind;
 import nomo.application.conversation.ports.{ConversationCatalog, ConversationReader, ResultPublication};
@@ -43,7 +44,8 @@ flow bindings<C ~ CopyRepository, F ~ ArchiveWorkspace, E ~ ArchiveEncoding, D ~
     CopyStorage,
     ArchiveFiles,
     ArchiveCodec,
-    TransferDisplay => Memory,
+    TransferDisplay => NativeInteraction,
+    Memory,
     Console,
     Fs.read<ProjectRoot>,
     Fs.atomic_replace<ProjectRoot>,
@@ -73,7 +75,12 @@ flow bindings<C ~ CopyRepository, F ~ ArchiveWorkspace, E ~ ArchiveEncoding, D ~
         CopyStorage.complete(id, index) => copies.complete(id, index);
         ArchiveFiles.target(path) => files.target(path);
         ArchiveFiles.read(path) => files.read(path);
-        ArchiveFiles.replace(target, text) => files.replace(target, text);
+        ArchiveFiles.replace(target, text) => {
+            perform NativeInteraction.begin();
+            files.replace(target, text);
+            perform NativeInteraction.end();
+            ()
+        };
         ArchiveCodec.encode(value) => codec.encode(value);
         ArchiveCodec.decode(raw) => codec.decode(raw);
         ArchiveCodec.fingerprint(raw) => codec.fingerprint(raw);
@@ -91,7 +98,8 @@ public flow operations<
     E ~ ArchiveEncoding,
     D ~ TransferRenderer
 >(history: H, attempts: A, files: F, codec: E, display: D) -> ![
-    TransferOperations => Memory,
+    TransferOperations => NativeInteraction,
+    Memory,
     Console,
     Fs.read<ProjectRoot>,
     Fs.atomic_replace<ProjectRoot>,

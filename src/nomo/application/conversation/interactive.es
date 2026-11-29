@@ -9,12 +9,11 @@ import nomo.application.conversation.ports.{
     ConversationService,
     ConversationWriter,
     SessionChoice,
-    WorkspaceFrame,
+    WorkspaceSnapshot,
     ResultPublication,
-    TerminalDisplay,
-    TerminalEvent,
-    TerminalInput,
-    TerminalOutput
+    ApplicationEvent,
+    ApplicationRequests,
+    ApplicationEvents
 };
 import nomo.application.conversation.session.{ready, select, supported};
 import nomo.application.editing.ports.ChangeOperations;
@@ -84,42 +83,42 @@ flow show_git(session: string, request: GitRequest) -> unit {
     let output = handle git_execute(request) with {
         SessionContext.current() => session;
     };
-    perform TerminalOutput.show(TerminalEvent.Git(output));
+    perform ApplicationEvents.show(ApplicationEvent.Git(output));
 }
 
 flow process_command(session: string, request: ProcessRequest) -> unit {
     handle match request {
         ProcessRequest.Jobs => {
             for value in perform ProcessOperations.list(session) {
-                perform TerminalOutput.show(TerminalEvent.ProcessJob(value));
+                perform ApplicationEvents.show(ApplicationEvent.ProcessJob(value));
             }
             for value in perform ProcessOperations.archived_jobs(session) {
-                perform TerminalOutput.show(TerminalEvent.ArchivedProcessJob(value));
+                perform ApplicationEvents.show(ApplicationEvent.ArchivedProcessJob(value));
             }
         }
-        ProcessRequest.Exec(argv) => perform TerminalOutput.show(
-            TerminalEvent.CommandResult(commands_requests_execute(argv.program, argv.arguments))
+        ProcessRequest.Exec(argv) => perform ApplicationEvents.show(
+            ApplicationEvent.CommandResult(commands_requests_execute(argv.program, argv.arguments))
         ),
-        ProcessRequest.Spawn(argv) => perform TerminalOutput.show(
-            TerminalEvent.ProcessJob(perform ProcessOperations.start(session, argv.program, argv.arguments))
+        ProcessRequest.Spawn(argv) => perform ApplicationEvents.show(
+            ApplicationEvent.ProcessJob(perform ProcessOperations.start(session, argv.program, argv.arguments))
         ),
-        ProcessRequest.Poll(job, bytes) => perform TerminalOutput.show(
-            TerminalEvent.JobRead(perform ProcessOperations.read(session, job, bytes))
+        ProcessRequest.Poll(job, bytes) => perform ApplicationEvents.show(
+            ApplicationEvent.JobRead(perform ProcessOperations.read(session, job, bytes))
         ),
-        ProcessRequest.Send(job, input) => perform TerminalOutput.show(
-            TerminalEvent.JobInput(perform ProcessOperations.write(session, job, input))
+        ProcessRequest.Send(job, input) => perform ApplicationEvents.show(
+            ApplicationEvent.JobInput(perform ProcessOperations.write(session, job, input))
         ),
-        ProcessRequest.CloseInput(job) => perform TerminalOutput.show(
-            TerminalEvent.JobInput(perform ProcessOperations.close_input(session, job))
+        ProcessRequest.CloseInput(job) => perform ApplicationEvents.show(
+            ApplicationEvent.JobInput(perform ProcessOperations.close_input(session, job))
         ),
-        ProcessRequest.Stop(job) => perform TerminalOutput.show(
-            TerminalEvent.JobRead(perform ProcessOperations.stop(session, job))
+        ProcessRequest.Stop(job) => perform ApplicationEvents.show(
+            ApplicationEvent.JobRead(perform ProcessOperations.stop(session, job))
         ),
-        ProcessRequest.Output(job) => perform TerminalOutput.show(
-            TerminalEvent.JobOutput(perform ProcessOperations.output(session, job))
+        ProcessRequest.Output(job) => perform ApplicationEvents.show(
+            ApplicationEvent.JobOutput(perform ProcessOperations.output(session, job))
         ),
-        ProcessRequest.ArchivedOutput(job, part) => perform TerminalOutput.show(
-            TerminalEvent.ArchivedOutput(perform ProcessOperations.archived_output(session, job, part))
+        ProcessRequest.ArchivedOutput(job, part) => perform ApplicationEvents.show(
+            ApplicationEvent.ArchivedOutput(perform ProcessOperations.archived_output(session, job, part))
         ),
     } with {
         SessionContext.current() => session;
@@ -128,13 +127,13 @@ flow process_command(session: string, request: ProcessRequest) -> unit {
 
 flow generation_supported(settings: Settings) -> bool {
     return supported(settings) with {
-        ConversationOutput.write(line) => perform TerminalOutput.show(TerminalEvent.Message(line));
+        ConversationOutput.write(line) => perform ApplicationEvents.show(ApplicationEvent.Message(line));
     };
 }
 
 flow ready_for_turn<A ~ AttemptRepository>(attempts: A, session: string) -> bool {
     return ready(attempts, session) with {
-        ConversationOutput.write(line) => perform TerminalOutput.show(TerminalEvent.Message(line));
+        ConversationOutput.write(line) => perform ApplicationEvents.show(ApplicationEvent.Message(line));
     };
 }
 
@@ -154,24 +153,24 @@ flow navigation_command<C ~ ConversationService>(
         SessionContext.current() => session;
         SettingsContext.current() => settings;
     };
-    perform TerminalOutput.show(TerminalEvent.Discovery(result));
+    perform ApplicationEvents.show(ApplicationEvent.Discovery(result));
 }
 
 flow show<A ~ AttemptRepository>(attempts: A, value: SavedSession) -> unit {
-    perform TerminalOutput.show(TerminalEvent.SessionHeader(value));
+    perform ApplicationEvents.show(ApplicationEvent.SessionHeader(value));
     match perform TransferOperations.status(value.id) {
         Some(job) => {
             if job.phase != CopyPhase.Ready {
-                perform TerminalOutput.show(TerminalEvent.CopyState(job));
+                perform ApplicationEvents.show(ApplicationEvent.CopyState(job));
             }
         },
         None() => (),
     }
     if value.pending != "" {
-        perform TerminalOutput.show(TerminalEvent.Pending(value.pending));
+        perform ApplicationEvents.show(ApplicationEvent.Pending(value.pending));
     }
     for attempt in attempts.list(value.id, true) {
-        perform TerminalOutput.show(TerminalEvent.UnresolvedAttempt(attempt));
+        perform ApplicationEvents.show(ApplicationEvent.UnresolvedAttempt(attempt));
     }
 }
 
@@ -182,23 +181,23 @@ flow show_history<R ~ ConversationReader>(archive: R, session: string, query: st
     @limits([Iterations(2147483647)]) while index < selected.next_event && (count < 0 || shown < count) {
         let item = archive.message(session, index);
         if query == "" || contains(item.text, query) || contains(item.name, query) {
-            perform TerminalOutput.show(TerminalEvent.History(item));
+            perform ApplicationEvents.show(ApplicationEvent.History(item));
             shown = shown + 1;
         }
         index = index + 1;
     }
     if index < selected.next_event {
-        perform TerminalOutput.show(TerminalEvent.MoreHistory(index));
+        perform ApplicationEvents.show(ApplicationEvent.MoreHistory(index));
     }
 }
 
 flow edit_command(session: string, operation: string, id: string) -> unit {
     handle if operation == "read" {
-        perform TerminalOutput.show(TerminalEvent.File(perform WorkspaceObservations.read(session, id)));
+        perform ApplicationEvents.show(ApplicationEvent.File(perform WorkspaceObservations.read(session, id)));
     }
     else if operation == "list" {
         for item in perform ChangeOperations.list(session) {
-            perform TerminalOutput.show(TerminalEvent.Edit(item));
+            perform ApplicationEvents.show(ApplicationEvent.Edit(item));
         }
     }
     else {
@@ -207,38 +206,36 @@ flow edit_command(session: string, operation: string, id: string) -> unit {
             "reconcile" => perform ChangeOperations.reconcile(session, id),
             _ => perform ChangeOperations.rollback(session, id)
         };
-        perform TerminalOutput.show(TerminalEvent.EditResult(result));
+        perform ApplicationEvents.show(ApplicationEvent.EditResult(result));
     } with {
         SessionContext.current() => session;
     };
 }
 
-public type TerminalApplication<
+public type Application<
     History ~ ConversationReader + ConversationWriter + ConversationCatalog
         + ResultPublication,
     Attempts ~ AttemptRepository,
     Picker ~ ConversationPicker,
-    Conversation ~ ConversationService,
-    Input ~ TerminalInput
+    Conversation ~ ConversationService
 > = {
     @inject history: History,
     @inject attempts: Attempts,
     @inject picker: Picker,
     @inject conversation: Conversation,
-    @inject input: Input,
 };
 
-impl TerminalApplication<
+impl Application<
     History ~ ConversationReader + ConversationWriter + ConversationCatalog
         + ResultPublication,
     Attempts ~ AttemptRepository,
     Picker ~ ConversationPicker,
-    Conversation ~ ConversationService,
-    Input ~ TerminalInput
+    Conversation ~ ConversationService
 > {
     public flow run(self, options: Options, mode: EntryMode) -> i32
     ![
-        TerminalOutput,
+        ApplicationEvents,
+        ApplicationRequests,
         Agentic,
         CommandOperations,
         WorkspaceObservations,
@@ -276,7 +273,6 @@ impl TerminalApplication<
         let history = self.history;
         let attempts = self.attempts;
         let picker = self.picker;
-        let input = self.input;
         if mode == EntryMode.Attach {
             match options.once {
                 Some(_) => abort("one-shot requests use a separate native invocation"),
@@ -309,7 +305,7 @@ impl TerminalApplication<
                 history.sessions(options.workspace)
             };
             for item in items {
-                perform TerminalOutput.show(TerminalEvent.Project(item.workspace));
+                perform ApplicationEvents.show(ApplicationEvent.Project(item.workspace));
                 show(attempts, item);
             }
             return 0;
@@ -349,7 +345,7 @@ impl TerminalApplication<
             None() => (),
         }
         if options.status {
-            perform TerminalOutput.show(TerminalEvent.Status(selected));
+            perform ApplicationEvents.show(ApplicationEvent.Status(selected));
             return 0;
         }
         if options.history {
@@ -365,12 +361,12 @@ impl TerminalApplication<
         }
         show(attempts, selected);
         if mode == EntryMode.Attach {
-            perform TerminalOutput.show(TerminalEvent.Message("[SESSION] The next terminal command uses this conversation. Any in-flight operation keeps its original session; no terminal input or approval answer is injected."));
+            perform ApplicationEvents.show(ApplicationEvent.Message("[SESSION] The next terminal command uses this conversation. Any in-flight operation keeps its original session; no terminal input or approval answer is injected."));
             return 0;
         }
         for job in perform TransferOperations.copies(options.workspace) {
             if job.phase == CopyPhase.Staging || job.phase == CopyPhase.Copying {
-                perform TerminalOutput.show(TerminalEvent.UnfinishedCopy(job));
+                perform ApplicationEvents.show(ApplicationEvent.UnfinishedCopy(job));
             }
         }
         match options.once {
@@ -383,7 +379,7 @@ impl TerminalApplication<
             }
             None() => (),
         }
-        perform TerminalOutput.show(TerminalEvent.Welcome);
+        perform ApplicationEvents.show(ApplicationEvent.Welcome);
         var displayed = "";
         var cursor: i64 = 0;
         @limits([Iterations(2147483647)]) while true {
@@ -413,7 +409,7 @@ impl TerminalApplication<
                 ).map(item => SessionChoice {
                     id = item.id, title = item.label + " · " + item.phase.wire()
                 }).collect();
-                perform TerminalOutput.show(TerminalEvent.Workbench(WorkspaceFrame {
+                perform ApplicationEvents.show(ApplicationEvent.Workbench(WorkspaceSnapshot {
                     session = current.id,
                     title = current.title,
                     projects = perform ProjectOperations.recent(),
@@ -423,7 +419,7 @@ impl TerminalApplication<
                     messages
                 }));
             }
-            let request = match input.next() {
+            let request = match perform ApplicationRequests.next() {
                 Some(value) => value,
                 None() => {
                     return 0;
@@ -445,7 +441,7 @@ impl TerminalApplication<
                 commands_Command.Quit => {
                     return 0;
                 }
-                commands_Command.Help => perform TerminalOutput.show(TerminalEvent.Help),
+                commands_Command.Help => perform ApplicationEvents.show(ApplicationEvent.Help),
                 commands_Command.Projects => perform ProjectOperations.show(),
                 commands_Command.Open(value) => {
                     if perform ProjectOperations.open(value, options.workspace, []) {
@@ -503,7 +499,7 @@ impl TerminalApplication<
                         history.sessions(options.workspace)
                     };
                     for item in items {
-                        perform TerminalOutput.show(TerminalEvent.Project(item.workspace));
+                        perform ApplicationEvents.show(ApplicationEvent.Project(item.workspace));
                         show(attempts, item);
                     }
                 }
@@ -546,7 +542,7 @@ impl TerminalApplication<
                 }
                 commands_Command.Copies => {
                     for job in perform TransferOperations.copies(options.workspace) {
-                        perform TerminalOutput.show(TerminalEvent.Copy(job));
+                        perform ApplicationEvents.show(ApplicationEvent.Copy(job));
                     }
                 }
                 commands_Command.ResumeCopy(id) => {
@@ -560,30 +556,30 @@ impl TerminalApplication<
                 }
                 commands_Command.DiscardCopy(id) => {
                     perform TransferOperations.discard(options.workspace, id);
-                    perform TerminalOutput.show(TerminalEvent.Message("[COPY   ] Unfinished copy discarded; original and retained copied records are preserved."));
+                    perform ApplicationEvents.show(ApplicationEvent.Message("[COPY   ] Unfinished copy discarded; original and retained copied records are preserved."));
                 }
                 commands_Command.Runs => {
                     for attempt in attempts.list(selected.id, false) {
-                        perform TerminalOutput.show(TerminalEvent.Run(attempt));
+                        perform ApplicationEvents.show(ApplicationEvent.Run(attempt));
                     }
                 }
                 commands_Command.ResolveRun(id, note) => {
                     let result = resolve(attempts, history, history, history, selected.id, id, note);
-                    perform TerminalOutput.show(TerminalEvent.Resolved(result));
+                    perform ApplicationEvents.show(ApplicationEvent.Resolved(result));
                 }
                 commands_Command.Compact => {
                     if ready_for_turn(attempts, selected.id) {
                         let settings = self.conversation.settings(selected.id, options.check);
                         if generation_supported(settings) {
                             self.conversation.compact(selected.id, settings);
-                            perform TerminalOutput.show(TerminalEvent.Message("[CONTEXT] Summary saved; full original events retained."));
+                            perform ApplicationEvents.show(ApplicationEvent.Message("[CONTEXT] Summary saved; full original events retained."));
                         }
                     }
                 },
                 commands_Command.Config => {
                     let value = status(self.conversation.settings(selected.id, options.check));
-                    perform TerminalOutput.show(TerminalEvent.Config(value));
-                    perform TerminalOutput.show(TerminalEvent.Message("[CONFIG ] Context policy uses text estimates. Runtime token ceilings are static; command_timeout needs retained native jobs and is not active."));
+                    perform ApplicationEvents.show(ApplicationEvent.Config(value));
+                    perform ApplicationEvents.show(ApplicationEvent.Message("[CONFIG ] Context policy uses text estimates. Runtime token ceilings are static; command_timeout needs retained native jobs and is not active."));
                 }
                 commands_Command.Check => {
                     let settings = self.conversation.settings(selected.id, options.check);
@@ -592,9 +588,9 @@ impl TerminalApplication<
                         SessionContext.current() => session;
                         SettingsContext.current() => settings;
                     };
-                    perform TerminalOutput.show(TerminalEvent.Check(value));
+                    perform ApplicationEvents.show(ApplicationEvent.Check(value));
                 }
-                commands_Command.Status => perform TerminalOutput.show(TerminalEvent.Status(history.load(selected.id))),
+                commands_Command.Status => perform ApplicationEvents.show(ApplicationEvent.Status(history.load(selected.id))),
                 commands_Command.Ask(value) => {
                     self.conversation.ask(selected.id, value, options.check);
                 }
@@ -604,36 +600,30 @@ impl TerminalApplication<
     }
 }
 
-public flow output<D ~ TerminalDisplay>(display: D) -> ![TerminalOutput => Console, Error<io_IOError>] ![] {
-    return handler {
-        TerminalOutput.show(event) => display.show(event);
-    };
-}
-
 flow terminal_command(session: string, request: TerminalRequest) -> unit {
     match request {
-        TerminalRequest.Start(argv, size) => perform TerminalOutput.show(
-            TerminalEvent.ManagedTerminal(
+        TerminalRequest.Start(argv, size) => perform ApplicationEvents.show(
+            ApplicationEvent.ManagedTerminal(
                 perform TerminalOperations.start(session, argv.program, argv.arguments, size)
             )
         ),
-        TerminalRequest.Read(id, offset, maximum, wait_ms) => perform TerminalOutput.show(
-            TerminalEvent.TerminalOutputPage(
+        TerminalRequest.Read(id, offset, maximum, wait_ms) => perform ApplicationEvents.show(
+            ApplicationEvent.TerminalOutputPage(
                 perform TerminalOperations.read(session, id, offset, maximum, wait_ms)
             )
         ),
-        TerminalRequest.Write(id, text) => perform TerminalOutput.show(
-            TerminalEvent.ManagedTerminal(perform TerminalOperations.write(session, id, text))
+        TerminalRequest.Write(id, text) => perform ApplicationEvents.show(
+            ApplicationEvent.ManagedTerminal(perform TerminalOperations.write(session, id, text))
         ),
-        TerminalRequest.Resize(id, size) => perform TerminalOutput.show(
-            TerminalEvent.ManagedTerminal(perform TerminalOperations.resize(session, id, size))
+        TerminalRequest.Resize(id, size) => perform ApplicationEvents.show(
+            ApplicationEvent.ManagedTerminal(perform TerminalOperations.resize(session, id, size))
         ),
-        TerminalRequest.Stop(id) => perform TerminalOutput.show(
-            TerminalEvent.ManagedTerminal(perform TerminalOperations.stop(session, id))
+        TerminalRequest.Stop(id) => perform ApplicationEvents.show(
+            ApplicationEvent.ManagedTerminal(perform TerminalOperations.stop(session, id))
         ),
         TerminalRequest.List => {
             for value in perform TerminalOperations.list(session) {
-                perform TerminalOutput.show(TerminalEvent.ManagedTerminal(value));
+                perform ApplicationEvents.show(ApplicationEvent.ManagedTerminal(value));
             }
         }
     }
