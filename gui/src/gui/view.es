@@ -246,7 +246,7 @@ flow layers(state: Dashboard) -> Array<Layer> {
 flow cards(state: Dashboard, size: Size, selected: string) -> Array<Card> {
     let positions = layers(state);
     let columns = positions.iter().map(item => item.column).max().unwrap_or(0) + 1;
-    let available = size.columns - 40;
+    let available = size.columns - 33;
     let capacity = (available + 8) / 24;
     let shown = if columns < capacity {
         columns
@@ -263,7 +263,7 @@ flow cards(state: Dashboard, size: Size, selected: string) -> Array<Card> {
         0
     };
     let width = (available - (shown - 1) * 8) / shown;
-    let height = size.rows - 29;
+    let height = size.rows - 26;
     let vertical_capacity = height / 7;
     var placed: Array<Card> = [];
     for (index, item) in state.agents.iter().enumerate() {
@@ -291,8 +291,8 @@ flow cards(state: Dashboard, size: Size, selected: string) -> Array<Card> {
             Card {
                 value = item,
                 at = Point {
-                    x = 37 + (column - first_column) * (width + 8),
-                    y = 13 + height * (
+                    x = 34 + (column - first_column) * (width + 8),
+                    y = 11 + height * (
                         (ordinal - first_row) * 2
                             + 1
                     ) / (count * 2) - 2
@@ -437,58 +437,58 @@ flow add_route(grid: Map<string, Wire>, points: Array<Point>) -> Map<string, Wir
 
 flow header(input: Painter, state: Dashboard, size: Size) -> Painter {
     var painter = input;
-    painter.put(4, 3, "▛▀▜", copper());
-    painter.put(4, 4, "▙ ▟", copper());
-    painter.put(10, 3, "n o m o", ink(), base(), true);
-    painter.put(10, 5, "N O C T U R N E", quiet());
-    painter.put(37, 3, clipped(state.project, size.columns - 64), ink());
-    painter.put(37, 5, clipped(state.title, size.columns - 58), secondary());
-    painter.put(size.columns - 19, 3, if state.demo {
+    painter.put(1, 1, "▛▀▜", copper());
+    painter.put(1, 2, "▙ ▟", copper());
+    painter.put(7, 1, "n o m o", ink(), base(), true);
+    painter.put(7, 3, "N O C T U R N E", quiet());
+    painter.put(34, 1, clipped(state.project, size.columns - 58), ink());
+    painter.put(34, 3, clipped(state.title, size.columns - 52), secondary());
+    painter.put(size.columns - 14, 1, if state.demo {
         "◇  DEMO SESSION"
     } else {
         "◇  LIVE SESSION"
     }, copper());
-    painter.put(size.columns - 19, 5, "AGENT WORKSPACE", quiet());
-    painter.horizontal(4, 7, size.columns - 7, rule());
+    painter.put(size.columns - 14, 3, "AGENT WORKSPACE", quiet());
+    painter.horizontal(1, 5, size.columns, rule());
     return painter;
 }
 
 flow sidebar_agent(input: Painter, item: Agent, index: usize, chosen: bool) -> Painter {
     var painter = input;
-    let y = 21 + index * 3;
+    let y = 19 + index * 3;
     let surface = if chosen {
         selected_surface()
     } else {
         base()
     };
     if chosen {
-        painter.fill(3, y - 1, 27, 3, surface);
-        painter.put(3, y, "▎", copper(), surface);
+        painter.fill(1, y - 1, 26, 3, surface);
+        painter.put(1, y, "▎", copper(), surface);
     }
-    painter.put(5, y, number(index + 1), quiet(), surface);
-    painter.put(9, y, clipped(item.label, 17), if chosen {
+    painter.put(2, y, number(index + 1), quiet(), surface);
+    painter.put(6, y, clipped(item.label, 17), if chosen {
         ink()
     } else {
         secondary()
     }, surface, chosen);
-    painter.put(28, y, status_glyph(item.status), status_color(item.status), surface);
-    painter.put(9, y + 1, status_text(item.status), status_color(item.status), surface);
+    painter.put(25, y, status_glyph(item.status), status_color(item.status), surface);
+    painter.put(6, y + 1, status_text(item.status), status_color(item.status), surface);
     return painter;
 }
 
 flow sidebar(input: Painter, state: Dashboard, size: Size, selected: string) -> Painter {
     var painter = input;
-    painter.put(4, 10, "01   MISSION", quiet());
-    painter.put(4, 12, clipped(state.project, 25), ink());
-    painter.put(4, 14, clipped(state.title, 25), secondary());
-    painter.put(4, 18, "ENSEMBLE", quiet());
-    painter.put(27, 18, number(state.agents.len()), copper());
-    let activity_y = size.rows - 9;
-    let capacity = (activity_y - 20) / 3;
+    painter.put(2, 8, "01   MISSION", quiet());
+    painter.put(2, 10, clipped(state.project, 25), ink());
+    painter.put(2, 12, clipped(state.title, 25), secondary());
+    painter.put(2, 16, "ENSEMBLE", quiet());
+    painter.put(24, 16, number(state.agents.len()), copper());
+    let activity_y = size.rows - 8;
+    let capacity = (activity_y - 18) / 3;
     for (index, item) in state.agents.iter().take(capacity).enumerate() {
         painter = sidebar_agent(painter, item, index, item.id == selected);
     }
-    painter.put(4, activity_y, "LAST SIGNALS", quiet());
+    painter.put(2, activity_y, "LAST SIGNALS", quiet());
     let skip = if state.activity.len() > 2 {
         state.activity.len() - 2
     } else {
@@ -496,10 +496,10 @@ flow sidebar(input: Painter, state: Dashboard, size: Size, selected: string) -> 
     };
     for (index, item) in state.activity.iter().skip(skip).enumerate() {
         let y = activity_y + 2 + index * 2;
-        painter.put(4, y, clipped(item.time, 5), quiet());
-        painter.put(11, y, clipped(item.text, 19), secondary());
+        painter.put(2, y, clipped(item.time, 5), quiet());
+        painter.put(8, y, clipped(item.text, 19), secondary());
     }
-    painter.vertical(32, 10, size.rows - 14, rule());
+    painter.vertical(29, 8, size.rows - 11, rule());
     return painter;
 }
 
@@ -577,30 +577,30 @@ flow draw_card(input: Painter, card: Card, selected: string) -> Painter {
 
 flow dossier(input: Painter, state: Dashboard, size: Size, selected: string) -> Painter {
     var painter = input;
-    let top = size.rows - 12;
-    let split = 37 + (size.columns - 40) / 2;
-    let left_width = split - 40;
-    painter.horizontal(37, top - 1, size.columns - 40, rule());
-    painter.put(37, top + 1, "03   IN FOCUS", quiet());
+    let top = size.rows - 11;
+    let split = 34 + (size.columns - 33) / 2;
+    let left_width = split - 37;
+    painter.horizontal(34, top - 1, size.columns - 33, rule());
+    painter.put(34, top + 1, "03   IN FOCUS", quiet());
     painter.put(split + 3, top + 1, "RECENT OUTPUT", quiet());
     painter.vertical(split, top + 3, 6, rule());
     match state.agents.iter().find(item => item.id == selected) {
         Some(item) => {
-            painter.put(37, top + 3, clipped(item.label, left_width), ink(), base(), true);
-            painter.put(37, top + 5, clipped(item.task, left_width), secondary());
-            painter.put(37, top + 7, clipped(item.branch, left_width), copper());
+            painter.put(34, top + 3, clipped(item.label, left_width), ink(), base(), true);
+            painter.put(34, top + 5, clipped(item.task, left_width), secondary());
+            painter.put(34, top + 7, clipped(item.branch, left_width), copper());
             for (index, line) in item.output.iter().take(3).enumerate() {
                 painter.put(split + 3, top + 3 + index * 2, "›", copper());
                 painter.put(
                     split + 5,
                     top + 3 + index * 2,
-                    clipped(line, size.columns - split - 8),
+                    clipped(line, size.columns - split - 4),
                     secondary()
                 );
             }
         },
         None() => {
-            painter.put(37, top + 4, "Select an agent to inspect its work.", secondary());
+            painter.put(34, top + 4, "Select an agent to inspect its work.", secondary());
         },
     }
     return painter;
@@ -616,17 +616,17 @@ public flow compose(state: Dashboard, size: Size, selected: string, interactive:
     painter.append(escape() + "48;2;" + base() + "m" + escape() + "2J");
     painter = header(painter, state, size);
     painter = sidebar(painter, state, size, "");
-    painter.put(37, 10, "02   CONSTELLATION", quiet());
+    painter.put(34, 8, "02   CONSTELLATION", quiet());
     let active = state.agents.retain(item => match item.status {
         Status.Working => true,
         _ => false
     }).len();
-    painter.put(size.columns - 23, 10, number(active) + " WORKING / " + number(state.agents.len()), copper());
-    let detail_y = size.rows - 12;
-    var y: usize = 13;
+    painter.put(size.columns - 14, 8, number(active) + " WORKING / " + number(state.agents.len()), copper());
+    let detail_y = size.rows - 11;
+    var y: usize = 11;
     while y < detail_y - 3 {
-        var x: usize = 38;
-        while x < size.columns - 4 {
+        var x: usize = 35;
+        while x <= size.columns {
             painter.put(x, y, "·", "31;44;50");
             x = x + 6;
         }
@@ -671,24 +671,24 @@ public flow compose(state: Dashboard, size: Size, selected: string, interactive:
     for card in visible {
         painter = draw_card(painter, card, "");
     }
-    painter.put(37, detail_y - 2, "◇ complete   ● working   ○ waiting", quiet());
+    painter.put(34, detail_y - 2, "◇ complete   ● working   ○ waiting", quiet());
     if visible.len() < state.agents.len() {
         painter.put(
-            size.columns - 23,
+            size.columns - 20,
             detail_y - 2,
             "+" + from_usize(state.agents.len() - visible.len()) + " outside viewport",
             secondary()
         );
     }
-    painter.horizontal(4, size.rows - 2, size.columns - 7, rule());
-    painter.put(4, size.rows - 1, if interactive {
+    painter.horizontal(1, size.rows - 1, size.columns, rule());
+    painter.put(1, size.rows, if interactive {
         "LIVE"
     } else {
         "PREVIEW"
     }, copper());
     painter.put(
-        16,
-        size.rows - 1,
+        13,
+        size.rows,
         if interactive && !state.demo {
             "tab  conversation    Ctrl+C  interrupt    Ctrl+Q  quit"
         } else if interactive {
@@ -698,7 +698,7 @@ public flow compose(state: Dashboard, size: Size, selected: string, interactive:
         },
         quiet()
     );
-    painter.put(size.columns - 18, size.rows - 1, "NOCTURNE / 01", secondary());
+    painter.put(size.columns - 12, size.rows, "NOCTURNE / 01", secondary());
     return focus(
         Scene {
             background = "",
@@ -734,7 +734,7 @@ flow focus(scene: Scene, state: Dashboard, size: Size, selected: string) -> Scen
     match scene.visible.iter().find(card => card.value.id == selected) {
         Some(card) => {
             painter = draw_card(painter, card, selected);
-            if card.ordinal - 1 < (size.rows - 29) / 3 {
+            if card.ordinal - 1 < (size.rows - 26) / 3 {
                 painter = sidebar_agent(painter, card.value, card.ordinal - 1, true);
             }
         },
@@ -854,10 +854,10 @@ flow compact(state: Dashboard, size: Size, selected: string) -> Scene {
             selected,
         };
     }
-    painter.put(3, 2, "n o m o", copper(), base(), true);
-    painter.put(25, 2, clipped(state.project, size.columns - 27), ink());
-    painter.vertical(22, 4, size.rows - 6, rule());
-    let capacity = (size.rows - 7) / 2;
+    painter.put(1, 1, "n o m o", copper(), base(), true);
+    painter.put(23, 1, clipped(state.project, size.columns - 25), ink());
+    painter.vertical(20, 3, size.rows - 3, rule());
+    let capacity = (size.rows - 4) / 2;
     let focus = state.agents.iter().position(item => item.id == selected).unwrap_or(0);
     let first = if focus >= capacity {
         focus + 1 - capacity
@@ -865,9 +865,9 @@ flow compact(state: Dashboard, size: Size, selected: string) -> Scene {
         0
     };
     for (index, item) in state.agents.iter().enumerate().skip(first).take(capacity) {
-        let y = 5 + (index - first) * 2;
-        painter.put(3, y, status_glyph(item.status), status_color(item.status));
-        painter.put(6, y, clipped(item.label, 15), if item.id == selected {
+        let y = 4 + (index - first) * 2;
+        painter.put(1, y, status_glyph(item.status), status_color(item.status));
+        painter.put(4, y, clipped(item.label, 15), if item.id == selected {
             copper()
         } else {
             secondary()
@@ -875,30 +875,30 @@ flow compact(state: Dashboard, size: Size, selected: string) -> Scene {
     }
     match state.agents.iter().find(item => item.id == selected) {
         Some(item) => {
-            painter.put(25, 5, status_glyph(item.status), status_color(item.status));
+            painter.put(23, 4, status_glyph(item.status), status_color(item.status));
             painter.put(
-                28,
-                5,
-                clipped(item.label + " / " + status_text(item.status), size.columns - 30),
+                26,
+                4,
+                clipped(item.label + " / " + status_text(item.status), size.columns - 25),
                 ink()
             );
-            painter.put(25, 7, clipped(item.task, size.columns - 27), secondary());
-            painter.put(25, 9, clipped(item.model, size.columns - 27), quiet());
-            painter.horizontal(25, 11, size.columns - 27, rule());
-            let shown = size.rows - 15;
+            painter.put(23, 6, clipped(item.task, size.columns - 22), secondary());
+            painter.put(23, 8, clipped(item.model, size.columns - 22), quiet());
+            painter.horizontal(23, 10, size.columns - 22, rule());
+            let shown = size.rows - 12;
             let skip = if item.output.len() > shown {
                 item.output.len() - shown
             } else {
                 0
             };
             for (index, line) in item.output.iter().skip(skip).enumerate() {
-                painter.put(25, 13 + index, clipped(line, size.columns - 27), secondary());
+                painter.put(23, 12 + index, clipped(line, size.columns - 22), secondary());
             }
             if item.status == Status.Working {
                 pulses = [Pulse {
                     at = Point {
-                        x = 25,
-                        y = 5
+                        x = 23,
+                        y = 4
                     },
                     surface = base(),
                     phase = 0
@@ -908,15 +908,15 @@ flow compact(state: Dashboard, size: Size, selected: string) -> Scene {
         None() => (),
     }
     painter.put(
-        3,
-        size.rows - 1,
+        1,
+        size.rows,
         clipped(
             if state.demo {
                 "↑↓ select   space pause   ? keys   q quit"
             } else {
                 "tab conversation   Ctrl+C interrupt   Ctrl+Q quit"
             },
-            size.columns - 5
+            size.columns
         ),
         quiet()
     );
@@ -1001,31 +1001,31 @@ public flow conversation(
     painter.append(escape() + "48;2;" + base() + "m" + escape() + "2J");
     let full = size.columns >= 100 && size.rows >= 44;
     let x: usize = if full {
-        37
+        34
     } else {
-        25
+        23
     };
     let top: usize = if full {
-        14
+        12
     } else {
-        6
+        5
     };
     if full {
         painter = header(painter, state, size);
         painter = sidebar(painter, state, size, "nomo");
-        painter.put(x, 10, "02   CONVERSATION", quiet());
+        painter.put(x, 8, "02   CONVERSATION", quiet());
     } else {
-        painter.put(3, 2, "n o m o", copper(), base(), true);
-        painter.put(x, 2, clipped(state.project, size.columns - x - 2), ink());
-        painter.vertical(22, 4, size.rows - 6, rule());
-        painter.put(3, 5, "Nomo", ink());
-        painter.put(3, 7, "native session", quiet());
-        painter.put(3, 10, "tab · topology", copper());
-        painter.put(3, 12, "/sessions", secondary());
-        painter.put(3, 14, "/history", secondary());
+        painter.put(1, 1, "n o m o", copper(), base(), true);
+        painter.put(x, 1, clipped(state.project, size.columns - x - 1), ink());
+        painter.vertical(20, 3, size.rows - 3, rule());
+        painter.put(1, 4, "Nomo", ink());
+        painter.put(1, 6, "native session", quiet());
+        painter.put(1, 9, "tab · topology", copper());
+        painter.put(1, 11, "/sessions", secondary());
+        painter.put(1, 13, "/history", secondary());
     }
-    let width = size.columns - x - 2;
-    let capacity = size.rows - top - 7;
+    let width = size.columns - x + 1;
+    let capacity = size.rows - top - 5;
     let rows = wrapped(lines.push(partial), width);
     let offset = if scroll > rows.len() {
         rows.len()
@@ -1052,8 +1052,8 @@ public flow conversation(
         };
         painter.put(x, top + index, line, color);
     }
-    painter.horizontal(x, size.rows - 6, width, rule());
-    painter.put(x, size.rows - 5, status, copper());
+    painter.horizontal(x, size.rows - 5, width, rule());
+    painter.put(x, size.rows - 4, status, copper());
     let before = plain(replace(left, "\n", " ↵ "));
     let caret = display_width(before).unwrap();
     let shown = if caret >= width {
@@ -1062,11 +1062,11 @@ public flow conversation(
         before
     };
     let draft = shown + "▏" + replace(right, "\n", " ↵ ");
-    painter.put(x, size.rows - 3, clipped(draft, width), ink(), selected_surface());
+    painter.put(x, size.rows - 2, pad_end(clipped(draft, width), width, ' '), ink(), selected_surface());
     painter.put(
-        3,
-        size.rows - 1,
-        clipped("enter send   tab graph   pgup/dn history   Ctrl+C interrupt   Ctrl+Q quit", size.columns - 5),
+        1,
+        size.rows,
+        clipped("enter send   tab graph   pgup/dn history   Ctrl+C interrupt   Ctrl+Q quit", size.columns),
         quiet()
     );
     return painter.text.build() + live_tick(size, tick);
@@ -1080,6 +1080,6 @@ public flow live_tick(size: Size, tick: usize) -> string {
         text = TextBuilder.new()
     };
     let symbols = ["·", "•", "●", "•"];
-    painter.put(size.columns - 4, 2, symbols.get(tick / 3 % 4).unwrap(), copper());
+    painter.put(size.columns, 1, symbols.get(tick / 3 % 4).unwrap(), copper());
     return painter.text.build();
 }

@@ -17,7 +17,10 @@ From the repository root, with Docker running, `jq` available and `MINIMAX_API_K
 
 The terminal needs at least **64 columns × 18 rows**. At **132 × 48**, Nocturne
 shows its full mission/sidebar layout; smaller windows use a compact layout.
-Resizing updates both the interface and the child PTY.
+The interface fills the terminal grid: header and footer meet the first and last
+rows, and panel dividers and input use the available width. Spacing is inside
+panels, without an outer frame margin. Resizing updates both the interface and
+the child PTY.
 
 Enter a prompt directly, for example:
 

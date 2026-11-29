@@ -8,7 +8,7 @@
   },
   "native_demo": {
     "command": "python3 tests/gui_terminal_probe.py demo",
-    "evidence": "/private/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-31ghipxc",
+    "evidence": "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-lqze9tpn",
     "result": {
       "demo": {
         "exit": 0,
@@ -17,15 +17,15 @@
         "capability_queries": 0,
         "screen_clears_confined_to_alternate": true,
         "selection_ms": [
-          53.42,
-          47.338,
-          52.056,
-          49.349
+          53.528,
+          47.707,
+          52.358,
+          47.876
         ]
       },
       "resources": {
         "memory.max": "4294967296\n",
-        "memory.peak": "752230400\n",
+        "memory.peak": "751316992\n",
         "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n"
       }
     },
@@ -69,7 +69,8 @@
         "memory.peak": "2219307008\n",
         "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n"
       }
-    }
+    },
+    "scope": "Runtime/model/history workflow executed before this layout-only update; current conversation geometry checked separately under layout_update."
   },
   "managed_terminal": "../examples/native-project/managed-terminal-0264.json",
   "architecture": {
@@ -277,7 +278,7 @@
     "gui/src/gui/live.es": "73112a6eb062276506ef7236aff00dccc627df2c2ea14e2df831c566a20a3b5c",
     "gui/src/gui/main.es": "d99c4f470326f4894bfaa75aefd632621a54feb4867eb6675e592e9152595c68",
     "gui/src/gui/state.es": "c75eda87b26fff6cb661a9f3a94edebc7c48aa9a4cd4e72ad737e053f489d22b",
-    "gui/src/gui/view.es": "d0a73371d335d7a7a8249e7118f0fb98b5b66306870617f2d6a35bfe2f3832df",
+    "gui/src/gui/view.es": "05dd940c4697dd29dd93fcd16e65ced63a67239000419c771a75029f9f7d0c15",
     "gui/etas.toml": "0bbbd652de446e9ef2fc2c3fedca400e595bc4bdcf8f9cd94d07d281de8195c2",
     "gui/etas.lock": "725b218eaee2bf4e398836f0e7163fffac5ff3dcb9d08a6e8a7857a60e067d5b",
     "gui/run": "bcb1baeaa0b7ed7bde6d242fa86e9ac87834e0d8440af2b8c836fc400b4d06b7",
@@ -296,6 +297,108 @@
     "/private/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-6d1q3zwk/proof/model-request.json": "df95fbc5cb454ee2f68624eec36db4339ec86367202daa65cad0c2de83a9e3fd",
     "/private/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-6d1q3zwk/proof/live.ansi": "9c145e252ffb6469186d2217749086d1e5ba32eba4bac8ae26bbd12f693aea37",
     "/private/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-6d1q3zwk/proof/live.trace.json": "6424004eea32008f7809f25813e5bffc70abc6f38ea0b133530ca60f0daa1d67",
-    "/private/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-6d1q3zwk/proof/restored.trace.json": "b9ffe9ef855b999447d151bdfe8d16a1765493dd0d2527dafc8157de52cc3afe"
+    "/private/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-6d1q3zwk/proof/restored.trace.json": "b9ffe9ef855b999447d151bdfe8d16a1765493dd0d2527dafc8157de52cc3afe",
+    "/private/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-lqze9tpn/proof/result.json": "619624b557205748605c913dc52966b2f30bddecd7cb626adaa0e021481011bd",
+    "/private/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-lqze9tpn/proof/demo.trace.json": "d2b7b894c0621ce80336e7a85924ffc7f9ec2a0d6d56cb044b220692a92901a8",
+    "/private/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-lqze9tpn/proof/demo.ansi": "f3372d86d8f35ee1788988db4d62c11369be395e5619bee5eae6d8f5e6934f65",
+    "/Users/hrtan/Projects/nomo/tmp/gui-fill-live.ansi": "3564089e40b0d0df359ad20260fe6e16ae2d80d3d7b9cdc572be4c7edcf4ea09",
+    "/Users/hrtan/Projects/nomo/tmp/gui-fill-layout-results.json": "f2778b8554f17e20263f6c2aca03cb5fb3ae10ff21130acae8e22dda036aa620"
+  },
+  "layout_update": {
+    "date": "2026-11-29",
+    "scope": "Remove outer layout margins in full and compact demo/conversation views; terminal ownership and application behavior unchanged.",
+    "views": [
+      {
+        "view": "demo-wide",
+        "size": [
+          132,
+          48
+        ],
+        "bounds": "inside terminal",
+        "outer_edges_used": true,
+        "image": "tmp/gui-fill-demo-wide.png"
+      },
+      {
+        "view": "demo-compact",
+        "size": [
+          80,
+          24
+        ],
+        "bounds": "inside terminal",
+        "outer_edges_used": true,
+        "image": "tmp/gui-fill-demo-compact.png"
+      },
+      {
+        "view": "live-wide",
+        "size": [
+          132,
+          48
+        ],
+        "bounds": "inside terminal",
+        "outer_edges_used": true,
+        "image": "tmp/gui-fill-live-wide.png"
+      },
+      {
+        "view": "live-compact",
+        "size": [
+          80,
+          24
+        ],
+        "bounds": "inside terminal",
+        "outer_edges_used": true,
+        "image": "tmp/gui-fill-live-compact.png"
+      }
+    ],
+    "demo": "Actual native Terminal keyboard, resize, pause and quit workflow; zero capability queries.",
+    "conversation": "Synthetic render of current conversation layout at 132x48 and 80x24; no model request.",
+    "previous_demo": {
+      "command": "python3 tests/gui_terminal_probe.py demo",
+      "evidence": "/private/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-31ghipxc",
+      "result": {
+        "demo": {
+          "exit": 0,
+          "terminal_modes_restored": true,
+          "local_work_settled": true,
+          "capability_queries": 0,
+          "screen_clears_confined_to_alternate": true,
+          "selection_ms": [
+            53.42,
+            47.338,
+            52.056,
+            49.349
+          ]
+        },
+        "resources": {
+          "memory.max": "4294967296\n",
+          "memory.peak": "752230400\n",
+          "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n"
+        }
+      },
+      "verified": [
+        "animated output",
+        "keyboard node selection",
+        "pause/resume",
+        "132x48 to 80x24 resize",
+        "exact termios restoration",
+        "alternate screen restoration",
+        "four selection events below 500 ms",
+        "all clear-screen operations inside alternate screen",
+        "primary buffer selected after q",
+        "zero capability queries with silent peer"
+      ]
+    },
+    "previous_source_sha256": {
+      "gui/src/gui/live.es": "73112a6eb062276506ef7236aff00dccc627df2c2ea14e2df831c566a20a3b5c",
+      "gui/src/gui/main.es": "d99c4f470326f4894bfaa75aefd632621a54feb4867eb6675e592e9152595c68",
+      "gui/src/gui/state.es": "c75eda87b26fff6cb661a9f3a94edebc7c48aa9a4cd4e72ad737e053f489d22b",
+      "gui/src/gui/view.es": "d0a73371d335d7a7a8249e7118f0fb98b5b66306870617f2d6a35bfe2f3832df",
+      "gui/etas.toml": "0bbbd652de446e9ef2fc2c3fedca400e595bc4bdcf8f9cd94d07d281de8195c2",
+      "gui/etas.lock": "725b218eaee2bf4e398836f0e7163fffac5ff3dcb9d08a6e8a7857a60e067d5b",
+      "gui/run": "bcb1baeaa0b7ed7bde6d242fa86e9ac87834e0d8440af2b8c836fc400b4d06b7",
+      "scripts/nomo": "ee28925ad2b869f5bd8f80d6d0dfc4504f75190296b2937e6a99f7844e7a38ab",
+      "scripts/gui-terminal-transport": "9670e509b9a4e1009c858e7f4fef7967490293d56ab3dd680dd6a81b6a180d0f",
+      "tests/gui_terminal_probe.py": "6750e1d25596ac70f7f360fda81b9017fad3d3c0dce6a49b4162d983d456b29d",
+      "tests/managed_terminal_probe.py": "166367a3befe25244766e8a8a9ecf46c04eba2607ceacb1d50110994b3c85f5b"
+    }
   }
 }
