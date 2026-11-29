@@ -1,0 +1,20 @@
+{
+  "builder": {
+    "bytes": 15616,
+    "sha256": "df72f91516f79d851d4819f1846c45953c52580dd165d44137eaef59bb12368e",
+    "eval_ms": 8.779917
+  },
+  "concat": {
+    "bytes": 15616,
+    "sha256": "df72f91516f79d851d4819f1846c45953c52580dd165d44137eaef59bb12368e",
+    "eval_ms": 1.420459
+  },
+  "sdk": "Etas 0.26.2 / std 0.12.1",
+  "cli": "3f17fd416c43976eb635d9250e915a87c0484355",
+  "core": "ab6448b58474e9a52ad13ea886177ecdd1ed8cbe",
+  "scope": "Same original synthetic source; only the SDK and generated package lock change. One evaluation per variant, excluding compilation.",
+  "profile_sha256": {
+    "builder.json": "244f324e1d550f613cd1317ef0836a4182584d9b48f8842b8b3fc5d68b8bee78",
+    "concat.json": "84a72e7f396fcf61f66b3f4b627505d8cd0962d4a0bb78102395f40aa88cea61"
+  }
+}

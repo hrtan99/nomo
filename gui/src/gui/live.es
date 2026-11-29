@@ -534,7 +534,7 @@ public flow run(args: Array<string>) -> i32 ![
 ] {
     return std.resource.scope(
         () => {
-            let terminal = std.terminal.open();
+            let terminal = std.terminal.open(gui.view.terminal_options());
             let dimensions = std.terminal.size(terminal);
             let size = PtySize {
                 cols = dimensions.cols,

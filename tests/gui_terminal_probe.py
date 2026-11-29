@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import fcntl, json, os, pty, re, select, signal, struct, subprocess, sys, termios, threading, time, tempfile
 
 OUT = Path('/proof')
-CLI = '/home/nomo/.cargo/etas-0260-release/install/bin/etas'
+CLI = '/home/nomo/.cargo/etas-0262-release/install/bin/etas'
 STAGES = {}
 PROMPT = '请只回复测试确认。\n不要修改文件。'
 ANSWER = 'GUI native conversation verified · 鹈鹕 café'
@@ -95,6 +95,14 @@ class Terminal:
         assert self.process.returncode == 0, self.data[-5000:].decode(errors='replace')
         assert termios.tcgetattr(self.slave) == self.before, 'terminal modes not restored'
         assert b'\x1b[?1049l' in self.data, 'alternate screen not restored'
+        alternate = False
+        for control in re.finditer(rb'\x1b\[(\?1049[hl]|[0-3]?J)', self.data):
+            action = control.group(1)
+            if action == b'?1049h': alternate = True
+            elif action == b'?1049l': alternate = False
+            else: assert alternate, 'screen cleared outside the alternate buffer'
+        assert not alternate, 'previous screen was not selected on exit'
+
         report = json.loads((OUT / (self.name + '.trace.json')).read_text())
         assert report['outcome']['kind'] == 'completed', report['outcome']
         assert report['termination']['local_work_settled'] is True

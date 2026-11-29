@@ -108,14 +108,18 @@ an unused topology. Demo selection reuses a neutral canvas and routed graph;
 or window size requires `compose`. PTY reads are never raced against timer cancellation.
 `resource.scope` owns terminal/PTY cleanup; normal exit drains the collector.
 
-The GUI runs the official **Etas 0.26.0 / std 0.12.0** SDK. Its Nomo child retains
-**Etas 0.25.0 / std 0.11.0**, the current application baseline. Exact GUI revisions,
-binary and std fingerprints are in [sdk.json](sdk.json). The existing Docker volume
-contains both installations; the GUI binary is at
-`/home/nomo/.cargo/etas-0260-release/install/bin/etas` inside it.
-For a new machine, install the pinned official CLI and its matching std artifact
-at that prefix (`cargo build --locked --release -p etas_cli --bin etas`, then
-`etas std install --prefix ...`); the base image and backend setup are unchanged.
+The GUI and Nomo child use the same official **Etas 0.26.2 / std 0.12.1** SDK.
+Exact revisions and binary/std fingerprints are in [sdk.json](sdk.json). Install
+or verify the pinned SDK with:
+
+```sh
+./scripts/etas-0262-official-container.sh prepare
+./scripts/etas-0262-official-container.sh build
+./scripts/etas-0262-official-container.sh verify
+```
+
+The Docker volume retains earlier SDKs. The current binary is
+`/home/nomo/.cargo/etas-0262-release/install/bin/etas`.
 
 `gui/run`, `scripts/nomo` and `scripts/gui-terminal-transport` only launch and
 configure processes. All interface and application behavior is Etas. Since native
@@ -146,8 +150,8 @@ local synthetic HTTP provider, exits, and starts a new process to read the saved
 history. Docker networking is disabled; no real provider credentials are read.
 Python is test tooling, not a GUI runtime dependency.
 
-See [the API integration status](UPSTREAM_TERMINAL_API.md) for the separate
-application-managed PTY bounded-wait limitation.
+See [the API integration status](UPSTREAM_TERMINAL_API.md) for terminal capability
+negotiation and the retained managed-PTY evidence.
 
 ### Rendering performance
 
@@ -158,10 +162,23 @@ positive comparison produced identical 15,616-byte output in 2,019.50 ms with th
 builder versus 1.28 ms with the runtime's string `+` operation. These are local
 single-run evaluation timings, excluding compilation.
 
-Frames now use the existing native string concatenation path, and selection
-reuses graph layout. Through the actual `gui/run --demo` launcher, arrow/Tab/number
-selection measured 74–87 ms. The 132×48 terminal cells, colors and emphasis remain
-identical; resize, pause and terminal restoration pass. No mouse navigation was
-added in this change. The standard-library performance-contract issue is tracked
-in [etas-core #72](https://github.com/etas-project/etas-core/issues/72); the existing
-builder API can retain its signature and use the runtime's efficient assembly.
+std 0.12.1 fixes the builder by sharing UTF-8 string fragments. Frames now use
+`TextBuilder` again and keep the cached graph layout. The pre-upgrade layout fix
+measured 74–87 ms through `gui/run --demo`; the current SDK measured **52–57 ms**
+using the fixed builder. Complete results are recorded
+in [verification.json](verification.json). No mouse navigation was added.
+[Upstream performance report](https://github.com/etas-project/etas-core/issues/72).
+
+### Previous-screen restoration
+
+Interactive mode requires the terminal's alternate screen. `q` in the demo and
+Ctrl+Q in the real entry reset colors and close the native terminal, restoring
+the caller's screen and terminal modes. Clear-screen operations occur only in
+the alternate buffer; exported snapshots intentionally remain ordinary output.
+
+Etas currently probes terminal modes with a fixed 30 ms wait. Missing replies
+can prevent negotiation even on a terminal that supports alternate screens;
+Nomo now refuses to paint in that case. Startup `ppp` was reported by an iTerm2
+user and may be related to probe sequences, but has not been reproduced in that
+exact terminal. [Upstream issue #73](https://github.com/etas-project/etas-core/issues/73)
+tracks this API limitation.

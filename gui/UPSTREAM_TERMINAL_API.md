@@ -19,23 +19,37 @@ output is rendered as text, never executed as terminal control sequences.
 Timeouts from `read_event` drive animation; the GUI does not depend on Clock.
 Mouse events are available upstream, but this first interface uses keyboard input.
 
-## PTY qualification and the remaining application issue
+## Managed PTY and Clock
 
-Official SDK 0.25.1's unchanged managed-PTY example passed: real TTY descriptors,
-80×24 → 120×40 resize, merged Unicode output, exit status 7 and settled cleanup.
-The complete Nomo managed-terminal candidate now compiles and starts a real child.
-Its bounded-wait read still fails on `Clock.monotonic` action grants:
+The GUI and application now select CLI 0.26.2 / std 0.12.1. The application profile
+explicitly grants Clock `monotonic` and `sleep`, and its local policy allows Clock.
+This follows [upstream #91](https://github.com/etas-project/etas/issues/91#issuecomment-7248656804).
+The retained managed-terminal candidate corrects its pending command journal name
+to match the existing completion path. Manual PTY operations pass, but the complete
+owner/model combination still fails `MissingCheckedFact` before a model request.
+The ordinary conversation entry remains selected;
+[issue #127](https://github.com/etas-project/etas-interpreter/issues/127) tracks the composition fault. The GUI's own input timer still uses
+`Terminal.read_event` rather than Clock.
 
-```text
-clock request requires its current Clock action grant
-```
+The earlier failing result remains in
+[the 0.25.1 receipt](../examples/native-project/candidates/managed-terminal-entry-0251-20261129.json).
+Current acceptance is exercised by `python3 tests/managed_terminal_probe.py`:
+actual PTY, Unicode input, resize, exit, stop and archive reads in a fresh Host.
+Saved terminal metadata never authorizes reconnecting or restarting an old child.
 
-The evidence is retained in
-[the PTY receipt](../examples/native-project/candidates/managed-terminal-entry-0251-20261129.json),
-and reported in [upstream issue #91](https://github.com/etas-project/etas/issues/91#issuecomment-7243521920).
-That candidate has not replaced the main application's managed-job implementation.
-This does not block Nocturne's PTY collector, which waits on native PTY output and
-uses the Terminal API for user-input timing.
+## Alternate-screen negotiation
+
+Both interactive entries now request `AlternateScreen.Require`. Nomo resets
+colors and closes the terminal before returning to the shell. It must not draw
+onto the primary screen when the optional default `Prefer` silently declines
+alternate-screen mode.
+
+The Host currently probes all modes with a fixed 30 ms deadline, even for disabled
+features; it lacks a no-query mode policy. Missing replies therefore still can
+prevent startup. A user reports `ppp` artifacts in iTerm2; those query sequences
+are a suspected source, not yet confirmed in the exact terminal. The source-backed
+failure mechanism and synthetic reproducer are filed as
+[etas-core #73](https://github.com/etas-project/etas-core/issues/73).
 
 A runtime `MissingCheckedFact` during an artificial Error/finish shutdown boundary
 was [reported separately](https://github.com/etas-project/etas-frontend/issues/103#issuecomment-7243996750).

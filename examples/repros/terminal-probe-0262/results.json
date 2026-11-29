@@ -1,0 +1,13 @@
+{
+  "exit": 0,
+  "decrqm_queries": 9,
+  "primary_screen_cleared": true,
+  "alternate_enter": false,
+  "alternate_leave": false,
+  "termios_restored": true,
+  "peer": "VT terminal without DECRQM replies; no user data",
+  "sdk": "Etas 0.26.2 / std 0.12.1",
+  "output_sha256": "d4464f063c8bc9a8a8a8b0f5f9ebd7839dbb896633f70d9e175ca1c7164e4e1d",
+  "user_reported_ppp_reproduced": false,
+  "issue": "https://github.com/etas-project/etas-core/issues/73"
+}

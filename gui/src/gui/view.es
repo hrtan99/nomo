@@ -15,6 +15,25 @@ import std.text.{
     truncate_columns
 };
 
+// A full-screen UI must own an alternate screen before it paints. The Host
+// restores it at resource-scope exit; absent capability reports cannot authorize
+// overwriting the caller's primary screen.
+public flow terminal_options() -> std.terminal.TerminalOptions {
+    let defaults = std.terminal.DefaultTerminalOptions;
+    return defaults {
+        modes = std.terminal.TerminalModes.Active {
+            raw = true,
+            alternate_screen = std.terminal.FeatureRequest.Require,
+            cursor_visible = false,
+            mouse = std.terminal.FeatureRequest.Off,
+            mouse_mode = std.terminal.MouseMode.Buttons,
+            bracketed_paste = std.terminal.FeatureRequest.Prefer,
+            focus = std.terminal.FeatureRequest.Prefer,
+            enhanced_keyboard = std.terminal.FeatureRequest.Prefer,
+        }
+    };
+}
+
 public type Size = {
     columns: usize,
     rows: usize
@@ -157,13 +176,15 @@ flow key(at: Point) -> string {
 }
 
 type Painter = {
-    text: string
+    text: TextBuilder
 };
 
 impl Painter {
     flow append(var self, value: string) -> unit {
+        var text = self.text;
+        text.append(value);
         self = self {
-            text = self.text + value
+            text
         };
     }
 
@@ -609,7 +630,7 @@ public flow compose(state: Dashboard, size: Size, selected: string, interactive:
         return compact(state, size, selected);
     }
     var painter = Painter {
-        text = ""
+        text = TextBuilder.new()
     };
     painter.append(escape() + "48;2;" + base() + "m" + escape() + "2J");
     painter = header(painter, state, size);
@@ -700,7 +721,7 @@ public flow compose(state: Dashboard, size: Size, selected: string, interactive:
     return focus(
         Scene {
             background = "",
-            canvas = painter.text,
+            canvas = painter.text.build(),
             visible,
             trails,
             selected = "",
@@ -726,8 +747,9 @@ public flow select(scene: Scene, state: Dashboard, size: Size, selected: string)
 
 flow focus(scene: Scene, state: Dashboard, size: Size, selected: string) -> Scene {
     var painter = Painter {
-        text = scene.canvas
+        text = TextBuilder.new()
     };
+    painter.append(scene.canvas);
     match scene.visible.iter().find(card => card.value.id == selected) {
         Some(card) => {
             painter = draw_card(painter, card, selected);
@@ -760,7 +782,7 @@ flow focus(scene: Scene, state: Dashboard, size: Size, selected: string) -> Scen
         }
     ).collect();
     return scene {
-        background = painter.text,
+        background = painter.text.build(),
         pulses,
         selected
     };
@@ -772,7 +794,7 @@ flow head(trail: Trail, tick: usize) -> usize {
 
 public flow animate(scene: Scene, tick: usize) -> string {
     var painter = Painter {
-        text = ""
+        text = TextBuilder.new()
     };
     // Restore all trails before painting any new particles, including crossings.
     if tick > 0 {
@@ -831,19 +853,19 @@ public flow animate(scene: Scene, tick: usize) -> string {
         };
         painter.put(pulse.at.x, pulse.at.y, "●", breath.get(level).unwrap(), pulse.surface);
     }
-    return painter.text;
+    return painter.text.build();
 }
 
 flow compact(state: Dashboard, size: Size, selected: string) -> Scene {
     var painter = Painter {
-        text = ""
+        text = TextBuilder.new()
     };
     painter.append(escape() + "48;2;" + base() + "m" + escape() + "2J");
     var pulses: Array<Pulse> = [];
     if size.columns < 64 || size.rows < 18 {
         painter.put(1, 1, clipped("NOMO · enlarge terminal to 64 × 18", size.columns), copper());
         return Scene {
-            background = painter.text,
+            background = painter.text.build(),
             canvas = "",
             visible = [],
             trails = [],
@@ -918,7 +940,7 @@ flow compact(state: Dashboard, size: Size, selected: string) -> Scene {
         quiet()
     );
     return Scene {
-        background = painter.text,
+        background = painter.text.build(),
         canvas = "",
         visible = [],
         trails = [],
@@ -932,7 +954,7 @@ public flow help(size: Size) -> string {
         return "";
     }
     var painter = Painter {
-        text = ""
+        text = TextBuilder.new()
     };
     let width = if size.columns > 70 {
         62
@@ -955,7 +977,7 @@ public flow help(size: Size) -> string {
     for (index, line) in lines.iter().enumerate() {
         painter.put(5, 4 + index, clipped(line, width - 4), ink(), selected_surface());
     }
-    return painter.text;
+    return painter.text.build();
 }
 
 flow wrapped(lines: Array<string>, columns: usize) -> Array<string> {
@@ -993,7 +1015,7 @@ public flow conversation(
         return compact(state, size, "nomo").background;
     }
     var painter = Painter {
-        text = ""
+        text = TextBuilder.new()
     };
     painter.append(escape() + "48;2;" + base() + "m" + escape() + "2J");
     let full = size.columns >= 100 && size.rows >= 44;
@@ -1066,7 +1088,7 @@ public flow conversation(
         clipped("enter send   tab graph   pgup/dn history   Ctrl+C interrupt   Ctrl+Q quit", size.columns - 5),
         quiet()
     );
-    return painter.text + live_tick(size, tick);
+    return painter.text.build() + live_tick(size, tick);
 }
 
 public flow live_tick(size: Size, tick: usize) -> string {
@@ -1074,9 +1096,9 @@ public flow live_tick(size: Size, tick: usize) -> string {
         return "";
     }
     var painter = Painter {
-        text = ""
+        text = TextBuilder.new()
     };
     let symbols = ["·", "•", "●", "•"];
     painter.put(size.columns - 4, 2, symbols.get(tick / 3 % 4).unwrap(), copper());
-    return painter.text;
+    return painter.text.build();
 }
