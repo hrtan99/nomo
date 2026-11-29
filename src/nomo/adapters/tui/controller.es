@@ -419,12 +419,16 @@ flow dispatch(state: Session, desk: Desk, action: Action) -> Session {
     };
 }
 
+flow visible_desk(state: Session) -> Desk {
+    return if state.input == InputMode.Reply || state.input == InputMode.Ended {
+        state.desk { pane = Pane.Activity }
+    } else { state.desk };
+}
+
 flow render(state: Session, size: Size, tick: usize, colors: Palette, cache: TranscriptCache) -> string {
     return nomo.adapters.tui.view.conversation(
         state.dashboard,
-        if state.input == InputMode.Reply || state.input == InputMode.Ended {
-            state.desk { pane = Pane.Activity }
-        } else { state.desk },
+        visible_desk(state),
         size,
         state.lines,
         state.partial,
@@ -457,7 +461,8 @@ flow interact(initial: Session) -> Session {
     var tick: usize = 0;
     let terminal_defaults = std.terminal.DefaultTerminalOptions;
     let input_batch_limit = terminal_defaults.max_pending_events;
-    var transcript_cache = TranscriptCache.empty().project(state.desk, size, state.scroll);
+    var scrolling = false;
+    var transcript_cache = TranscriptCache.empty().project(visible_desk(state), size, state.scroll, state.lines, state.partial, colors);
     std.terminal.write(terminal, utf8_encode(render(state, size, tick, colors, transcript_cache)));
     var scene: Option<Scene> = None();
     while true {
@@ -493,13 +498,16 @@ flow interact(initial: Session) -> Session {
             theme = theme.timeout(terminal);
         }
         var edit = false;
+        var batch_limit = input_batch_limit;
         var input_count: usize = 0;
         while event != None() {
             let current = event.unwrap();
             input_count = input_count + 1;
             // Keep one next event, not a growing array. Stop fetching at the
             // frame boundary; the Host retains further input under backpressure.
-            event = if input_count < input_batch_limit {
+            batch_limit = nomo.adapters.tui.terminal.frame_limit(current, scrolling, batch_limit);
+            if batch_limit < input_batch_limit { scrolling = true; }
+            event = if input_count < batch_limit {
                 std.terminal.read_event(terminal, Some(Duration { millis = 0 }))
             } else { None() };
             match current {
@@ -539,6 +547,7 @@ flow interact(initial: Session) -> Session {
                                 state = dispatch(state, desk, action);
                             } else if rows < 0 { state = state { scroll = state.scroll + 3 }; }
                             else if rows > 0 { state = state { scroll = if state.scroll > 3 { state.scroll - 3 } else { 0 } }; }
+                            continue;
                         },
                         None() => match mouse.kind {
                             MouseKind.Down => {
@@ -694,13 +703,17 @@ flow interact(initial: Session) -> Session {
             }
             edit = true;
         }
-        if state.scroll != before.scroll {
-            transcript_cache = transcript_cache.project(state.desk, size, state.scroll);
-            state = state { scroll = nomo.adapters.tui.view.scroll_limit(state.desk, size, state.lines, state.partial, state.scroll, Some(transcript_cache)) };
-        }
-        redraw = redraw || state.input != before.input || state.scroll != before.scroll
+        if input_count < batch_limit { scrolling = false; }
+        redraw = redraw || state.input != before.input
             || state.desk.pane != before.desk.pane || state.desk.picker != before.desk.picker
             || state.desk.cursor != before.desk.cursor;
+        let moved = state.scroll != before.scroll;
+        if moved || redraw {
+            transcript_cache = transcript_cache.project(visible_desk(state), size, state.scroll, state.lines, state.partial, colors);
+            if state.desk.picker == Picker.Closed && visible_desk(state).pane != Pane.Graph {
+                state = state { scroll = transcript_cache.limit(size, state.scroll) };
+            }
+        }
         let graph = state.desk.pane == Pane.Graph && state.desk.picker == Picker.Closed
             && state.input != InputMode.Reply && state.input != InputMode.Ended;
         if redraw {
@@ -709,11 +722,17 @@ flow interact(initial: Session) -> Session {
                 scene = Some(current);
                 std.terminal.write(terminal, utf8_encode(current.background + animate(current, tick)));
             } else {
-                transcript_cache = transcript_cache.project(state.desk, size, state.scroll);
                 std.terminal.write(terminal, utf8_encode(render(state, size, tick, colors, transcript_cache)));
             }
         } else if graph {
             std.terminal.write(terminal, utf8_encode(animate(scene.unwrap(), tick)));
+        } else if state.scroll != before.scroll && state.desk.picker == Picker.Closed && size.columns >= 64 && size.rows >= 18 {
+            std.terminal.write(terminal, transcript_cache.viewport(size, state.scroll));
+            if edit && state.draft != before.draft {
+                std.terminal.write(terminal, utf8_encode(nomo.adapters.tui.view.editor(
+                    state.desk, size, state.draft.left, state.draft.right, status(state, tick), colors
+                )));
+            }
         } else if edit {
             std.terminal.write(terminal, utf8_encode(nomo.adapters.tui.view.editor(
                 state.desk, size, state.draft.left, state.draft.right, status(state, tick), colors

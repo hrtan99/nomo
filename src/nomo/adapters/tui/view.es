@@ -940,9 +940,14 @@ public flow help(size: Size, palette: Palette) -> string {
 flow wrapped(lines: Array<string>, columns: usize, prose: bool = false) -> Array<string> {
     var result: Array<string> = [];
     for raw in lines.iter().flat_map(raw => std.text.split_iter(raw, "\n")) {
+        let clean = plain(raw);
+        if display_width(clean).unwrap() <= columns {
+            result = result.push(clean);
+            continue;
+        }
         var line = TextBuilder.new();
         var used: usize = 0;
-        for part in std.text.unicode.graphemes(plain(raw)) {
+        for part in std.text.unicode.graphemes(clean) {
             let width = display_width(part).unwrap();
             if used + width > columns {
                 let full = line.build();
@@ -975,55 +980,104 @@ flow wrapped(lines: Array<string>, columns: usize, prose: bool = false) -> Array
 type ChatRow = { text: string, speaker: bool, model: bool };
 type TranscriptRows = {
     rows: Array<ChatRow>,
-    complete: bool,
+    remaining_turns: usize,
 };
 
 public type TranscriptCache = {
     private turns: Array<Turn>,
     private pending: string,
-    private width: usize,
+    private lines: Array<string>,
+    private partial: string,
+    private activity: bool,
+    private columns: usize,
+    private ink: string,
     private layout: TranscriptRows,
+    private painted: bytes,
+    private offsets: Array<usize>,
 };
 
 impl TranscriptCache {
     public flow empty() -> TranscriptCache {
         return TranscriptCache {
-            turns = [],
-            pending = "",
-            width = 0,
-            layout = TranscriptRows {
-                rows = [],
-                complete = false,
-            },
+            turns = [], pending = "", lines = [], partial = "", activity = false,
+            columns = 0, ink = "", layout = TranscriptRows { rows = [], remaining_turns = 0 },
+            painted = "".utf8, offsets = [0],
         };
     }
 
-    public flow project(self, desk: Desk, size: Size, scroll: usize) -> TranscriptCache {
-        if size.columns < 64 || size.rows < 18 || desk.pane != Pane.Chat || desk.picker != Picker.Closed {
+    public flow project(self, desk: Desk, size: Size, scroll: usize, lines: Array<string>,
+        partial: string, colors: Palette) -> TranscriptCache {
+        if size.columns < 64 || size.rows < 18 || desk.pane == Pane.Graph || desk.picker != Picker.Closed {
             return self;
         }
-        let available = size.columns - (if size.columns >= 100 { 31 } else { 22 });
-        let width = if available > 94 { 94 } else { available };
+        let activity = desk.pane == Pane.Activity;
+        let same = self.columns == size.columns && self.activity == activity && self.ink == colors.ink
+            && (if activity { self.lines == lines && self.partial == partial }
+                else { self.turns == desk.turns && self.pending == desk.pending });
         let needed = size.rows - 9 + scroll;
-        if self.turns == desk.turns && self.pending == desk.pending && self.width == width
-            && (self.layout.complete || self.layout.rows.len() >= needed) {
+        if same && (self.layout.remaining_turns == 0 || self.layout.rows.len() >= needed) {
             return self;
+        }
+        let x: usize = if size.columns >= 100 { 31 } else { 22 };
+        let width = size.columns - x;
+        let layout = if activity {
+            TranscriptRows { rows = activity_rows(lines, partial, width), remaining_turns = 0 }
+        } else {
+            transcript(desk, if width > 94 { 94 } else { width }, needed + size.rows,
+                if same { Some(self.layout) } else { None() })
+        };
+        // Every row starts on a UTF-8 boundary. Scroll with a single byte slice
+        // and keep the sidebar, title, input field and status line on screen.
+        let next_line = escape() + "K" + escape() + "1E" + escape() + from_usize(x) + "G";
+        var paint = TextBuilder.new();
+        var offsets: Array<usize> = [0];
+        for row in layout.rows {
+            let color = row_color(row, activity, colors);
+            paint.append(escape() + (if row.speaker { "0;1;" } else { "0;" }) + color + ";49m" + row.text + next_line);
+            offsets = offsets.push(paint.len_bytes());
         }
         return TranscriptCache {
-            turns = desk.turns,
-            pending = desk.pending,
-            width,
-            layout = transcript(desk, width, needed),
+            turns = desk.turns, pending = desk.pending, lines, partial, activity, columns = size.columns,
+            ink = colors.ink, layout, painted = paint.build().utf8, offsets,
         };
+    }
+
+    public flow limit(self, size: Size, requested: usize) -> usize {
+        if size.rows < 18 || size.columns < 64 { return 0; }
+        let capacity = size.rows - 9;
+        let max_scroll = if self.layout.rows.len() > capacity { self.layout.rows.len() - capacity } else { 0 };
+        return if requested > max_scroll { max_scroll } else { requested };
+    }
+
+    public flow viewport(self, size: Size, scroll: usize) -> bytes {
+        let end = self.layout.rows.len() - self.limit(size, scroll);
+        let start = if end > size.rows - 9 { end - (size.rows - 9) } else { 0 };
+        let from = self.offsets.get(start).unwrap();
+        let until = self.offsets.get(end).unwrap();
+        let home = if size.columns >= 100 { "\u{1b}[5;31H" } else { "\u{1b}[5;22H" };
+        return home.utf8 + self.painted[from, until)?.unwrap();
     }
 }
 
-flow transcript(desk: Desk, width: usize, needed: usize) -> TranscriptRows {
+flow activity_rows(lines: Array<string>, partial: string, width: usize) -> Array<ChatRow> {
+    return wrapped(lines.push(partial), width).iter().map(text => ChatRow {
+        text, speaker = false, model = false
+    }).collect();
+}
+
+flow row_color(row: ChatRow, activity: bool, palette: Palette) -> string {
+    return if row.speaker { if row.model { palette.jade } else { palette.copper } }
+        else if activity && std.text.starts_with(row.text, "[ERROR") { palette.failed }
+        else { palette.ink };
+}
+
+flow transcript(desk: Desk, width: usize, needed: usize, previous: Option<TranscriptRows> = None()) -> TranscriptRows {
     let turns = if desk.pending == "" { desk.turns } else {
         desk.turns.push(Turn { role = "user", text = desk.pending, elapsed = None() })
     };
-    var rows: Array<ChatRow> = [];
-    var i = turns.len();
+    let existing = previous.unwrap_or(TranscriptRows { rows = [], remaining_turns = turns.len() });
+    var rows = existing.rows;
+    var i = existing.remaining_turns;
     while i > 0 && rows.len() < needed {
         i = i - 1;
         let turn = turns.get(i).unwrap();
@@ -1040,7 +1094,7 @@ flow transcript(desk: Desk, width: usize, needed: usize) -> TranscriptRows {
         }).collect();
         rows = [heading].extend(body).push(ChatRow { text = "", speaker = false, model }).extend(rows);
     }
-    return TranscriptRows { rows, complete = i == 0 };
+    return TranscriptRows { rows, remaining_turns = i };
 }
 
 flow picker_view(input: Painter, desk: Desk, x: usize, top: usize, width: usize, height: usize) -> Painter {
@@ -1145,15 +1199,10 @@ public flow conversation(
     }
     let top: usize = 5;
     let capacity = size.rows - top - 4;
-    let rows = if activity {
-        wrapped(lines.push(partial), width).iter().map(text => ChatRow {
-            text, speaker = false, model = false
-        }).collect()
-    } else {
-        match transcript_cache {
-            Some(cache) => cache.layout.rows,
-            None() => transcript(desk, if width > 94 { 94 } else { width }, capacity + scroll).rows,
-        }
+    let rows = match transcript_cache {
+        Some(cache) => cache.layout.rows,
+        None() => if activity { activity_rows(lines, partial, width) }
+            else { transcript(desk, if width > 94 { 94 } else { width }, capacity + scroll).rows },
     };
     let max_scroll = if rows.len() > capacity { rows.len() - capacity } else { 0 };
     let offset = if scroll > max_scroll { max_scroll } else { scroll };
@@ -1167,13 +1216,7 @@ public flow conversation(
         painter.put(x, top + 1, clipped("What would you like to work on?", width), palette.secondary);
     }
     for (index, row) in rows.iter().skip(start).take(end - start).enumerate() {
-        let color = if row.speaker {
-            if row.model { palette.jade } else { palette.copper }
-        } else if activity && std.text.starts_with(row.text, "[ERROR") {
-            palette.failed
-        } else {
-            palette.ink
-        };
+        let color = row_color(row, activity, palette);
         painter.put(x, top + index, row.text, color, "49", row.speaker);
     }
     painter.horizontal(x, size.rows - 4, width, palette.rule);
@@ -1226,20 +1269,6 @@ public flow point(desk: Desk, size: Size, x: usize, y: usize, ready: bool) -> (D
         return navigate(desk, KeyCode.Char('r'), true, ready);
     }
     return (desk, Action.Pass);
-}
-
-public flow scroll_limit(desk: Desk, size: Size, lines: Array<string>, partial: string, requested: usize,
-    transcript_cache: Option<TranscriptCache> = None()) -> usize {
-    if size.columns < 64 || size.rows < 18 { return 0; }
-    let width = size.columns - (if size.columns >= 100 { 31 } else { 22 });
-    let capacity = size.rows - 9;
-    let rows = if desk.pane == Pane.Activity { wrapped(lines.push(partial), width).len() }
-        else { match transcript_cache {
-            Some(cache) => cache.layout.rows.len(),
-            None() => transcript(desk, if width > 94 { 94 } else { width }, capacity + requested).rows.len(),
-        } };
-    let maximum = if rows > capacity { rows - capacity } else { 0 };
-    return if requested > maximum { maximum } else { requested };
 }
 
 public flow agent_at(scene: Scene, state: Dashboard, size: Size, x: usize, y: usize) -> Option<string> {

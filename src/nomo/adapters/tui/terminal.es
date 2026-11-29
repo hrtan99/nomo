@@ -10,6 +10,18 @@ public flow wheel(kind: std.terminal.MouseKind) -> Option<i32> {
     };
 }
 
+// Display the first wheel event immediately, then share the cost of a frame
+// across a small batch while the terminal has more input ready.
+public flow frame_limit(event: std.terminal.TerminalEvent, scrolling: bool, previous: usize) -> usize {
+    return match event {
+        std.terminal.TerminalEvent.Mouse(mouse) => match mouse.kind {
+            std.terminal.MouseKind.Scroll { columns, rows } => if scrolling { 8 } else { 1 },
+            _ => previous,
+        },
+        _ => previous,
+    };
+}
+
 // The VT profile owns a normal shell terminal with mouse reporting initially off.
 // Use SGR drag reporting directly, without a DECRQM capability-query round trip.
 // Etas still decodes every event; close and the launcher release reporting.

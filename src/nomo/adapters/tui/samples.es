@@ -3,6 +3,8 @@ module nomo.adapters.tui.samples;
 import nomo.adapters.tui.state.Dashboard;
 import nomo.adapters.tui.workspace.{Action, Choice, Desk, Pane, Turn, empty};
 
+public let ActivityLines = ["Offline demo. Open a real project with ./gui/run PATH."];
+
 flow conversation(desk: Desk, item: Choice) -> Desk {
     let turns = match item.id {
         "reading-1" => [
@@ -53,8 +55,9 @@ public flow apply(desk: Desk, dashboard: Dashboard, action: Action) -> (Desk, Da
     }
 }
 
-public flow render(desk: Desk, dashboard: Dashboard, size: nomo.adapters.tui.view.Size, colors: nomo.adapters.tui.theme.Palette, scroll: usize = 0) -> string {
+public flow render(desk: Desk, dashboard: Dashboard, size: nomo.adapters.tui.view.Size, colors: nomo.adapters.tui.theme.Palette, scroll: usize = 0,
+    cache: Option<nomo.adapters.tui.view.TranscriptCache> = None()) -> string {
     return nomo.adapters.tui.view.conversation(dashboard, desk, size,
-        ["Offline demo. Open a real project with ./gui/run PATH."], "",
-        "", "", "DEMO   ·   Tab for agent topology", scroll, 0, colors);
+        ActivityLines, "",
+        "", "", "DEMO   ·   Tab for agent topology", scroll, 0, colors, cache);
 }
