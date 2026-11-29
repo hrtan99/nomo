@@ -697,5 +697,102 @@
       "config/nomo-gui-compose.yaml": "b195fbe0924debc29f4f70a1a957bb8beddecf6463353e43f5906f05efc90c3d",
       "tests/gui_terminal_probe.py": "d9802336cf6ccecaca485d0aed8c0fbd521adb4f863a5e9fcbb4c6204961dfa6"
     }
+  },
+  "persistent_startup_cache": {
+    "date": "2026-11-29",
+    "sdk": "Etas 0.26.4 / std 0.12.2",
+    "startup": {
+      "uncached": {
+        "first_frame_s": 3.045,
+        "ready_s": 22.165,
+        "engine_after_frame_s": 19.12,
+        "restored_messages": 2
+      },
+      "cold": {
+        "first_frame_s": 3.306,
+        "ready_s": 23.801,
+        "engine_after_frame_s": 20.495,
+        "restored_messages": 2
+      },
+      "warm": {
+        "first_frame_s": 0.582,
+        "ready_s": 17.123,
+        "engine_after_frame_s": 16.541,
+        "restored_messages": 2
+      },
+      "requests": {
+        "external_provider": 0,
+        "model": 0
+      },
+      "cache": {
+        "bytes": 112790125
+      }
+    },
+    "native_warm_status_profile_s": {
+      "cli.run.total": 17.304,
+      "frontend.check": 15.178,
+      "interpreter.eval": 0.266
+    },
+    "models": {
+      "models": {
+        "exit": 0,
+        "terminal_modes_restored": true,
+        "local_work_settled": true,
+        "capability_queries": 0,
+        "screen_clears_confined_to_alternate": true,
+        "models_requested": [
+          "model-a",
+          "model-b"
+        ],
+        "custom_model_selected": "model-c",
+        "draft_preserved": true,
+        "conversation_preserved": true,
+        "text_envelope_unwrapped": true,
+        "requested_json_preserved": true
+      },
+      "requests": {
+        "local_provider": 2,
+        "external_provider": 0
+      },
+      "resources": {
+        "memory.max": "4294967296\n",
+        "memory.peak": "2356457472\n",
+        "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n"
+      }
+    },
+    "minimal_agent_reproduction": [
+      {
+        "run": 1,
+        "profile_total_s": 0.742,
+        "entry_cache_hit": 0,
+        "model_requests": 0
+      },
+      {
+        "run": 2,
+        "profile_total_s": 0.722,
+        "entry_cache_hit": 0,
+        "model_requests": 0
+      }
+    ],
+    "upstream_issue": "https://github.com/etas-project/etas-frontend/issues/107",
+    "scope": "Single observations using two synthetic saved messages, fresh GUI processes and no external model requests. GUI first-frame preparation benefits from its persisted checked-run cache. Native engine startup remains slow because the upstream full entry cache excludes reachable frozen agent boundaries. This does not claim the end-to-end startup issue is resolved.",
+    "evidence": [
+      "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-startup-9c_37ydq",
+      "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-qwaj3ura",
+      "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-agent-cache-repro-jdkk_bwd"
+    ],
+    "source_sha256": {
+      "scripts/nomo": "837e33744faf79964c296bf9491c739c1b1e20623d3944cebfdb470ab596dd22",
+      "scripts/gui-terminal-transport": "1b86511484419860d3cbd9bb1d79b5db02ab97ce84c9e1e89eb764e0f3d93b5f",
+      "gui/run": "aca59dbca90a66cb5f26442c5243fedeb479f65937ac8c1a4b0ce09378441bff",
+      "config/nomo-gui-compose.yaml": "5cce4fb84d54303db0e74a4970ee508271a3824f2310ed88f10be129e631d5e2",
+      "tests/gui_terminal_probe.py": "331d2255f66cace8417082114bcee4ea67f9a56e09a49fb467b3c0c70d8a6eff"
+    },
+    "demo_snapshot": {
+      "outcome": "passed",
+      "path": "/private/tmp/nomo-gui-demo-cache-final.ansi",
+      "invoking_user_cache_mount": true,
+      "macos_bash_empty_argument_array": "fixed"
+    }
   }
 }

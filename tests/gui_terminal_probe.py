@@ -50,7 +50,7 @@ class Model(BaseHTTPRequestHandler):
 
 
 class Terminal:
-    def __init__(self, name, flow, args, environment=None):
+    def __init__(self, name, flow, args, environment=None, command=None, cwd='/workspace'):
         self.name = name
         self.master, self.slave = pty.openpty()
         fcntl.ioctl(self.slave, termios.TIOCSWINSZ, struct.pack('HHHH', 48, 132, 0, 0))
@@ -58,12 +58,14 @@ class Terminal:
         self.data = bytearray()
         self.queries = 0
         self.keyboard_queries = 0
-        command = [CLI, '--no-config', '--cache', 'read-write', '--cache-root', '/proof/cache',
+        if command is None:
+            command = [CLI, '--no-config', '--cache', 'read-write', '--cache-root', '/proof/cache',
                    'run', '/workspace/gui', '--flow', flow, '--profile', 'live' if flow == 'live' else 'preview',
                    '--allow-effects', '--trace-out', '/proof/' + name + '.trace.json', '--args', *args]
-        if flow == 'live': command = ['/bin/bash', '/workspace/scripts/gui-terminal-transport', *command]
+            if flow == 'live': command = ['/bin/bash', '/workspace/scripts/gui-terminal-transport', *command]
+        self.started = time.monotonic()
         self.process = subprocess.Popen(command, stdin=self.slave, stdout=self.slave, stderr=self.slave,
-                                        cwd='/workspace', env=dict(os.environ, TERM='xterm-256color', **(environment or {})))
+                                        cwd=cwd, env=dict(os.environ, TERM='xterm-256color', **(environment or {})))
 
     def pump(self, seconds=0.1):
         if select.select([self.master], [], [], seconds)[0]:
@@ -395,11 +397,13 @@ def inside(mode):
 
 
 def host(mode):
+    if mode == 'startup':
+        return startup()
     if mode in ('launcher', 'interrupt'):
         return launcher(mode == 'interrupt')
     root = Path(__file__).resolve().parents[1]
     evidence = Path(tempfile.mkdtemp(prefix='nomo-gui-acceptance-'))
-    for name in ['project', 'state', 'control', 'proof']:
+    for name in ['project', 'state', 'control', 'proof', 'cache']:
         (evidence / name).mkdir()
     (evidence / 'project/note.txt').write_text('unicode-file: 鹈鹕 café\n')
     uid, gid = os.getuid(), os.getgid()
@@ -411,6 +415,7 @@ def host(mode):
     for cache in ['/workspace/.etas', '/workspace/gui/.etas']:
         command += ['--tmpfs', f'{cache}:rw,nosuid,nodev,noexec,size=16m,uid={uid},gid={gid},mode=0700']
     mounts = [(root, '/workspace', True), (evidence / 'project', '/project', False),
+              (evidence / 'cache', '/native-code-cache', False),
               (evidence / 'state', '/native-state', False), (evidence / 'control', '/native-launch', False),
               (evidence / 'proof', '/proof', False), (evidence / 'proof', '/native-evidence', False)]
     for source, target, readonly in mounts:
@@ -420,6 +425,55 @@ def host(mode):
                 'nomo-dev:ubuntu-26.04-arm64', 'python3', '/workspace/tests/gui_terminal_probe.py', '--inside', mode]
     print(f'Evidence: {evidence}', flush=True)
     return subprocess.call(command)
+
+
+def startup():
+    global OUT
+    root = Path(__file__).resolve().parents[1]
+    OUT = evidence = Path(tempfile.mkdtemp(prefix='nomo-gui-startup-'))
+    for name in ['project', 'state', 'cache']:
+        (evidence / name).mkdir()
+    packet = {'format': 'nomo-native-conversation-1',
+              'session': {'id': 'source', 'workspace': 'synthetic', 'title': 'Small saved conversation', 'metadata': '{}'},
+              'events': [{'id': '0', 'role': 'user', 'name': '', 'text': 'Keep my short request.'},
+                         {'id': '1', 'role': 'assistant', 'name': '', 'text': 'Two saved messages · 鹈鹕 café.'}]}
+    (evidence / 'project/history.json').write_text(json.dumps(packet, ensure_ascii=False))
+    print(f'Evidence: {evidence}', flush=True)
+    for name, mode, args in [('uncached', 'off', ['--import', 'history.json']),
+                             ('cold', 'read-write', ['--latest']), ('warm', 'read-write', ['--latest'])]:
+        ui = Terminal(name, 'live', [], environment={
+            'MINIMAX_API_KEY': 'synthetic-unused', 'NOMO_MODEL_API_KEY_FILE': '', 'NOMO_MODEL_API_KEY': '',
+            'NOMO_MODEL_BASE_URL': 'http://127.0.0.1:1/v1', 'NOMO_MODEL_ALLOW_PRIVATE': 'true',
+            'NOMO_GUI_CACHE_DIR': str(evidence / 'cache'), 'NOMO_GUI_COMPILE_CACHE': mode,
+            'NOMO_NATIVE_STATE': str(evidence / 'state'), 'NOMO_GUI_TRACE': '1'},
+            command=[str(root / 'gui/run'), str(evidence / 'project'), *args], cwd=root)
+        try:
+            ui.wait('n o m o')
+            frame = time.monotonic() - ui.started
+            ui.wait('READY')
+            ready = time.monotonic() - ui.started
+            ui.wait('Two saved messages · 鹈鹕 café.')
+            ui.send(b'\x11')
+            deadline = time.monotonic() + 60
+            while ui.process.poll() is None and time.monotonic() < deadline: ui.pump()
+            assert ui.process.wait(timeout=5) == 0
+            ui.pump(0)
+            assert termios.tcgetattr(ui.slave) == ui.before
+            assert b'\x1b[?1049l' in ui.data
+            record(name, {'first_frame_s': round(frame, 3), 'ready_s': round(ready, 3),
+                          'engine_after_frame_s': round(ready - frame, 3), 'restored_messages': 2})
+        finally:
+            ui.close()
+    runs = list((evidence / 'state/traces').glob('run-*'))
+    for run in runs:
+        for name in ['trace.json', 'gui.trace.json']:
+            trace = json.loads((run / name).read_text())
+            assert trace['outcome']['kind'] == 'completed', trace['outcome']
+            assert not any(event.get('request_kind') == 'model' for event in trace['events'])
+    record('requests', {'external_provider': 0, 'model': 0})
+    record('cache', {'bytes': sum(p.stat().st_size for p in (evidence / 'cache').rglob('*') if p.is_file())})
+    assert STAGES['warm']['first_frame_s'] < STAGES['uncached']['first_frame_s'] / 2, 'GUI checked-run cache was not reused'
+    return 0
 
 
 def launcher(interrupt=False):
@@ -440,7 +494,7 @@ def launcher(interrupt=False):
         stdin=ui.slave, stdout=ui.slave, stderr=ui.slave,
         env=dict(os.environ, TERM='xterm-256color', MINIMAX_API_KEY='synthetic-unused',
                  NOMO_MODEL_BASE_URL='http://127.0.0.1:1/v1', NOMO_MODEL_ALLOW_PRIVATE='true',
-                 NOMO_NATIVE_STATE=str(evidence / 'state'), NOMO_GUI_TRACE='1'))
+                 NOMO_NATIVE_STATE=str(evidence / 'state'), NOMO_GUI_CACHE_DIR=str(evidence / 'cache'), NOMO_GUI_TRACE='1'))
     try:
         ui.wait('READY')
         record('typing_launcher', typing(ui))

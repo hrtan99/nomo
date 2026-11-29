@@ -5,6 +5,18 @@ It opens a project, sends prompts, displays the application's output and forward
 manual answers to its existing approval and conversation-selection prompts.
 Conversation state remains in Nomo's existing native SQLite store.
 
+Startup retains Etas compilation artifacts across launches, project switches and
+model switches. Both the frontend cache and the SDK's checked-run cache live in
+`${XDG_CACHE_HOME:-~/.cache}/nomo/etas-0.26.4`; set `NOMO_GUI_CACHE_DIR` to relocate
+them. The SDK validates source and toolchain identities before reuse. The first
+launch after a source/toolchain change still prepares the interface. Etas 0.26.4
+can reuse the GUI's checked program, but excludes reachable frozen agent calls
+from its full run-entry cache. The native engine therefore still repeats its
+compiler preparation; this is separate from reading conversation history.
+This remaining limitation is tracked in [etas-frontend#107](https://github.com/etas-project/etas-frontend/issues/107).
+These artifacts are separate from conversation state. For diagnostics,
+`NOMO_GUI_COMPILE_CACHE=off` disables reuse.
+
 ![Nomo project and session workbench](workspace-preview.png)
 
 ## Start
@@ -214,6 +226,7 @@ python3 tests/gui_terminal_probe.py demo
 python3 tests/gui_terminal_probe.py live
 python3 tests/gui_terminal_probe.py recovery  # provider HTTP 402 and explicit recovery
 python3 tests/gui_terminal_probe.py models    # model switching and readable text envelopes
+python3 tests/gui_terminal_probe.py startup   # uncached/cold/warm launch with two saved messages
 python3 tests/gui_terminal_probe.py launcher   # /open approval and folder handoff
 python3 tests/gui_terminal_probe.py interrupt  # launcher termination cleanup
 ```

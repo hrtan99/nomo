@@ -93,6 +93,11 @@ task_traces="${NOMO_NATIVE_TRACE_ROOT:-$NOMO_NATIVE_STATE/traces}"
 mkdir -p -- "$task_traces"
 task_traces="$(cd -- "$task_traces" && pwd -P)"
 export NOMO_NATIVE_UID="$(id -u)" NOMO_NATIVE_GID="$(id -g)"
+if [[ "$task_gui" == true ]]; then
+  task_cache="${NOMO_GUI_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/nomo/etas-0.26.4}"
+  mkdir -p -- "$task_cache"
+  export NOMO_GUI_CACHE_DIR="$(cd -- "$task_cache" && pwd -P)"
+fi
 while true; do
   if [[ "$task_project" == "~/"* ]]; then task_project="$HOME/${task_project:2}"; fi
   export NOMO_NATIVE_WORKSPACE="$(cd -- "$task_project" && pwd -P)"
@@ -128,7 +133,8 @@ while true; do
       --file "$task_root/config/nomo-gui-compose.yaml" \
       run --rm --name "$task_gui_container" --no-deps --pull never --tty=true dev \
       /bin/bash /workspace/scripts/gui-terminal-transport \
-      /home/nomo/.cargo/etas-0264-release/install/bin/etas --no-config --cache off \
+      /home/nomo/.cargo/etas-0264-release/install/bin/etas --no-config \
+      --cache "${NOMO_GUI_COMPILE_CACHE:-read-write}" --cache-root /native-code-cache/gui \
       run /workspace/gui --flow live --profile live --allow-effects \
       ${task_gui_trace[@]+"${task_gui_trace[@]}"} \
       --args --workspace "$NOMO_NATIVE_WORKSPACE" "$@")
