@@ -27,3 +27,6 @@ services:
         target: /native-launch
         bind:
           create_host_path: false
+volumes:
+  cargo-cache:
+    external: true

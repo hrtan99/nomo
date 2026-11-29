@@ -114,7 +114,7 @@ while true; do
     if [[ "${NOMO_GUI_TRACE:-0}" == 1 ]]; then task_gui_trace=(--trace-out /native-evidence/gui.trace.json); fi
     # GUI and application each own their terminal. The application keeps its
     # storage and approval profile; both use the selected official SDK.
-    task_command=(docker compose --project-name nomo-native --env-file /dev/null \
+    task_command=(docker compose --project-name nomo-gui --env-file /dev/null \
       --file "$task_root/compose.yaml" \
       --file "$task_root/config/etas-0264-official-compose.yaml" \
       --file "$task_root/config/local-tryout-compose.yaml" \

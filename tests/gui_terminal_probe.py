@@ -43,7 +43,6 @@ class Model(BaseHTTPRequestHandler):
 class Terminal:
     def __init__(self, name, flow, args, environment=None):
         self.name = name
-        self.probe = 'query' if flow == 'live' else 'vt'
         self.master, self.slave = pty.openpty()
         fcntl.ioctl(self.slave, termios.TIOCSWINSZ, struct.pack('HHHH', 48, 132, 0, 0))
         self.before = termios.tcgetattr(self.slave)
@@ -62,19 +61,11 @@ class Terminal:
             try: value = os.read(self.master, 65536)
             except OSError: return
             self.data.extend(value)
-            # Live mode negotiates bracketed paste; demo uses explicit VT
-            # and must work without any peer capability replies.
+            # Both entries must open on a terminal that sends no mode or
+            # keyboard capability replies, including through Docker attach.
             queries = list(re.finditer(rb'\x1b\[\?(\d+)\$p', self.data))
-            if self.probe == 'vt':
-                assert not queries and b'\x1b[?u' not in self.data, 'VT mode sent capability probes'
-            for query in queries[self.queries:]:
-                mode = query.group(1)
-                os.write(self.master, b'\x1b[?' + mode + (b';1$y' if mode == b'25' else b';2$y'))
+            assert not queries and b'\x1b[?u' not in self.data, 'VT mode sent capability probes'
             self.queries = len(queries)
-            keyboard_queries = self.data.count(b'\x1b[?u')
-            if keyboard_queries > self.keyboard_queries:
-                os.write(self.master, b'\x1b[?0u')
-                self.keyboard_queries = keyboard_queries
             (OUT / (self.name + '.ansi')).write_bytes(self.data)
 
     def wait(self, marker, start=0, timeout=120):
@@ -282,7 +273,6 @@ def launcher(interrupt=False):
         (evidence / name).mkdir()
     ui = object.__new__(Terminal)
     ui.name = 'launcher'
-    ui.probe = 'query'
     ui.master, ui.slave = pty.openpty()
     fcntl.ioctl(ui.slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
     ui.before = termios.tcgetattr(ui.slave)
@@ -325,6 +315,8 @@ def launcher(interrupt=False):
         ui.process.wait(timeout=5)
         ui.pump(0)
         assert ui.process.returncode == (143 if interrupt else 0), ui.process.returncode
+        assert b'was created for project' not in ui.data, 'shared SDK volume treated as project-owned'
+        assert b'Found orphan containers' not in ui.data, 'GUI shares the resident worker project'
         assert termios.tcgetattr(ui.slave) == ui.before
         runs = list((evidence / 'state/traces').glob('run-*'))
         for run in runs:
@@ -339,7 +331,8 @@ def launcher(interrupt=False):
                     assert report['outcome']['kind'] == 'completed', report['outcome']
                     assert report['termination']['local_work_settled']
         result = {'exit': ui.process.returncode, 'host_terminal_restored': True,
-                  'containers_removed': True, 'project_handoff': not interrupt, 'external_requests': 0}
+                  'containers_removed': True, 'project_handoff': not interrupt, 'external_requests': 0,
+                  'capability_queries': ui.queries + ui.keyboard_queries, 'compose_warnings': 0}
         (evidence / 'result.json').write_text(json.dumps(result, indent=2))
         print(result, flush=True)
         return 0

@@ -93,8 +93,8 @@
     "managed_owner_model": "https://github.com/etas-project/etas-interpreter/issues/127"
   },
   "known_limits": {
-    "iterm2_ppp": "Exact emulator rendering not reproduced; demo emits none of the suspected query sequences.",
-    "live_probe": "Live entry retains capability negotiation for bracketed paste; default 200 ms, missing required replies stop before painting.",
+    "iterm2_ppp": "Exact emulator rendering not reproduced. Demo and live entries emit no DECRQM or keyboard capability queries.",
+    "live_probe": "Both entries use VT policy and open without mode or keyboard replies. The SDK leaves optional paste, focus and enhanced keyboard modes unconfirmed; injected paste marker decoding is verified.",
     "fresh_host_pty": "Stored output is readable; live handles are not reconnectable from a fresh Host."
   },
   "previous_sdk_evidence": {
@@ -400,5 +400,63 @@
       "tests/gui_terminal_probe.py": "6750e1d25596ac70f7f360fda81b9017fad3d3c0dce6a49b4162d983d456b29d",
       "tests/managed_terminal_probe.py": "166367a3befe25244766e8a8a9ecf46c04eba2607ceacb1d50110994b3c85f5b"
     }
+  },
+  "startup_compatibility_update": {
+    "date": "2026-11-29",
+    "live": {
+      "live": {
+        "exit": 0,
+        "terminal_modes_restored": true,
+        "local_work_settled": true,
+        "capability_queries": 0,
+        "screen_clears_confined_to_alternate": true
+      },
+      "restored": {
+        "exit": 0,
+        "terminal_modes_restored": true,
+        "local_work_settled": true,
+        "capability_queries": 0,
+        "screen_clears_confined_to_alternate": true
+      },
+      "requests": {
+        "local_provider": 1,
+        "external_provider": 0
+      },
+      "resources": {
+        "memory.max": "4294967296\n",
+        "memory.peak": "2265989120\n",
+        "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n"
+      }
+    },
+    "launcher": {
+      "exit": 0,
+      "host_terminal_restored": true,
+      "containers_removed": true,
+      "project_handoff": true,
+      "external_requests": 0,
+      "capability_queries": 0,
+      "compose_warnings": 0
+    },
+    "interrupt": {
+      "exit": 143,
+      "host_terminal_restored": true,
+      "containers_removed": true,
+      "project_handoff": false,
+      "external_requests": 0,
+      "capability_queries": 0,
+      "compose_warnings": 0
+    },
+    "evidence": [
+      "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-u6wu4vm4",
+      "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-launcher-zcr0g7en",
+      "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-launcher-8ip939dw"
+    ],
+    "source_sha256": {
+      "gui/etas.toml": "7e1c0eef327c34745affcbefbdf2ef6206bae4bad2466210260b7bd5d20f05b8",
+      "scripts/nomo": "a23344538ebf518e678136c049affb3a7b45e1cd4e12857019a2c3f1f75369e9",
+      "config/nomo-native-compose.yaml": "e4afbbef857c4f4f8d64026a032d1ddc36da7ef2245e29e80e5b04f0a9cb965a",
+      "tests/gui_terminal_probe.py": "7c8aa12431b4972c18f82b2df423918c4cb965c85abbdd7542c014062093f646"
+    },
+    "policy": "Both entries use VT. Test peers send no mode or keyboard replies. Shared SDK volume is external. GUI Compose project is nomo-gui."
   }
 }

@@ -34,6 +34,7 @@ module = "gui.main"
 flow = "interactive"
 
 [runtime.profiles.live.terminal]
+probe = "vt"
 allow = ["open", "close", "size", "read_event", "write", "flush"]
 
 [runtime.profiles.live.command]

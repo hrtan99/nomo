@@ -70,7 +70,7 @@ its requested answer. The GUI never generates approval answers.
 | Ctrl+L | Toggle run activity, including command results and tool output |
 | Enter | Send prompt or answer the current native input request |
 | Shift+Enter | Insert a newline, when supported by the terminal's keyboard protocol |
-| Paste | Keep multiline text as one draft; Enter submits it |
+| Bracketed paste | Keep multiline text as one draft when the terminal supplies paste markers; Enter submits it |
 | Left / Right, Home / End | Move the draft caret; Unicode grapheme boundaries are preserved |
 | Backspace / Delete, Ctrl+U | Edit the draft or clear it |
 | Tab | Switch between conversation and topology |
@@ -172,9 +172,10 @@ python3 tests/gui_terminal_probe.py launcher   # /open approval and folder hando
 python3 tests/gui_terminal_probe.py interrupt  # launcher termination cleanup
 ```
 
-The test driver uses real terminal handles. Demo mode exercises light and dark background replies and verifies that the VT
-profile skips keyboard and mode probes. Live mode checks themed conversation and topology views and negotiates
-bracketed paste with the synthetic terminal. `live` opens a synthetic project, reads a Unicode file, answers a native
+The test driver uses real terminal handles. Both entries run without any mode
+or keyboard capability replies. Demo mode exercises light and dark background
+replies. Live mode checks themed conversation and topology views, and supplies
+bracketed paste markers to verify decoding. `live` opens a synthetic project, reads a Unicode file, answers a native
 command approval, selects a saved conversation, submits a multiline prompt to a
 local synthetic HTTP provider, exits, and starts a new process to read the saved
 history. Docker networking is disabled; no real provider credentials are read.
@@ -207,15 +208,21 @@ Ctrl+Q in the real entry reset colors and close the native terminal, restoring
 the caller's screen and terminal modes. Clear-screen operations occur only in
 the alternate buffer; exported snapshots intentionally remain ordinary output.
 
-The demo uses the official profile setting `probe = "vt"`: it sends no DECRQM
+Both entries use the official profile setting `probe = "vt"`: they send no DECRQM
 or keyboard capability queries and pairs alternate-screen entry with restoration.
 This targets terminals such as iTerm2 that support DEC 1049, starting on the
 primary screen with a visible cursor. It removes the query bytes suspected in
 the reported `ppp`; the exact iTerm2 rendering was not reproduced locally.
 
-The real conversation profile retains capability queries so that bracketed
-multiline paste and extended keyboard input can be enabled. Etas 0.26.3+ queries
-requested features, waits up to 200 ms by default, and distinguishes missing
-replies (`Unconfirmed`) from known unsupported modes. Both profiles require the
-alternate screen before painting. These changes are documented in
+Etas 0.26.4 leaves optional bracketed-paste, focus and extended-keyboard modes
+unconfirmed with this profile. Automatic enabling of those modes still needs
+upstream support for terminals that omit query replies. The existing decoder
+accepts bracketed paste and extended keys when supplied by the terminal.
+Both profiles require the alternate screen before painting. The screen ownership
+behavior is documented in
 [upstream issue #73](https://github.com/etas-project/etas-core/issues/73).
+
+The native launcher mounts the installed SDK volume as external. GUI containers
+use Compose project `nomo-gui`; resident CLI workers use `nomo-native`. The two
+entries share saved state and the SDK without treating each other's containers
+as orphans.

@@ -44,15 +44,16 @@ The std 0.12.2 default now requires the alternate screen, so Nomo uses
 `std.terminal.open()` directly. Both entries reset colors and close the terminal
 before returning to the shell. No full-screen drawing precedes successful open.
 
-The demo profile selects `probe = "vt"`, assuming DEC 1049 support and an initial
+Both profiles select `probe = "vt"`, assuming DEC 1049 support and an initial
 primary screen with a visible cursor. The Host sends no capability queries and
 restores those modes on close. Optional paste/focus/extended keyboard features
-remain unconfirmed in this mode. The real conversation profile uses capability
-queries to preserve multiline paste and extended key support. The default query
-timeout is now 200 ms; missing required replies raise `Unconfirmed` before paint.
+remain unconfirmed in this mode. With the SDK's default query profile, missing
+alternate-screen replies raise `Unconfirmed` before paint. The live entry now
+uses the same VT policy as the demo so opening a project needs no query replies.
+The terminal acceptance driver sends no mode or keyboard replies to either entry.
 [etas-core #73](https://github.com/etas-project/etas-core/issues/73) records the fix.
-The exact iTerm2 `ppp` rendering has not been reproduced locally; demo mode
-eliminates the suspected query bytes at their source.
+The exact iTerm2 `ppp` rendering has not been reproduced locally; both entries
+eliminate the suspected query bytes at their source.
 
 A runtime `MissingCheckedFact` during an artificial Error/finish shutdown boundary
 was [reported separately](https://github.com/etas-project/etas-frontend/issues/103#issuecomment-7243996750).
