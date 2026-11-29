@@ -19,11 +19,15 @@ fi
 # compile checks source/dependency/SDK fingerprints and reuses a matching image.
 # Runtime arguments, project contents and credentials do not enter this build.
 # Image reuse handles warm starts; frontend cache defaults off for frontend #109.
-"$application_cli" --no-config --format json \
+"$application_cli" --no-config \
     --cache "${NOMO_GUI_COMPILE_CACHE:-off}" --cache-root "$application_cache/compiler" \
     --profile-out "${NOMO_COMPILE_PROFILE_OUT:-$application_diagnostics/compile.profile.json}" \
     compile /workspace --flow "$application_flow" -o "$application_image" \
-    > "$application_diagnostics/compile.json"
+    > "$application_diagnostics/compile.log" || {
+        application_status=$?
+        cat "$application_diagnostics/compile.log" >&2
+        exit "$application_status"
+    }
 
 exec "$application_cli" --no-config \
     --profile-out "${NOMO_EXEC_PROFILE_OUT:-$application_diagnostics/exec.profile.json}" \
