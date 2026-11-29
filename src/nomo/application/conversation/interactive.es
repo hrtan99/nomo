@@ -398,7 +398,9 @@ impl TerminalApplication<
                 while cursor < current.next_event {
                     let message = history.message(current.id, cursor);
                     if message.role == "user" || message.role == "assistant" {
-                        messages = messages.push(message);
+                        messages = messages.push(if message.role == "assistant" {
+                            message { text = nomo.domain.conversation.answer_text(message.text) }
+                        } else { message });
                     }
                     cursor = cursor + 1;
                 }

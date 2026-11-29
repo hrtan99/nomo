@@ -379,7 +379,8 @@ public flow turn<
         archive.load(session).next_event - 1
     );
     dispatching(attempts, attempt.id);
-    let answer = perform ConversationModel.code(input);
+    let generated = perform ConversationModel.code(input);
+    let answer = generated { text = nomo.domain.conversation.answer_text(generated.text) };
     returned(attempts, publication, attempt.id, "assistant", "", answer.text, request_event);
     complete_attempt(attempts, publication, archive, attempt.id);
     perform ConversationOutput.write(answer.text);

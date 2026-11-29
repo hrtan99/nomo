@@ -11,6 +11,55 @@ import nomo.domain.settings.Settings;
 import nomo.domain.workspace.ProjectInstruction;
 import std.text.char_count;
 
+// Some compatible providers return a text block inside the final text field.
+// Recognize that protocol envelope; leave ordinary JSON answers untouched.
+flow text_block(raw: string) -> Option<string> ![] {
+    let value = match std.json.parse(raw) {
+        Ok(value) => value,
+        Err(_) => { return None(); },
+    };
+    return match value {
+        JsonValue.Object(fields) => {
+            if fields.len() == 2 && fields.get("type") == Some(JsonValue.String("text")) {
+                match fields.get("text") {
+                    Some(JsonValue.String(text)) => Some(text),
+                    _ => None(),
+                }
+            } else { None() }
+        },
+        _ => None(),
+    };
+}
+
+public flow answer_text(raw: string) -> string ![] {
+    let text = std.text.trim(raw);
+    // The affected provider also emitted this unescaped outer text wrapper.
+    match std.text.strip_prefix(text, "{\"text\": \"") {
+        Some(rest) => match std.text.strip_suffix(rest, "\"}") {
+            Some(inner) => match text_block(inner) {
+                Some(body) => { return body; },
+                None() => (),
+            },
+            None() => (),
+        },
+        None() => (),
+    }
+    match std.json.parse(text) {
+        Ok(JsonValue.Object(fields)) => {
+            if fields.len() == 1 {
+                match fields.get("text") {
+                    Some(JsonValue.String(inner)) => {
+                        return text_block(inner).unwrap_or(raw);
+                    },
+                    _ => (),
+                }
+            }
+        },
+        _ => (),
+    }
+    return text_block(text).unwrap_or(raw);
+}
+
 public enum TraceRole {
     User,
     Assistant,
