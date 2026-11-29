@@ -28,7 +28,9 @@ Usage: nomo [PROJECT_DIRECTORY | --root DIRECTORY] [OPTIONS]
 Use gui/run [PROJECT_DIRECTORY] for the native graphical terminal interface.
 
 Launch the Etas application. PROJECT_DIRECTORY defaults to cwd.
-Set MINIMAX_API_KEY for the configured model endpoint. Native state defaults
+Set NOMO_MODEL_API_KEY_FILE (or NOMO_MODEL_API_KEY) for a custom endpoint;
+NOMO_MODEL_NAME and NOMO_MODEL_BASE_URL select its model and URL.
+MINIMAX_API_KEY retains the default MiniMax route. Native state defaults
 to $XDG_STATE_HOME/nomo/native (or ~/.local/state/nomo/native).
 NOMO_NATIVE_STATE and NOMO_NATIVE_TRACE_ROOT select state and trace directories.
 Inside Nomo, /help lists the commands implemented by Etas.
@@ -80,6 +82,9 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 set -- ${task_arguments[@]+"${task_arguments[@]}"}
+if [[ -n "${NOMO_MODEL_API_KEY_FILE:-}" ]]; then
+  export NOMO_MODEL_API_KEY="$(< "$NOMO_MODEL_API_KEY_FILE")"
+fi
 umask 077
 task_state="${NOMO_NATIVE_STATE:-${NOMO_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/nomo}/native}"
 mkdir -p -- "$task_state"

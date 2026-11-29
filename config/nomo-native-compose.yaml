@@ -2,7 +2,8 @@ services:
   dev:
     network_mode: bridge
     environment:
-      ETAS_HOST_MODEL_API_KEY: "${MINIMAX_API_KEY:?set MINIMAX_API_KEY}"
+      ETAS_HOST_MODEL_API_KEY: "${NOMO_MODEL_API_KEY:-${MINIMAX_API_KEY:-}}"
+      ETAS_HOST_MODEL_NAME: "${NOMO_MODEL_NAME:-MiniMax-M3.1-Flash}"
       ETAS_HOST_MODEL_BASE_URL: "${NOMO_MODEL_BASE_URL:-https://api.minimax.cn/v1}"
       ETAS_HOST_MODEL_ALLOW_PRIVATE: "${NOMO_MODEL_ALLOW_PRIVATE:-false}"
       ETAS_HOST_APPROVAL: prompt

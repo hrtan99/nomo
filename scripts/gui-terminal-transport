@@ -17,16 +17,17 @@ fi
 
 # This file exists only in the container's private /tmp tmpfs. Keep credentials
 # out of Etas values, command arguments, traces and the persistent state mount.
-export MINIMAX_API_KEY="${MINIMAX_API_KEY:-${ETAS_HOST_MODEL_API_KEY:-}}"
+export MINIMAX_API_KEY="${NOMO_MODEL_API_KEY:-${MINIMAX_API_KEY:-${ETAS_HOST_MODEL_API_KEY:-}}}"
 export ETAS_HOST_MODEL_API_KEY="$MINIMAX_API_KEY"
+export ETAS_HOST_MODEL_NAME="${NOMO_MODEL_NAME:-MiniMax-M3.1-Flash}"
 export ETAS_HOST_MODEL_BASE_URL="${NOMO_MODEL_BASE_URL:-${ETAS_HOST_MODEL_BASE_URL:-https://api.minimax.cn/v1}}"
 export ETAS_HOST_MODEL_ALLOW_PRIVATE="${NOMO_MODEL_ALLOW_PRIVATE:-${ETAS_HOST_MODEL_ALLOW_PRIVATE:-false}}"
 {
     printf 'export HOME=/home/nomo CARGO_HOME=/home/nomo/.cargo PATH=/usr/local/bin:/usr/bin:/bin TERM=dumb NO_COLOR=1\n'
     export NOMO_NATIVE_MAX_TOOL_ROUNDS="${NOMO_NATIVE_MAX_TOOL_ROUNDS:-256}"
-    for variable in MINIMAX_API_KEY ETAS_HOST_MODEL_API_KEY ETAS_HOST_MODEL_BASE_URL ETAS_HOST_MODEL_ALLOW_PRIVATE NOMO_NATIVE_MAX_TOOL_ROUNDS; do
+    for variable in MINIMAX_API_KEY ETAS_HOST_MODEL_API_KEY ETAS_HOST_MODEL_NAME ETAS_HOST_MODEL_BASE_URL ETAS_HOST_MODEL_ALLOW_PRIVATE NOMO_NATIVE_MAX_TOOL_ROUNDS; do
         printf 'export %s=%q\n' "$variable" "${!variable}"
     done
 } > /tmp/nomo-gui-model.env
 
-exec /usr/bin/env -u ETAS_HOST_MODEL_API_KEY -u ETAS_HOST_MODEL_BASE_URL -u ETAS_HOST_MODEL_ALLOW_PRIVATE "$@"
+exec /usr/bin/env -u ETAS_HOST_MODEL_API_KEY -u ETAS_HOST_MODEL_NAME -u ETAS_HOST_MODEL_BASE_URL -u ETAS_HOST_MODEL_ALLOW_PRIVATE "$@"

@@ -33,6 +33,10 @@ mkdir -p ~/Projects/nomo-test
 ./scripts/nomo --help
 ```
 
+Custom providers use `NOMO_MODEL_API_KEY_FILE` or `NOMO_MODEL_API_KEY` together
+with `NOMO_MODEL_BASE_URL` and `NOMO_MODEL_NAME`. The same configuration works
+in the CLI and TUI. See the [Ark Coding Plan example](gui/README.md).
+
 For example, enter:
 
 > 在这个项目中新建 index.html，制作一个鹈鹕骑自行车的响应式网页。HTML、CSS、JS 放在同一个文件，使用内联 SVG，车轮和脚踏板运动，有暂停/继续按钮，不使用外部依赖。完成后做必要检查。
