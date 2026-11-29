@@ -1,0 +1,65 @@
+{
+  "selector": "latest0264",
+  "version": "0.26.4",
+  "source_overrides": [],
+  "repositories": {
+    "cli": {
+      "repository": "etas",
+      "revision": "30d0837e77149b595715ca17afe6321d040b264e",
+      "tree": "9c8566f1dfa339090c0283d103316b10a6dcdd00",
+      "packages": [
+        "etas_cli",
+        "etas_driver",
+        "etas_package",
+        "etas_tests"
+      ]
+    },
+    "core": {
+      "repository": "etas-core",
+      "revision": "79574e057fcdfb681069cc6b18ca7d11dafb7645",
+      "tree": "18ee390fc330036f8cb222e629acbaaf922e6d1c",
+      "packages": [
+        "etas_builtin",
+        "etas_cache",
+        "etas_code",
+        "etas_core",
+        "etas_host",
+        "etas_memory_derive",
+        "etas_package_metadata",
+        "etas_std",
+        "etas_utils"
+      ]
+    },
+    "frontend": {
+      "repository": "etas-frontend",
+      "revision": "9bc454c6e65e7d858e669ab9cdb0338e73e4a87d",
+      "tree": "f1ebf23a71dd9cb63749f7377886afcf57d77979",
+      "packages": [
+        "etas_effects",
+        "etas_frontend",
+        "etas_hir",
+        "etas_hir_analysis",
+        "etas_syntax",
+        "etas_syntax_derive",
+        "etas_types"
+      ]
+    },
+    "interpreter": {
+      "repository": "etas-interpreter",
+      "revision": "c8165aaf5aeb611b944d3b9d8a4fee7b084ff9c7",
+      "tree": "2737a1430edce94c1811a8e06439484352a7e486",
+      "packages": [
+        "etas_interpreter"
+      ]
+    }
+  },
+  "cache_root": "etas-0264-release",
+  "build_target": "etas-0230/target",
+  "source": "Official CLI 30d0837 and its exact unmodified lock graph; std 0.12.2. Build: 8 CPU / 10 GiB / eight Cargo jobs. Runtime: 4 CPU / 4 GiB / 256 PIDs.",
+  "installed_sdk": true,
+  "build_profile": "release",
+  "cargo_lock_sha256": "7a30a3af3b43eeb90b16a8ecb13d08046657d601d7f850d4e4360db7ee69441e",
+  "verified_seed_binary_sha256": "0c6bd257867820821c8fc3bc0646414726e3ad51b844e503e2155aaf128b2e9e",
+  "installed_binary": "etas-0264-release/install/bin/etas",
+  "sdk_prefix": "etas-0264-release/install"
+}

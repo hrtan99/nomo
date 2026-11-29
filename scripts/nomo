@@ -97,12 +97,12 @@ while true; do
   set +e
   task_command=(docker compose --project-name nomo-native --env-file /dev/null \
     --file "$task_root/compose.yaml" \
-    --file "$task_root/config/etas-0262-official-compose.yaml" \
+    --file "$task_root/config/etas-0264-official-compose.yaml" \
     --file "$task_root/config/local-tryout-compose.yaml" \
     --file "$task_root/config/nomo-native-launch-compose.yaml" \
     --file "$task_root/config/nomo-native-compose.yaml" \
     run --rm --no-deps --pull never --tty=true dev \
-    /home/nomo/.cargo/etas-0262-release/install/bin/etas run /workspace \
+    /home/nomo/.cargo/etas-0264-release/install/bin/etas run /workspace \
     --flow native_project --profile nomo-native --allow-effects \
     --max-tool-rounds "${NOMO_NATIVE_MAX_TOOL_ROUNDS:-256}" \
     --trace-out /native-evidence/trace.json \
@@ -116,14 +116,14 @@ while true; do
     # storage and approval profile; both use the selected official SDK.
     task_command=(docker compose --project-name nomo-native --env-file /dev/null \
       --file "$task_root/compose.yaml" \
-      --file "$task_root/config/etas-0262-official-compose.yaml" \
+      --file "$task_root/config/etas-0264-official-compose.yaml" \
       --file "$task_root/config/local-tryout-compose.yaml" \
       --file "$task_root/config/nomo-native-launch-compose.yaml" \
       --file "$task_root/config/nomo-native-compose.yaml" \
       --file "$task_root/config/nomo-gui-compose.yaml" \
       run --rm --name "$task_gui_container" --no-deps --pull never --tty=true dev \
       /bin/bash /workspace/scripts/gui-terminal-transport \
-      /home/nomo/.cargo/etas-0262-release/install/bin/etas --no-config --cache off \
+      /home/nomo/.cargo/etas-0264-release/install/bin/etas --no-config --cache off \
       run /workspace/gui --flow live --profile live --allow-effects \
       ${task_gui_trace[@]+"${task_gui_trace[@]}"} \
       --args --workspace "$NOMO_NATIVE_WORKSPACE" "$@")

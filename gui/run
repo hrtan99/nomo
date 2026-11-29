@@ -38,6 +38,6 @@ docker run --rm ${gui_tty[@]+"${gui_tty[@]}"} --network none --cpus 4 --memory 4
     --mount type=volume,source=nomo-cargo-0230-20261126-f904fa0,target=/home/nomo/.cargo,readonly \
     -e HOME=/tmp -e CARGO_HOME=/home/nomo/.cargo -w /project \
     nomo-dev:ubuntu-26.04-arm64 \
-    /home/nomo/.cargo/etas-0262-release/install/bin/etas \
+    /home/nomo/.cargo/etas-0264-release/install/bin/etas \
     --no-config --cache off run /project --flow "$gui_flow" \
     --profile preview --allow-effects --args "${gui_arguments[@]}"

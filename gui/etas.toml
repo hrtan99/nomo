@@ -7,7 +7,7 @@ edition = "2026"
 root = "src"
 
 [dependencies]
-std = { version = ">=0.12.1" }
+std = { version = ">=0.12.2" }
 
 [runtime]
 default_profile = "preview"
@@ -17,6 +17,7 @@ mode = "local-static"
 rules = ["console=allow", "terminal=allow"]
 
 [runtime.profiles.preview.terminal]
+probe = "vt"
 allow = ["open", "close", "size", "read_event", "write", "flush"]
 
 [runtime.profiles.preview.approval]
