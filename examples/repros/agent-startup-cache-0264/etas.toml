@@ -1,0 +1,26 @@
+[package]
+name = "agent-startup-cache"
+version = "0.1.0"
+edition = "2026"
+
+[source]
+root = "src"
+
+[runtime]
+default_profile = "offline"
+
+[runtime.profiles.offline.model]
+adapter = "openai"
+model = "synthetic-unused"
+base_url = "http://127.0.0.1:1/v1"
+api_key_env = "SYNTHETIC_KEY"
+allow_private = true
+
+[runtime.profiles.offline.policy]
+mode = "local-static"
+rules = ["agentic=allow", "model=deny"]
+
+[[bin]]
+name = "agent-startup-cache"
+module = "app.main"
+flow = "main"
