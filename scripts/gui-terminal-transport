@@ -8,7 +8,7 @@ if [[ "${1:-}" == --child ]]; then
     source /tmp/nomo-gui-model.env
     rm -- /tmp/nomo-gui-model.env
     stty -echo
-    exec /home/nomo/.cargo/etas-0250-release/install/bin/etas \
+    exec /home/nomo/.cargo/etas-0262-release/install/bin/etas \
         --no-config --cache off run /workspace --flow native_gui \
         --profile nomo-native --allow-effects \
         --max-tool-rounds "${NOMO_NATIVE_MAX_TOOL_ROUNDS:-256}" \

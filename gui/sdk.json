@@ -1,40 +1,40 @@
 {
-  "path": "/home/nomo/.cargo/etas-0260-release/install/bin/etas",
-  "sha256": "1d8756d28d25ebc5577a58ab0d0ed4ee7669a7291e67ccc88e1aff68ea33be9c",
-  "version": "etas 0.26.0",
-  "seconds": 1468.342397876,
+  "path": "/home/nomo/.cargo/etas-0262-release/install/bin/etas",
+  "sha256": "0651bca4c3108badece0bfc153a002f2127421a786564b85404cbb26f0c3e9be",
+  "version": "etas 0.26.2",
+  "seconds": 1205.625380005,
   "sdk_manifest": {
-    "version": "0.12.0",
+    "version": "0.12.1",
     "toolchain_id": "etas-0.8.7-aarch64-unknown-linux-gnu-707d7e517f76",
     "native_binding_abi": "blake3:707d7e517f7661b297e7aa627a47f37c7270644e7e65c720f83cca68423f4321",
-    "artifact_hash": "blake3:890a05cdafa832dfe64a8444b2c1a0d3b7a3ff3faaa8914eacacc4f654d22d6a",
+    "artifact_hash": "blake3:10c0c80bc3919b35f07c5ab2148ebb2caad74719774289b2ccc056d143e33231",
     "std_contract": "phase1|etas.std.text.contract.v1|etas.std.text.primitive-abi.v1|etas.std.text.source.v1|unicode:17.0.0:7c74aebf116629b6:etas.std.text.unicode.v1|usize:64"
   },
-  "manifest_sha256": "467a741e7bd1f9db524d4fb7e6451899f82f987127ba770139a2342560e7f7d3",
+  "manifest_sha256": "16267f302f57c9b091598123da79d0ebfe4d66ef68339d0a3787d7286df0cc0a",
   "source": {
     "pins": {
       "cli": {
         "repository": "etas",
-        "revision": "cc995789effe6032ebb606d070f50cd911b04027",
-        "tree": "3b58090c140531ee8cdea022979434ea79bdcdad"
+        "revision": "3f17fd416c43976eb635d9250e915a87c0484355",
+        "tree": "d1a67d32b0b05b93d6d3c74286677e3047d7452f"
       },
       "core": {
         "repository": "etas-core",
-        "revision": "2fafc69297be052ea88543d760d9fab04e25fec7",
-        "tree": "2d0d879ca50e96cb2835ea1a42ec7e9d9c1edbf6"
+        "revision": "ab6448b58474e9a52ad13ea886177ecdd1ed8cbe",
+        "tree": "7d725842164429bc6f69241ed0b6c276345b3060"
       },
       "frontend": {
         "repository": "etas-frontend",
-        "revision": "c4294b900698970cc40d4e698dafdad82d52803a",
-        "tree": "e3c45068f7882d1eb306e7325ce0599f9209daa8"
+        "revision": "a5cbd5ae017ff5e21ba997f4aaefa36593035024",
+        "tree": "6485210a3474db04709e02fcf842bf7c87423690"
       },
       "interpreter": {
         "repository": "etas-interpreter",
-        "revision": "168c9dc7bfec655f358f5b860b231d6d6d9100a6",
-        "tree": "722c1a5dc4b92d6da44f3993e555a3ef5dde36f5"
+        "revision": "b8657187e447b3d043b5e84d1b55628a2ca49bc2",
+        "tree": "924aa03976863123250d5933f12291b8eb01e65a"
       }
     },
-    "lock_sha256": "220bf5ea47059ec72435903bc972dab94fccedcecbd033cd113bd04f57aec874",
+    "lock_sha256": "dc38876cc1f3b1092c8852c646e9f77ad829572632f779aeda98f06bd109db6e",
     "rustc": "rustc 1.93.1 (01f6ddf75 2026-02-11) (built from a source tarball)\nbinary: rustc\ncommit-hash: 01f6ddf7588f42ae2d7eb0a2f21d44e8e96674cf\ncommit-date: 2026-02-11\nhost: aarch64-unknown-linux-gnu\nrelease: 1.93.1\nLLVM version: 21.1.8",
     "cargo": "cargo 1.93.1 (083ac5135 2025-12-15) (built from a source tarball)",
     "source_overrides": [],
@@ -42,7 +42,7 @@
   },
   "resources": {
     "memory.max": "6442450944\n",
-    "memory.peak": "5506011136\n",
+    "memory.peak": "6186967040\n",
     "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
     "cpu.max": "400000 100000\n",
     "pids.max": "256\n"

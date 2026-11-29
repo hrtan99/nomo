@@ -4,8 +4,8 @@ set -euo pipefail
 readonly project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 label="${1:-}"
 case "$label" in
-    02413|0250) target=etas-0230 ;;
-    *) echo 'This checkout supports Etas 0.24.13 and 0.25.0 toolchains.' >&2; exit 64 ;;
+    02413|0250|0262) target=etas-0230 ;;
+    *) echo 'This checkout supports Etas 0.24.13, 0.25.0 and 0.26.2 toolchains.' >&2; exit 64 ;;
 esac
 shift
 usage() { echo "Usage: etas-${label}-official-container.sh {prepare|build|register-existing|verify}" >&2; }
