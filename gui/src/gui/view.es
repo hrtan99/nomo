@@ -997,19 +997,27 @@ flow picker_view(input: Painter, desk: Desk, x: usize, top: usize, width: usize,
     let colors = input.palette;
     let folder = desk.picker == Picker.Folder;
     let recovery = desk.picker == Picker.Recovery;
-    let title = if recovery { "Recover previous turn" } else if folder { "Open folder" }
+    let model = desk.picker == Picker.Models || desk.picker == Picker.ModelName;
+    let custom = desk.picker == Picker.ModelName;
+    let title = if model { "Choose model" } else if recovery { "Recover previous turn" } else if folder { "Open folder" }
         else if desk.picker == Picker.Projects { "Choose project" } else { "Choose session" };
     painter.put(x, top, title, colors.ink, "49", true);
-    let inset: usize = if recovery { 6 } else { 2 };
+    let inset: usize = if recovery || model { 6 } else { 2 };
+    if model {
+        painter.put(x, top + 1, clipped(desk.service, width), colors.secondary);
+        painter.put(x, top + 2, clipped("Current: " + desk.model, width), colors.jade);
+        painter.put(x, top + 3, clipped("Reloads the engine; finish live jobs before switching.", width), colors.secondary);
+        painter.put(x, top + 4, clipped("Switching keeps this conversation and your draft.", width), colors.secondary);
+    }
     if recovery {
         painter.put(x, top + 1, clipped("The previous model turn has no saved completion.", width), colors.secondary);
         painter.put(x, top + 2, clipped("Inspect Activity /runs for unfinished tool work.", width), colors.secondary);
         painter.put(x, top + 3, clipped("Enter closes this record. The outcome stays unknown.", width), colors.copper);
         painter.put(x, top + 4, clipped("Your draft stays here. Enter again to send it later.", width), colors.secondary);
     }
-    if folder {
-        painter.put(x, top + 2, "Folder path", colors.secondary);
-        painter = folder_editor(painter, desk.path, x, top + 3, width);
+    if folder || custom {
+        painter.put(x, top + (if custom { 6 } else { 2 }), if custom { "Model ID" } else { "Folder path" }, colors.secondary);
+        painter = folder_editor(painter, desk.path, x, top + (if custom { 7 } else { 3 }), width);
     } else {
         let items = choices(desk);
         let count = height - inset - 2;
@@ -1025,6 +1033,7 @@ flow picker_view(input: Painter, desk: Desk, x: usize, top: usize, width: usize,
         }
     }
     painter.put(x, top + height - 1, clipped(if recovery { "Enter close record   Esc cancel" }
+        else if model { "Enter select   Esc cancel   Ctrl+U clear" }
         else if folder { "Enter open   Esc cancel" } else { "↑↓ select   Enter open   Esc cancel" }, width), colors.copper);
     return painter;
 }
@@ -1062,7 +1071,7 @@ public flow conversation(
     painter.put(2, 5, clipped(if folder == "" { state.project } else { folder }, rail - 3), palette.ink, "49", true);
     painter.put(2, 7, "Sessions  Ctrl+S", palette.copper);
     painter.put(2, 8, clipped("+ New     Ctrl+N", rail - 3), palette.secondary);
-    let count = size.rows - 14;
+    let count = size.rows - 17;
     let active = desk.sessions.iter().position(item => item.id == desk.session).unwrap_or(0);
     let first_session = if active >= count { active + 1 - count } else { 0 };
     for (index, item) in desk.sessions.iter().enumerate().skip(first_session).take(count) {
@@ -1072,6 +1081,8 @@ public flow conversation(
             if chosen { palette.ink } else { palette.secondary },
             if chosen { palette.selected } else { "49" }, chosen);
     }
+    painter.put(2, size.rows - 6, "Model     Ctrl+P", palette.copper);
+    painter.put(2, size.rows - 5, clipped(desk.model, rail - 3), palette.ink);
     painter.put(2, size.rows - 3, "Topology  Tab", palette.secondary);
     painter.put(2, size.rows - 2, "Activity  Ctrl+L", palette.secondary);
     let active_title = desk.title + (if desk.session == "" { "" } else { "  ·  " + desk.session });
@@ -1118,7 +1129,7 @@ public flow conversation(
     painter.put(
         1,
         size.rows,
-        clipped(if state.demo { "Tab topology   Ctrl+O projects   Ctrl+S sessions   q quit" } else { "Enter send   Tab topology   PgUp/Dn scroll   Ctrl+Q quit" }, size.columns),
+        clipped(if state.demo { "Ctrl+P model   Tab topology   Ctrl+O projects   Ctrl+S sessions   q quit" } else { "Enter send   Ctrl+P model   Tab topology   PgUp/Dn scroll   Ctrl+Q quit" }, size.columns),
         palette.quiet
     );
     return painter.text.build() + live_tick(size, tick, palette);
@@ -1162,9 +1173,9 @@ public flow editor(
         return "";
     }
     var painter = Painter { palette, text = TextBuilder.new() };
-    if desk.picker == Picker.Folder {
+    if desk.picker == Picker.Folder || desk.picker == Picker.ModelName {
         let x: usize = if size.columns >= 100 { 31 } else { 22 };
-        painter = folder_editor(painter, desk.path, x, 8, size.columns - x);
+        painter = folder_editor(painter, desk.path, x, if desk.picker == Picker.ModelName { 12 } else { 8 }, size.columns - x);
     } else if desk.picker == Picker.Closed {
         painter = composer(painter, size, left, right, status, false);
     }

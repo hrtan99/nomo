@@ -325,7 +325,7 @@ public flow interactive(args: Array<string>) -> i32 {
                         focused = value;
                     },
                     Some(TerminalEvent.Paste(text)) => {
-                        if desk.picker == Picker.Folder && gui.workspace.single_line(text) {
+                        if (desk.picker == Picker.Folder || desk.picker == Picker.ModelName) && gui.workspace.single_line(text) {
                             desk = desk { path = desk.path + text };
                             redraw = true;
                         }

@@ -129,6 +129,12 @@ def demo():
     try:
         ui.wait(BACKGROUND_QUERY)
         ui.wait('Where does the reader save its position?')
+        at = ui.send(b'\x10')
+        ui.wait('Choose model', at)
+        at = ui.send(b'\x1b[B\r')
+        ui.wait('Model ID', at)
+        at = ui.send('sample-model\r')
+        ui.wait('sample-model', at)
         at = ui.send(b'\x13')
         ui.wait('Choose session', at)
         at = ui.send(b'\x1b[B\x1b[B\r')
@@ -327,9 +333,62 @@ def recovery():
         server.shutdown()
 
 
+def models():
+    server = ThreadingHTTPServer(('127.0.0.1', 0), Model)
+    server.requests = []
+    # Exact malformed outer envelope observed with the compatible provider.
+    body = 'Readable reply · 鹈鹕 café\n\n- Explore files\n- Edit code'
+    server.answer = '{"text": "' + json.dumps({'type': 'text', 'text': body}, ensure_ascii=False, separators=(',', ':')) + '"}'
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    environment = {'NOMO_MODEL_BASE_URL': f'http://127.0.0.1:{server.server_port}/v1',
+                   'NOMO_MODEL_NAME': 'model-a', 'NOMO_MODEL_CHOICES': 'model-a,model-b',
+                   'NOMO_MODEL_ALLOW_PRIVATE': 'true', 'MINIMAX_API_KEY': 'synthetic-unused'}
+    ui = Terminal('models', 'live', ['--workspace', '/project'], environment)
+    try:
+        ui.wait('READY')
+        ui.wait('Model     Ctrl+P')
+        ui.wait('model-a')
+        ui.command('Hello', 'Readable reply · 鹈鹕 café')
+        ui.wait('- Explore files')
+        ui.wait('- Edit code')
+        ui.wait('READY')
+        assert b'"type":"text"' not in ui.data and b'{"text":' not in ui.data
+        at = ui.send('saved model draft')
+        ui.wait('saved model draft▏', at)
+        at = ui.send(b'\x10')
+        ui.wait('Choose model', at)
+        ui.wait('model-b', at)
+        ui.wait(environment['NOMO_MODEL_BASE_URL'], at)
+        at = ui.send(b'\x1b[B\r')
+        ui.wait('READY', at)
+        ui.wait('model-b', at)
+        ui.wait('saved model draft▏', at)
+        ui.wait('Readable reply · 鹈鹕 café', at)
+        assert len(server.requests) == 1, 'switching the model generated a request'
+        server.answer = '{"result":"ok"}'
+        ui.command('', '{"result":"ok"}')
+        ui.wait('READY')
+        assert [item['model'] for item in server.requests] == ['model-a', 'model-b']
+        assert 'saved model draft' in json.dumps(server.requests[-1], ensure_ascii=False)
+        at = ui.send(b'\x10\x1b[B\x1b[B\r')
+        ui.wait('Model ID', at)
+        at = ui.send('model-c\r')
+        ui.wait('READY', at)
+        ui.wait('model-c', at)
+        ui.wait('{"result":"ok"}', at)
+        ui.send(b'\x11')
+        record('models', dict(ui.finish(), models_requested=['model-a', 'model-b'],
+                             custom_model_selected='model-c', draft_preserved=True,
+                             conversation_preserved=True, text_envelope_unwrapped=True,
+                             requested_json_preserved=True))
+    finally:
+        ui.close(); server.shutdown()
+    record('requests', {'local_provider': len(server.requests), 'external_provider': 0})
+
+
 def inside(mode):
     try:
-        {'demo': demo, 'live': live, 'recovery': recovery}[mode]()
+        {'demo': demo, 'live': live, 'recovery': recovery, 'models': models}[mode]()
     finally:
         record('resources', {name: (Path('/sys/fs/cgroup') / name).read_text()
                             for name in ['memory.max', 'memory.peak', 'memory.events']})

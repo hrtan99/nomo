@@ -27,8 +27,8 @@ type Frame = {
 type Recorded = { id: string, role: string, name: string, text: string };
 
 public enum Pane { Chat, Activity, Graph }
-public enum Picker { Closed, Projects, Sessions, Folder, Recovery }
-public enum Action { Pass, Handled, Open(string), Resume(string), Resolve(string), NewChat }
+public enum Picker { Closed, Projects, Sessions, Folder, Recovery, Models, ModelName }
+public enum Action { Pass, Handled, Open(string), Resume(string), Resolve(string), Model(string), NewChat }
 
 public type Desk = {
     session: string,
@@ -41,13 +41,17 @@ public type Desk = {
     pane: Pane,
     picker: Picker,
     cursor: usize,
-    path: string
+    path: string,
+    model: string,
+    service: string,
+    models: Array<string>
 };
 
 public flow empty() -> Desk {
     return Desk {
         session = "", title = "", projects = [], sessions = [], unresolved = [], turns = [], pending = "",
-        pane = Pane.Chat, picker = Picker.Closed, cursor = 0, path = ""
+        pane = Pane.Chat, picker = Picker.Closed, cursor = 0, path = "",
+        model = "demo model", service = "Offline demo", models = []
     };
 }
 
@@ -69,6 +73,11 @@ public flow receive(desk: Desk, json: string) -> Desk {
 }
 
 public flow choices(desk: Desk) -> Array<Choice> {
+    if desk.picker == Picker.Models {
+        let names = [desk.model].extend(desk.models.retain(name => name != desk.model));
+        return names.iter().map(name => Choice { id = name, title = name }).collect()
+            .push(Choice { id = "", title = "+ Enter another model ID" });
+    }
     if desk.picker == Picker.Recovery {
         return desk.unresolved;
     }
@@ -85,6 +94,9 @@ public flow single_line(value: string) -> bool {
 
 public flow navigate(desk: Desk, key: KeyCode, ctrl: bool, ready: bool) -> (Desk, Action) {
     if ready && ctrl {
+        if key == KeyCode.Char('p') {
+            return (desk { picker = Picker.Models, cursor = 0 }, Action.Handled);
+        }
         if key == KeyCode.Char('r') && !desk.unresolved.is_empty() {
             return (desk { picker = Picker.Recovery, cursor = 0 }, Action.Handled);
         }
@@ -100,11 +112,14 @@ public flow navigate(desk: Desk, key: KeyCode, ctrl: bool, ready: bool) -> (Desk
         if key == KeyCode.Escape {
             return (desk { picker = Picker.Closed }, Action.Handled);
         }
-        if desk.picker == Picker.Folder {
+        if desk.picker == Picker.Folder || desk.picker == Picker.ModelName {
             match key {
                 KeyCode.Enter => {
                     let path = trim(desk.path);
                     if path != "" && single_line(path) {
+                        if desk.picker == Picker.ModelName {
+                            return (desk { picker = Picker.Closed }, Action.Model(path));
+                        }
                         return (desk { picker = Picker.Closed }, Action.Open(path));
                     }
                 },
@@ -115,6 +130,9 @@ public flow navigate(desk: Desk, key: KeyCode, ctrl: bool, ready: bool) -> (Desk
                     }
                 },
                 KeyCode.Char(value) => {
+                    if ctrl && value == 'u' {
+                        return (desk { path = "" }, Action.Handled);
+                    }
                     if !ctrl {
                         return (desk { path = desk.path + from_char(value) }, Action.Handled);
                     }
@@ -136,6 +154,12 @@ public flow navigate(desk: Desk, key: KeyCode, ctrl: bool, ready: bool) -> (Desk
                 return (desk { picker = Picker.Folder }, Action.Handled);
             }
             let closed = desk { picker = Picker.Closed };
+            if desk.picker == Picker.Models {
+                if item.id == "" {
+                    return (desk { picker = Picker.ModelName, path = "" }, Action.Handled);
+                }
+                return (closed, Action.Model(item.id));
+            }
             if desk.picker == Picker.Recovery {
                 return (closed, Action.Resolve(item.id));
             }

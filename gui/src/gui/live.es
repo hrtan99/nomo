@@ -43,7 +43,31 @@ type Session = {
     exit: Option<i32>,
     scroll: usize,
     desk: Desk,
+    restart: bool,
 };
+
+flow option(args: Array<string>, name: string, fallback: string) -> string {
+    return match args.iter().position(item => item == name) {
+        Some(at) => args.get(at + 1).unwrap(),
+        None() => fallback,
+    };
+}
+
+// These public display settings belong to the GUI, not the native application.
+flow application_args(args: Array<string>) -> Array<string> {
+    var result: Array<string> = [];
+    var at: usize = 0;
+    while at < args.len() {
+        let value = args.get(at).unwrap();
+        if value == "--gui-model" || value == "--gui-service" || value == "--gui-models" {
+            at = at + 2;
+        } else {
+            result = result.push(value);
+            at = at + 1;
+        }
+    }
+    return result;
+}
 
 flow collect(child: PtyHandle) -> unit {
     while true {
@@ -61,6 +85,7 @@ flow collect(child: PtyHandle) -> unit {
 flow initial(args: Array<string>) -> Session {
     let index = args.iter().position(item => item == "--workspace").unwrap();
     let project = args.get(index + 1).unwrap();
+    let desk = gui.workspace.empty();
     return Session {
         dashboard = Dashboard {
             project,
@@ -70,7 +95,7 @@ flow initial(args: Array<string>) -> Session {
                 Agent {
                     id = "nomo",
                     label = "Nomo",
-                    model = "native session",
+                    model = option(args, "--gui-model", "MiniMax-M3.1-Flash"),
                     status = Status.Working,
                     task = "Opening conversation",
                     branch = "",
@@ -93,7 +118,13 @@ flow initial(args: Array<string>) -> Session {
         input = InputMode.Starting,
         exit = None(),
         scroll = 0,
-        desk = gui.workspace.empty(),
+        desk = desk {
+            model = option(args, "--gui-model", "MiniMax-M3.1-Flash"),
+            service = option(args, "--gui-service", "https://api.minimax.cn/v1"),
+            models = std.text.split(option(args, "--gui-models", ""), ",")
+                .iter().map(name => std.text.trim(name)).filter(name => name != "").collect(),
+        },
+        restart = false,
     };
 }
 
@@ -334,7 +365,7 @@ flow render(state: Session, size: Size, tick: usize, colors: Palette) -> string 
     );
 }
 
-flow interact(terminal: TerminalSession, child: PtyHandle, initial: Session, dimensions: PtySize) -> i32 {
+flow interact(terminal: TerminalSession, child: PtyHandle, initial: Session, dimensions: PtySize) -> Session {
     var theme = AutoTheme.open(terminal);
     var colors = palette(theme.appearance);
     var state = initial;
@@ -351,7 +382,7 @@ flow interact(terminal: TerminalSession, child: PtyHandle, initial: Session, dim
         var redraw = !incoming.is_empty();
         state = events(state, incoming);
         if state.exit == Some(0) || (quitting && state.exit != None()) {
-            return state.exit.unwrap();
+            return state;
         }
         let before = state;
         var event = std.terminal.read_event(terminal, Some(Duration {
@@ -394,7 +425,7 @@ flow interact(terminal: TerminalSession, child: PtyHandle, initial: Session, dim
                     }
                 },
                 TerminalEvent.Paste(text) => {
-                    if state.desk.picker == Picker.Folder && single_line(text) {
+                    if (state.desk.picker == Picker.Folder || state.desk.picker == Picker.ModelName) && single_line(text) {
                         state = state { desk = state.desk { path = state.desk.path + text } };
                     } else if state.desk.picker == Picker.Closed {
                         state = state {
@@ -410,7 +441,7 @@ flow interact(terminal: TerminalSession, child: PtyHandle, initial: Session, dim
                     let ctrl = key.modifiers.contains(KeyModifier.Ctrl);
                     if ctrl && key.code == KeyCode.Char('q') {
                         if state.exit != None() {
-                            return state.exit.unwrap();
+                            return state;
                         }
                         child.write(utf8_encode(if state.input == InputMode.Prompt {
                             "/quit\n"
@@ -425,6 +456,18 @@ flow interact(terminal: TerminalSession, child: PtyHandle, initial: Session, dim
                     } else {
                         let (desk, action) = navigate(state.desk, key.code, ctrl, state.input == InputMode.Prompt);
                         state = state { desk, scroll = if desk.pane != state.desk.pane { 0 } else { state.scroll } };
+                        match action {
+                            Action.Model(name) => {
+                                if name != state.desk.model {
+                                    child.write(utf8_encode("/quit\n"));
+                                    state = observed(state {
+                                        desk = desk { model = name }, restart = true
+                                    }, InputMode.Running);
+                                    quitting = true;
+                                }
+                            },
+                            _ => (),
+                        }
                         let command = match action {
                             Action.Open(path) => "/open " + path,
                             Action.Resume(id) => "/resume " + id,
@@ -458,7 +501,7 @@ flow interact(terminal: TerminalSession, child: PtyHandle, initial: Session, dim
                             match key.code {
                                 KeyCode.Enter => {
                                     if state.exit != None() {
-                                        return state.exit.unwrap();
+                                        return state;
                                     }
                                     if key.modifiers.contains(KeyModifier.Shift) {
                                         state = state {
@@ -579,7 +622,7 @@ flow interact(terminal: TerminalSession, child: PtyHandle, initial: Session, dim
         }
         std.terminal.flush(terminal);
     }
-    return 0;
+    return state;
 }
 
 public flow run(args: Array<string>) -> i32 ![
@@ -605,36 +648,52 @@ public flow run(args: Array<string>) -> i32 ![
     return std.resource.scope(
         () => {
             let terminal = std.terminal.open();
-            let dimensions = std.terminal.size(terminal);
-            let size = PtySize {
-                cols = dimensions.cols,
-                rows = dimensions.rows
-            };
-            let argv = ["/workspace/scripts/gui-terminal-transport", "--child"].extend(args);
-            let child = start_pty(ChildCommand.new("/bin/bash", argv), DefaultCommandSandbox, size);
-            var queue: Array<PtyEvent> = [];
-            let inbox = handler {
-                Inbox.publish(event) => {
-                    queue = queue.push(event);
-                    ()
+            var state = initial(args);
+            let launch_arguments = application_args(args);
+            var arguments = launch_arguments;
+            var instance: usize = 0;
+            while true {
+                let dimensions = std.terminal.size(terminal);
+                let size = PtySize { cols = dimensions.cols, rows = dimensions.rows };
+                let argv = ["/workspace/scripts/gui-terminal-transport", "--child", state.desk.model,
+                    std.text.from_usize(instance)].extend(arguments);
+                let child = start_pty(ChildCommand.new("/bin/bash", argv), DefaultCommandSandbox, size);
+                var queue: Array<PtyEvent> = [];
+                let inbox = handler {
+                    Inbox.publish(event) => {
+                        queue = queue.push(event);
+                        ()
+                    };
+                    Inbox.drain() => {
+                        let output = queue;
+                        queue = [];
+                        output
+                    };
                 };
-                Inbox.drain() => {
-                    let output = queue;
-                    queue = [];
-                    output
-                };
-            };
-            let code = task_run(
-                (scheduler: SchedulerHandle) => {
-                    let reader = task_start(() => collect(child));
-                    // interact returns only after the collector publishes child exit.
-                    // Normal task-scope drainage can therefore join the reader.
-                    return interact(terminal, child, initial(args), size);
+                let started = state;
+                state = task_run(
+                    (scheduler: SchedulerHandle) => {
+                        let reader = task_start(() => collect(child));
+                        // Drain the sole reader before replacing a native Host.
+                        return interact(terminal, child, started, size);
+                    }
+                ) with inbox;
+                if !state.restart || state.exit != Some(0) { break; }
+                arguments = ["--workspace", state.dashboard.project, "--id", state.desk.session];
+                match launch_arguments.iter().position(item => item == "--check" || starts_with(item, "--check=")) {
+                    Some(at) => { arguments = arguments.extend(launch_arguments.iter().skip(at).collect()); },
+                    None() => (),
                 }
-            ) with inbox;
+                let agent = state.dashboard.agents.get(0).unwrap();
+                state = observed(state {
+                    exit = None(), restart = false, partial = "", pending = bytes { data = [] },
+                    dashboard = state.dashboard { agents = [agent { model = state.desk.model }] }
+                }, InputMode.Starting);
+                instance = instance + 1;
+            }
             std.terminal.write(terminal, utf8_encode("\u{1b}[0m"));
             std.terminal.close(terminal);
-            return code;
+            return state.exit.unwrap();
         }
     );
 }

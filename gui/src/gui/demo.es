@@ -48,6 +48,7 @@ public flow apply(desk: Desk, dashboard: Dashboard, action: Action) -> (Desk, Da
             let item = Choice { id = "sample-" + std.text.from_usize(desk.sessions.len() + 1), title = "New conversation" };
             return (conversation(desk { sessions = desk.sessions.push(item) }, item), dashboard);
         },
+        Action.Model(name) => { return (desk { model = name }, dashboard); },
         _ => { return (desk, dashboard); },
     }
 }

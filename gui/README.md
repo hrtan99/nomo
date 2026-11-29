@@ -54,6 +54,21 @@ a session. Type a prompt in the bottom composer. Native approval prompts open
 in the activity pane and wait for your answer. Model replies appear after the
 turn completes.
 
+The left rail shows the current **Model**. Press **Ctrl+P** to see the configured
+service URL and choose a model, or enter another model ID enabled for that key.
+Switching restarts the native application inside the same interface and restores
+the current conversation and unsent draft. It sends no model request. The choice
+applies until this GUI closes; the next launch uses `NOMO_MODEL_NAME` again.
+Finish live background jobs and terminals before switching: native live handles
+belong to the application Host being replaced; saved job records remain available.
+Changing provider or API key is still configured with the launch environment.
+Optionally set a comma-separated `NOMO_MODEL_CHOICES` list to populate the picker;
+this is your configured list, not a claim that the provider enables those models.
+
+Replies display their body with real line breaks and lists. Known nested text
+envelopes from compatible providers are unwrapped, including when displaying
+older saved replies. The original stored history remains unchanged on display.
+
 Enter a prompt directly, for example:
 
 ```text
@@ -83,6 +98,7 @@ its requested answer. The GUI never generates approval answers.
 | Ctrl+O | Choose a recent project with ↑/↓ and Enter, or choose “Open folder by path” |
 | Ctrl+S | Choose a saved conversation in this project. Esc cancels either picker |
 | Ctrl+N | Start a new conversation in this project |
+| Ctrl+P | Choose a model for the configured service; keep the conversation and draft |
 | Ctrl+L | Toggle run activity, including command results and tool output |
 | Ctrl+R | Inspect an unfinished model turn and explicitly close its record; the draft stays unsent |
 | Enter | Send prompt or answer the current native input request |
@@ -181,11 +197,12 @@ The Docker volume retains earlier SDKs. The current binary is
 configure processes. All interface and application behavior is Etas. Since native
 PTY children start with an empty environment, the transport passes the selected
 model environment through a mode-0600 file in the container's private `/tmp`
-tmpfs, removes it when the child starts, and keeps credentials out of argv,
+tmpfs for this GUI's lifetime, and keeps credentials out of argv,
 Etas values, traces and persistent state. Model calls use the existing application
 profile and approvals. The GUI host itself has no model configuration. Animation/input traces are disabled
 by default; set `NOMO_GUI_TRACE=1` only when diagnosing the interface. The child
-application retains its normal execution trace.
+application retains its normal execution trace. Model switches archive the
+previous child trace before starting a new native Host.
 
 ## Verification
 
@@ -196,6 +213,7 @@ positive workflow with the installed SDKs and Docker image:
 python3 tests/gui_terminal_probe.py demo
 python3 tests/gui_terminal_probe.py live
 python3 tests/gui_terminal_probe.py recovery  # provider HTTP 402 and explicit recovery
+python3 tests/gui_terminal_probe.py models    # model switching and readable text envelopes
 python3 tests/gui_terminal_probe.py launcher   # /open approval and folder handoff
 python3 tests/gui_terminal_probe.py interrupt  # launcher termination cleanup
 ```

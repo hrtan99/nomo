@@ -6,7 +6,12 @@ umask 077
 if [[ "${1:-}" == --child ]]; then
     shift
     source /tmp/nomo-gui-model.env
-    rm -- /tmp/nomo-gui-model.env
+    export ETAS_HOST_MODEL_NAME="$1"
+    task_instance="$2"
+    shift 2
+    if [[ "$task_instance" -gt 0 && -f /native-evidence/trace.json ]]; then
+        mv -- /native-evidence/trace.json "/native-evidence/native-$((task_instance - 1)).trace.json"
+    fi
     stty -echo
     exec /home/nomo/.cargo/etas-0264-release/install/bin/etas \
         --no-config --cache off run /workspace --flow native_gui \
@@ -30,4 +35,5 @@ export ETAS_HOST_MODEL_ALLOW_PRIVATE="${NOMO_MODEL_ALLOW_PRIVATE:-${ETAS_HOST_MO
     done
 } > /tmp/nomo-gui-model.env
 
-exec /usr/bin/env -u ETAS_HOST_MODEL_API_KEY -u ETAS_HOST_MODEL_NAME -u ETAS_HOST_MODEL_BASE_URL -u ETAS_HOST_MODEL_ALLOW_PRIVATE "$@"
+exec /usr/bin/env -u ETAS_HOST_MODEL_API_KEY -u ETAS_HOST_MODEL_NAME -u ETAS_HOST_MODEL_BASE_URL -u ETAS_HOST_MODEL_ALLOW_PRIVATE \
+    "$@" --gui-model "$ETAS_HOST_MODEL_NAME" --gui-service "$ETAS_HOST_MODEL_BASE_URL" --gui-models "${NOMO_MODEL_CHOICES:-}"

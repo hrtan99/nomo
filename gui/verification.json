@@ -624,5 +624,78 @@
     },
     "recovery_semantics": "Explicitly close unresolved model attempts with the existing application operation; preserve unknown outcomes, history and draft. Recovery sends no model request.",
     "credential_handling": "Existing local key file is read by the launcher. Key values stay in process environment and a private container tmpfs transport file."
+  },
+  "model_picker_and_readable_output": {
+    "date": "2026-11-29",
+    "sdk": "Etas 0.26.4 / std 0.12.2",
+    "models": {
+      "models": {
+        "exit": 0,
+        "terminal_modes_restored": true,
+        "local_work_settled": true,
+        "capability_queries": 0,
+        "screen_clears_confined_to_alternate": true,
+        "models_requested": [
+          "model-a",
+          "model-b"
+        ],
+        "custom_model_selected": "model-c",
+        "draft_preserved": true,
+        "conversation_preserved": true,
+        "text_envelope_unwrapped": true,
+        "requested_json_preserved": true
+      },
+      "requests": {
+        "local_provider": 2,
+        "external_provider": 0
+      },
+      "resources": {
+        "memory.max": "4294967296\n",
+        "memory.peak": "2299256832\n",
+        "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n"
+      }
+    },
+    "demo": {
+      "demo": {
+        "exit": 0,
+        "terminal_modes_restored": true,
+        "local_work_settled": true,
+        "capability_queries": 0,
+        "screen_clears_confined_to_alternate": true,
+        "selection_ms": [
+          44.281,
+          41.956,
+          67.27,
+          43.169
+        ]
+      },
+      "resources": {
+        "memory.max": "4294967296\n",
+        "memory.peak": "761307136\n",
+        "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n"
+      }
+    },
+    "evidence": [
+      "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-msn59k9l",
+      "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-eh6uq499"
+    ],
+    "behavior": "Ctrl+P selects a model on the configured endpoint, restarts the native Host, and keeps the conversation and unsent draft. Model choices apply to this GUI lifetime. No real provider was contacted.",
+    "history": "Normalize recognized provider text-block envelopes in new answers and workbench projections. Existing stored history is not rewritten. Ordinary requested JSON is retained.",
+    "limits": "Changing provider/key still uses launch environment. Live jobs/terminals belong to the replaced native Host; finish them before a model switch.",
+    "architecture": "PASS: 112 modules, 2907 imports",
+    "source_sha256": {
+      "gui/src/gui/workspace.es": "add60394444b502bacb10de7cb9cb88e6c221b12e0c8a5685c9a9112788e36a0",
+      "gui/src/gui/live.es": "a5466f8adaefc4d37d43c0cea4145a55756951eb36e9b41df7328af1cde9baf1",
+      "gui/src/gui/view.es": "2ca9524ce9b9965e5e3ff8db9c7cd36e2264db3d46a577da6d388fea6a99c0f6",
+      "gui/src/gui/main.es": "b6d5eb9ae0526d293b9dd5f7ba62bcdd997d44f3a99060f6b34c556392861ddc",
+      "gui/src/gui/demo.es": "c2fff6630bad94c4010813ee6b6a1de99265a6c0142846cf4785200a19115e2d",
+      "src/nomo/domain/conversation.es": "5e7e66c50fae131ff49cdc43616b2162e33a5fc9bd6d2ae490a4ab04328da22c",
+      "src/nomo/application/conversation/session.es": "eab1547ecb521babe46f21e4e6847e874646772447ad5f80c7526605fe6bfb1c",
+      "src/nomo/application/conversation/interactive.es": "2bb42e9cf6e980f0bcd24d67f6de64ad3a6aa93ad4168fcf5beb5abd25d9c0fa",
+      "src/nomo/adapters/model/coding.es": "67f455a5decbd5be776fbed4229528b977adad65470c0afa02249e729d1d8da4",
+      "scripts/gui-terminal-transport": "193a98989eff0418591d897c1516991bffc0f3001f7aaa07e49877e8c5e387ad",
+      "config/nomo-gui-compose.yaml": "b195fbe0924debc29f4f70a1a957bb8beddecf6463353e43f5906f05efc90c3d",
+      "tests/gui_terminal_probe.py": "d9802336cf6ccecaca485d0aed8c0fbd521adb4f863a5e9fcbb4c6204961dfa6"
+    }
   }
 }
