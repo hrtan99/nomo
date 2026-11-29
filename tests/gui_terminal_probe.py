@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import fcntl, json, os, pty, re, select, signal, struct, subprocess, sys, termios, threading, time, tempfile
 
 OUT = Path('/proof')
-CLI = '/home/nomo/.cargo/etas-0271-release/install/bin/etas'
+CLI = '/home/nomo/.cargo/etas-0273-release/install/bin/etas'
 SOURCE_CLI = '/home/nomo/.cargo/etas-0264-release/install/bin/etas'
 STAGES = {}
 PROMPT = '请只回复测试确认。\n不要修改文件。'
@@ -631,7 +631,7 @@ def startup_inside():
 def startup():
     global OUT
     root = Path(__file__).resolve().parents[1]
-    OUT = evidence = Path(tempfile.mkdtemp(prefix='nomo-0271-startup-'))
+    OUT = evidence = Path(tempfile.mkdtemp(prefix='nomo-0273-startup-'))
     for name in ['project', 'state', 'cache', 'control', 'proof']:
         (evidence / name).mkdir()
     packet = {'format': 'nomo-native-conversation-1',

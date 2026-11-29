@@ -47,7 +47,7 @@ fi
 
 # Reuse the repository's installed official SDK without touching its cache.
 gui_project="$(cd -- "$gui_root/.." && pwd)"
-gui_cache="${NOMO_APPLICATION_CACHE_DIR:-${NOMO_GUI_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/nomo/etas-0.27.1}}"
+gui_cache="${NOMO_APPLICATION_CACHE_DIR:-${NOMO_GUI_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/nomo/etas-0.27.3}}"
 mkdir -p -- "$gui_cache"
 gui_cache="$(cd -- "$gui_cache" && pwd -P)"
 docker run --rm --detach-keys 'ctrl-]' ${gui_tty[@]+"${gui_tty[@]}"} --network none --cpus 8 --memory 4g --pids-limit 256 \
