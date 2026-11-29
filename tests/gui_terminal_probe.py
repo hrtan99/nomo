@@ -580,7 +580,10 @@ def models():
         ui.wait('Choose model', at)
         ui.wait('model-b', at)
         ui.wait(environment['NOMO_MODEL_BASE_URL'], at)
-        at = ui.send(b'\x1b[B\r')
+        at = ui.send('MODEL-B')
+        ui.wait('Filter: MODEL-B', at)
+        ui.wait('› model-b', at)
+        at = ui.send(b'\r')
         ui.wait('Type `yes` to approve:', at)
         at = ui.send('yes\r')
         ui.wait('READY', at)
@@ -593,9 +596,12 @@ def models():
         ui.wait('READY')
         assert [item['model'] for item in server.requests] == ['model-a', 'model-b']
         assert 'saved model draft' in json.dumps(server.requests[-1], ensure_ascii=False)
-        at = ui.send(b'\x10\x1b[B\x1b[B\r')
-        ui.wait('Model ID', at)
+        at = ui.send('/model\r')
+        ui.wait('Choose model', at)
         at = ui.send('model-c\r')
+        ui.wait('Model ID', at)
+        ui.wait('model-c▏', at)
+        at = ui.send(b'\r')
         ui.wait('Type `yes` to approve:', at)
         at = ui.send('yes\r')
         ui.wait('READY', at)
@@ -608,18 +614,36 @@ def models():
                              requested_json_preserved=True))
     finally:
         ui.close(); server.shutdown()
+    reopened = Terminal('remembered-model', 'live', [], environment,
+                        command=[str(root / 'gui/run'), str(evidence / 'project')], cwd=root)
+    try:
+        reopened.wait('READY')
+        at = reopened.send(b'\x10')
+        reopened.wait('Current: model-c', at)
+        reopened.send(b'\x1b\x11')
+        record('remembered-model', finish_launcher(reopened, evidence))
+    finally:
+        reopened.close()
     record('requests', {'local_provider': len(server.requests), 'external_provider': 0})
 
 
 def smoke():
     ui = Terminal('smoke', 'live', ['--workspace', '/project'],
-                  {'MINIMAX_API_KEY': 'synthetic-unused', 'NOMO_MODEL_CHOICES': 'model-a,model-b'})
+                  {'NOMO_MODEL_BASE_URL': 'https://ark.cn-beijing.volces.com/api/coding/v3/',
+                   'NOMO_MODEL_NAME': 'doubao-seed-2.1-lite',
+                   'NOMO_MODEL_CHOICES': 'doubao-seed-2.1-lite,model-b, model-b '})
     try:
         ui.wait('READY')
         ui.wait('What would you like to work on?')
         at = ui.send(b'\x10')
         ui.wait('Choose model', at)
         ui.wait('model-b', at)
+        ui.wait('ark-code-latest  ·  Ark console selection', at)
+        ui.wait('glm-latest  ·  alias of glm-5.3', at)
+        ui.wait('kimi-k3.1-pro', at)
+        at = ui.send('DEEPSEEK')
+        ui.wait('Filter: DEEPSEEK', at)
+        ui.wait('› deepseek-v4.1-flash', at)
         at = ui.send(b'\x1b')
         ui.wait('READY', at)
         etas = [p.name for p in Path('/proc').iterdir() if p.name.isdigit()

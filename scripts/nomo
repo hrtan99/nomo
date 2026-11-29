@@ -118,11 +118,26 @@ export NOMO_NATIVE_UID="$(id -u)" NOMO_NATIVE_GID="$(id -g)"
 task_cache="${NOMO_APPLICATION_CACHE_DIR:-${NOMO_GUI_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/nomo/etas-0.27.5}}"
 mkdir -p -- "$task_cache"
 export NOMO_APPLICATION_CACHE_DIR="$(cd -- "$task_cache" && pwd -P)"
+task_service="${NOMO_MODEL_BASE_URL:-https://api.minimax.cn/v1}"
+task_default_model="${NOMO_MODEL_NAME:-}"
+if [[ -z "$task_default_model" ]]; then
+  case "${task_service%/}" in
+    https://ark.cn-beijing.volces.com/api/coding/v3) task_default_model=ark-code-latest ;;
+    https://ark.cn-beijing.volces.com/api/v3) task_default_model=doubao-seed-evolving ;;
+    *) task_default_model=MiniMax-M3.1-Flash ;;
+  esac
+fi
+task_previous_workspace=""
 while true; do
   task_arguments=()
+  task_requested_model=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      --model) export NOMO_MODEL_NAME="$2"; shift 2 ;;
+      --model) task_requested_model="$2"; shift 2 ;;
+      --model=*) task_requested_model="${1#*=}"; shift ;;
+      --once|--id|--title|--import|--export)
+        task_arguments+=("$1"); shift
+        if [[ $# -gt 0 ]]; then task_arguments+=("$1"); shift; fi ;;
       --check|--check=*) task_arguments+=("$@"); break ;;
       *) task_arguments+=("$1"); shift ;;
     esac
@@ -130,6 +145,29 @@ while true; do
   set -- ${task_arguments[@]+"${task_arguments[@]}"}
   if [[ "$task_project" == "~/"* ]]; then task_project="$HOME/${task_project:2}"; fi
   export NOMO_NATIVE_WORKSPACE="$(cd -- "$task_project" && pwd -P)"
+  if [[ "$task_gui" == true ]]; then
+    # The Host reads its model at launch. Scope a remembered choice to this
+    # endpoint and canonical project, including when /open changes projects.
+    task_key="$(printf '%s\0%s' "$NOMO_NATIVE_WORKSPACE" "${task_service%/}" | shasum -a 256)"
+    task_preferences="$NOMO_NATIVE_STATE/model-preferences"
+    task_preference="$task_preferences/${task_key%% *}"
+    if [[ -n "$task_requested_model" ]]; then
+      export NOMO_MODEL_NAME="$task_requested_model"
+      if [[ "$task_previous_workspace" == "$NOMO_NATIVE_WORKSPACE" ]]; then
+        mkdir -p -- "$task_preferences"
+        task_temp="$(mktemp "$task_preferences/.model-XXXXXXXX")"
+        printf '%s\n' "$task_requested_model" > "$task_temp"
+        mv -f -- "$task_temp" "$task_preference"
+      fi
+    elif [[ -s "$task_preference" ]]; then
+      IFS= read -r NOMO_MODEL_NAME < "$task_preference"
+      export NOMO_MODEL_NAME
+    else
+      export NOMO_MODEL_NAME="$task_default_model"
+    fi
+  else
+    export NOMO_MODEL_NAME="${task_requested_model:-${NOMO_MODEL_NAME:-$task_default_model}}"
+  fi
   export NOMO_NATIVE_EVIDENCE="$(mktemp -d "$task_traces/run-XXXXXXXX")"
   export NOMO_NATIVE_CONTROL_DIR="$NOMO_NATIVE_EVIDENCE/control"
   mkdir -- "$NOMO_NATIVE_CONTROL_DIR"
@@ -177,8 +215,8 @@ while true; do
       --max-tool-rounds "${NOMO_NATIVE_MAX_TOOL_ROUNDS:-256}" \
       --trace-out /native-evidence/trace.json \
       --args --workspace "$NOMO_NATIVE_WORKSPACE" "$@" \
-      --gui-model "${NOMO_MODEL_NAME:-MiniMax-M3.1-Flash}" \
-      --gui-service "${NOMO_MODEL_BASE_URL:-https://api.minimax.cn/v1}" \
+      --gui-model "$NOMO_MODEL_NAME" \
+      --gui-service "$task_service" \
       --gui-models "${NOMO_MODEL_CHOICES:-}")
     task_offline=true
   fi
@@ -225,6 +263,7 @@ while true; do
   else
     python3 "$task_root/scripts/native-worker-transport.py" --handoff "$NOMO_NATIVE_EVIDENCE/next-project" > "$NOMO_NATIVE_EVIDENCE/launch.argv"
   fi
+  task_previous_workspace="$NOMO_NATIVE_WORKSPACE"
   task_first=true
   set --
   while IFS= read -r -d '' task_value; do

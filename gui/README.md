@@ -64,8 +64,13 @@ NOMO_MODEL_NAME=doubao-seed-2.1-lite \
 ./gui/run ~/Projects/nomo-test
 ```
 
-The [official Ark configuration guide](https://docs.volcengine.com/docs/ark/coding-plan-personal-ai-other-tools?lang=en)
-documents the Coding Plan OpenAI-compatible URL.
+On the Beijing Coding Plan endpoint the picker includes all 13 model names
+listed on November 28, 2026, plus the `glm-latest` alias and `ark-code-latest`
+for the model selected in the Ark console. The Beijing platform endpoint
+(`/api/v3`) has its own list of 18 text models with function calling. The
+picker uses the configured endpoint's catalog locally. Access depends on
+the key and service. [Coding Plan model names](https://console.volcengine.com/ark/region%3Acn-beijing/docs/coding-plan-personal-ai-other-tools)
+and [platform model capabilities](https://console.volcengine.com/ark/region%3Acn-beijing/docs/model-list).
 
 The workspace opens with the current project, its sessions and the selected conversation.
 It fits **64 columns × 18 rows**. At 100 columns the navigation rail expands.
@@ -89,19 +94,23 @@ native Host approval appear there; type the requested answer. The TUI resumes
 after the operation. Only one reader owns terminal input at a time. Model replies appear after the
 turn completes.
 
-The left rail shows the current **Model**. Press **Ctrl+P** to see the configured
-service URL and choose a model, or enter another model ID enabled for that key.
+The left rail shows the current **Model**. Click it, press **Ctrl+P**, or type
+`/model` to open the picker. Type part of a name to filter, then press **Enter**
+or click a row to select it. For a private endpoint or a new model, type the
+full ID and choose **Enter another model ID** to confirm it.
 The launcher reserves Ctrl+P for Nomo by setting Docker's detach key to Ctrl+]
 for this launch; it leaves your global Docker configuration unchanged.
 Switching closes the current application and relaunches the same unified entry,
 restoring the conversation and unsent draft. This controlled restart uses the
-native launch approval. There is never a child Etas engine inside the TUI. It sends no model request. The choice
-applies until this GUI closes; the next launch uses `NOMO_MODEL_NAME` again.
+native launch approval. The launcher remembers the choice for this project and
+service. Pass `--model MODEL_ID` to override it for one launch.
+`NOMO_MODEL_NAME` sets the initial default. On Coding Plan the fallback is
+`ark-code-latest`, and on the Beijing platform it is `doubao-seed-evolving`.
 Finish live background jobs and terminals before switching: native live handles
 belong to the application Host being replaced; saved job records remain available.
 Changing provider or API key is still configured with the launch environment.
-Optionally set a comma-separated `NOMO_MODEL_CHOICES` list to populate the picker;
-this is your configured list, not a claim that the provider enables those models.
+Set a comma-separated `NOMO_MODEL_CHOICES` list to add your own IDs or inference
+endpoints. The picker merges repeated IDs into one row.
 
 Replies display their body with real line breaks and lists. Known nested text
 envelopes from compatible providers are unwrapped, including when displaying

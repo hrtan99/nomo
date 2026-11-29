@@ -188,6 +188,8 @@ flow initial(args: Array<string>, draft: Draft) -> Session {
     let index = args.iter().position(item => item == "--workspace").unwrap();
     let project = args.get(index + 1).unwrap();
     let desk = nomo.adapters.tui.workspace.empty();
+    let model = option(args, "--gui-model", "MiniMax-M3.1-Flash");
+    let service = option(args, "--gui-service", "https://api.minimax.cn/v1");
     return Session {
         dashboard = Dashboard {
             project,
@@ -197,7 +199,7 @@ flow initial(args: Array<string>, draft: Draft) -> Session {
                 Agent {
                     id = "nomo",
                     label = "Nomo",
-                    model = option(args, "--gui-model", "MiniMax-M3.1-Flash"),
+                    model,
                     status = Status.Working,
                     task = "Opening conversation",
                     branch = "",
@@ -215,10 +217,8 @@ flow initial(args: Array<string>, draft: Draft) -> Session {
         exit = None(),
         scroll = 0,
         desk = desk {
-            model = option(args, "--gui-model", "MiniMax-M3.1-Flash"),
-            service = option(args, "--gui-service", "https://api.minimax.cn/v1"),
-            models = std.text.split(option(args, "--gui-models", ""), ",")
-                .iter().map(std.text.trim).filter(name => name != "").collect(),
+            model, service,
+            models = nomo.adapters.tui.workspace.model_list(model, service, option(args, "--gui-models", "")),
         },
         restart = None(),
         progress = Progress.Idle,
@@ -358,6 +358,9 @@ flow send(state: Session) -> Session {
         return state {
             lines = state.lines.push("This prompt expects one line. Edit the draft, then press Enter.")
         };
+    }
+    if state.input == InputMode.Prompt && std.text.trim(text) == "/model" {
+        return state { desk = state.desk { picker = Picker.Models, path = "", cursor = 0 }, draft = Draft { left = "", right = "" } };
     }
     let prompt = state.input == InputMode.Prompt && (!starts_with(text, "/") || contains(text, "\n"));
     if prompt && !state.desk.unresolved.is_empty() {
@@ -531,8 +534,8 @@ flow interact(initial: Session) -> Session {
 
                 },
                 TerminalEvent.Paste(text) => {
-                    if (state.desk.picker == Picker.Folder || state.desk.picker == Picker.ModelName) && single_line(text) {
-                        state = state { desk = state.desk { path = state.desk.path + text } };
+                    if (state.desk.picker == Picker.Folder || state.desk.picker == Picker.ModelName || state.desk.picker == Picker.Models) && single_line(text) {
+                        state = state { desk = state.desk { path = state.desk.path + text, cursor = 0 } };
                     } else if state.desk.picker == Picker.Closed {
                         state = state {
                             desk = state.desk { pane = if state.desk.pane == Pane.Graph { Pane.Chat } else { state.desk.pane } },
@@ -709,7 +712,8 @@ flow interact(initial: Session) -> Session {
         if input_count < batch_limit { scrolling = false; }
         redraw = redraw || state.input != before.input
             || state.desk.pane != before.desk.pane || state.desk.picker != before.desk.picker
-            || state.desk.cursor != before.desk.cursor;
+            || state.desk.cursor != before.desk.cursor
+            || (state.desk.picker == Picker.Models && state.desk.path != before.desk.path);
         let moved = state.scroll != before.scroll;
         if moved || redraw {
             transcript_cache = transcript_cache.project(visible_desk(state), size, state.scroll, state.lines, state.partial, colors);

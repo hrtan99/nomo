@@ -1,7 +1,7 @@
 module nomo.adapters.tui.workspace;
 
 import std.terminal.KeyCode;
-import std.text.{contains, from_char, trim};
+import std.text.{ascii_lowercase, contains, from_char, trim};
 
 public type Choice = {
     id: string,
@@ -55,7 +55,7 @@ public flow empty() -> Desk {
     return Desk {
         session = "", title = "", projects = [], sessions = [], unresolved = [], turns = [], pending = "",
         pane = Pane.Chat, picker = Picker.Closed, cursor = 0, path = "",
-        model = "demo model", service = "Offline demo", models = []
+        model = "demo model", service = "Offline demo", models = ["demo model"]
     };
 }
 
@@ -75,10 +75,45 @@ public flow receive(desk: Desk, frame: Snapshot) -> Desk {
     };
 }
 
+// IDs from Ark's Coding Plan configuration guide and its platform text/tool catalog.
+// These two Chat Completions endpoints accept different model IDs.
+public flow model_list(current: string, service: string, configured: string) -> Array<string> {
+    let endpoint = std.text.strip_suffix(service, "/").unwrap_or(service);
+    let catalog: Array<string> = match endpoint {
+        "https://ark.cn-beijing.volces.com/api/coding/v3" => [
+            "ark-code-latest", "doubao-seed-evolving", "doubao-seed-2.1-pro", "doubao-seed-2.1-lite",
+            "doubao-seed-2.0-mini", "glm-5.3", "glm-latest", "glm-5.4", "glm-5.3-flash",
+            "deepseek-v4.1-flash", "deepseek-v4.1-flash-economy", "deepseek-v4-flash",
+            "deepseek-v4-pro", "kimi-k2.8-preview", "kimi-k3.1-pro",
+        ],
+        "https://ark.cn-beijing.volces.com/api/v3" => [
+            "doubao-seed-evolving", "doubao-seed-2-1-pro-260915", "doubao-seed-2-1-lite-260915",
+            "doubao-seed-2-1-turbo-260628", "doubao-seed-2-1-pro-260628", "doubao-seed-2-0-lite-260428",
+            "doubao-seed-2-0-mini-260428", "doubao-seed-2-0-pro-260215", "doubao-seed-character-260628",
+            "doubao-seed-character-251128", "glm-5-3-flash-260828", "glm-5-2-260617", "kimi-k3-1-pro-261024",
+            "deepseek-v4-1-flash-261017", "deepseek-v4-1-flash-260910", "deepseek-v4-1-flash-economy-261017",
+            "deepseek-v4-pro-ga-260813", "deepseek-v4-flash-ga-260731",
+        ],
+        _ => [],
+    };
+    let extra = std.text.split(configured, ",").iter().map(trim).filter(name => name != "").collect();
+    return std.collections.unique([current].extend(extra).extend(catalog));
+}
+
 public flow choices(desk: Desk) -> Array<Choice> {
     if desk.picker == Picker.Models {
-        let names = [desk.model].extend(desk.models.retain(name => name != desk.model));
-        return names.iter().map(name => Choice { id = name, title = name }).collect()
+        let query = ascii_lowercase(trim(desk.path));
+        let endpoint = std.text.strip_suffix(desk.service, "/").unwrap_or(desk.service);
+        return desk.models.iter().filter(name => contains(ascii_lowercase(name), query))
+            .map(name => {
+                let note = match (endpoint, name) {
+                    ("https://ark.cn-beijing.volces.com/api/coding/v3", "ark-code-latest") => "  ·  Ark console selection",
+                    ("https://ark.cn-beijing.volces.com/api/coding/v3", "glm-latest") => "  ·  alias of glm-5.3",
+                    ("https://ark.cn-beijing.volces.com/api/v3", "doubao-seed-2-0-pro-260215") => "  ·  retiring",
+                    _ => "",
+                };
+                return Choice { id = name, title = name + note };
+            }).collect()
             .push(Choice { id = "", title = "+ Enter another model ID" });
     }
     if desk.picker == Picker.Recovery {
@@ -98,7 +133,7 @@ public flow single_line(value: string) -> bool {
 public flow navigate(desk: Desk, key: KeyCode, ctrl: bool, ready: bool) -> (Desk, Action) {
     if ready && ctrl {
         if key == KeyCode.Char('p') {
-            return (desk { picker = Picker.Models, cursor = 0 }, Action.Handled);
+            return (desk { picker = Picker.Models, cursor = 0, path = "" }, Action.Handled);
         }
         if key == KeyCode.Char('r') && !desk.unresolved.is_empty() {
             return (desk { picker = Picker.Recovery, cursor = 0 }, Action.Handled);
@@ -115,11 +150,12 @@ public flow navigate(desk: Desk, key: KeyCode, ctrl: bool, ready: bool) -> (Desk
         if key == KeyCode.Escape {
             return (desk { picker = Picker.Closed }, Action.Handled);
         }
-        if desk.picker == Picker.Folder || desk.picker == Picker.ModelName {
+        let field = desk.picker == Picker.Folder || desk.picker == Picker.ModelName;
+        if field || desk.picker == Picker.Models {
             match key {
                 KeyCode.Enter => {
                     let path = trim(desk.path);
-                    if path != "" && single_line(path) {
+                    if field && path != "" && single_line(path) {
                         if desk.picker == Picker.ModelName {
                             return (desk { picker = Picker.Closed }, Action.Model(path));
                         }
@@ -128,21 +164,21 @@ public flow navigate(desk: Desk, key: KeyCode, ctrl: bool, ready: bool) -> (Desk
                 },
                 KeyCode.Backspace => {
                     match std.text.unicode.grapheme_indices(desk.path).last() {
-                        Some((at, _)) => { return (desk { path = std.text.get_byte_slice(desk.path, [0, at)).unwrap() }, Action.Handled); },
+                        Some((at, _)) => { return (desk { path = std.text.get_byte_slice(desk.path, [0, at)).unwrap(), cursor = 0 }, Action.Handled); },
                         None() => (),
                     }
                 },
                 KeyCode.Char(value) => {
                     if ctrl && value == 'u' {
-                        return (desk { path = "" }, Action.Handled);
+                        return (desk { path = "", cursor = 0 }, Action.Handled);
                     }
                     if !ctrl {
-                        return (desk { path = desk.path + from_char(value) }, Action.Handled);
+                        return (desk { path = desk.path + from_char(value), cursor = 0 }, Action.Handled);
                     }
                 },
                 _ => (),
             }
-            return (desk, Action.Handled);
+            if field { return (desk, Action.Handled); }
         }
         let items = choices(desk);
         if key == KeyCode.Up && desk.cursor > 0 {
@@ -159,7 +195,7 @@ public flow navigate(desk: Desk, key: KeyCode, ctrl: bool, ready: bool) -> (Desk
             let closed = desk { picker = Picker.Closed };
             if desk.picker == Picker.Models {
                 if item.id == "" {
-                    return (desk { picker = Picker.ModelName, path = "" }, Action.Handled);
+                    return (desk { picker = Picker.ModelName, path = trim(desk.path) }, Action.Handled);
                 }
                 return (closed, Action.Model(item.id));
             }

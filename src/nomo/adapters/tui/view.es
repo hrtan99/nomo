@@ -1113,7 +1113,9 @@ flow picker_view(input: Painter, desk: Desk, x: usize, top: usize, width: usize,
         painter.put(x, top + 1, clipped(desk.service, width), colors.secondary);
         painter.put(x, top + 2, clipped("Current: " + desk.model, width), colors.jade);
         painter.put(x, top + 3, clipped("Restarts Nomo; finish live jobs before switching.", width), colors.secondary);
-        painter.put(x, top + 4, clipped("Switching keeps this conversation and your draft.", width), colors.secondary);
+        if !custom {
+            painter = folder_editor(painter, "Filter: " + desk.path, x, top + 4, width);
+        }
     }
     if recovery {
         painter.put(x, top + 1, clipped("The previous model turn has no saved completion.", width), colors.secondary);
@@ -1133,13 +1135,15 @@ flow picker_view(input: Painter, desk: Desk, x: usize, top: usize, width: usize,
             let surface = if selected { colors.selected } else { "49" };
             let detail = if (desk.picker == Picker.Sessions || recovery) && item.id != "" {
                 "  ·  " + item.id
-            } else { "" };
+            } else if model && item.id == desk.model { "  ·  current" }
+            else { "" };
             let line = (if selected { "› " } else { "  " }) + item.title + detail;
             painter.put(x, top + inset + index - first, pad_end(clipped(line, width), width, ' '), colors.ink, surface, selected);
         }
     }
     painter.put(x, top + height - 1, clipped(if recovery { "Enter close record   Esc cancel" }
-        else if model { "Enter select   Esc cancel   Ctrl+U clear" }
+        else if custom { "Enter use ID   Esc cancel" }
+        else if model { "↑↓ select   Enter switch   Esc cancel" }
         else if folder { "Enter open   Esc cancel" } else { "↑↓ select   Enter open   Esc cancel" }, width), colors.copper);
     return painter;
 }

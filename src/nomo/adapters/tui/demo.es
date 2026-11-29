@@ -336,8 +336,8 @@ public flow interactive(args: Array<string>) -> i32 {
                         focused = value;
                     },
                     Some(TerminalEvent.Paste(text)) => {
-                        if (desk.picker == Picker.Folder || desk.picker == Picker.ModelName) && nomo.adapters.tui.workspace.single_line(text) {
-                            desk = desk { path = desk.path + text };
+                        if (desk.picker == Picker.Folder || desk.picker == Picker.ModelName || desk.picker == Picker.Models) && nomo.adapters.tui.workspace.single_line(text) {
+                            desk = desk { path = desk.path + text, cursor = 0 };
                             redraw = true;
                         }
                     },
