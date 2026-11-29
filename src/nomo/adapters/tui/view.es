@@ -973,8 +973,52 @@ flow wrapped(lines: Array<string>, columns: usize, prose: bool = false) -> Array
 }
 
 type ChatRow = { text: string, speaker: bool, model: bool };
+type TranscriptRows = {
+    rows: Array<ChatRow>,
+    complete: bool,
+};
 
-flow transcript(desk: Desk, width: usize, needed: usize) -> Array<ChatRow> {
+public type TranscriptCache = {
+    private turns: Array<Turn>,
+    private pending: string,
+    private width: usize,
+    private layout: TranscriptRows,
+};
+
+impl TranscriptCache {
+    public flow empty() -> TranscriptCache {
+        return TranscriptCache {
+            turns = [],
+            pending = "",
+            width = 0,
+            layout = TranscriptRows {
+                rows = [],
+                complete = false,
+            },
+        };
+    }
+
+    public flow project(self, desk: Desk, size: Size, scroll: usize) -> TranscriptCache {
+        if size.columns < 64 || size.rows < 18 || desk.pane != Pane.Chat || desk.picker != Picker.Closed {
+            return self;
+        }
+        let available = size.columns - (if size.columns >= 100 { 31 } else { 22 });
+        let width = if available > 94 { 94 } else { available };
+        let needed = size.rows - 9 + scroll;
+        if self.turns == desk.turns && self.pending == desk.pending && self.width == width
+            && (self.layout.complete || self.layout.rows.len() >= needed) {
+            return self;
+        }
+        return TranscriptCache {
+            turns = desk.turns,
+            pending = desk.pending,
+            width,
+            layout = transcript(desk, width, needed),
+        };
+    }
+}
+
+flow transcript(desk: Desk, width: usize, needed: usize) -> TranscriptRows {
     let turns = if desk.pending == "" { desk.turns } else {
         desk.turns.push(Turn { role = "user", text = desk.pending, elapsed = None() })
     };
@@ -996,7 +1040,7 @@ flow transcript(desk: Desk, width: usize, needed: usize) -> Array<ChatRow> {
         }).collect();
         rows = [heading].extend(body).push(ChatRow { text = "", speaker = false, model }).extend(rows);
     }
-    return rows;
+    return TranscriptRows { rows, complete = i == 0 };
 }
 
 flow picker_view(input: Painter, desk: Desk, x: usize, top: usize, width: usize, height: usize) -> Painter {
@@ -1056,7 +1100,8 @@ public flow conversation(
     status: string,
     scroll: usize,
     tick: usize,
-    palette: Palette
+    palette: Palette,
+    transcript_cache: Option<TranscriptCache> = None()
 ) -> string {
     if size.columns < 64 || size.rows < 18 {
         return compact(state, size, "nomo", palette).background;
@@ -1105,7 +1150,10 @@ public flow conversation(
             text, speaker = false, model = false
         }).collect()
     } else {
-        transcript(desk, if width > 94 { 94 } else { width }, capacity + scroll)
+        match transcript_cache {
+            Some(cache) => cache.layout.rows,
+            None() => transcript(desk, if width > 94 { 94 } else { width }, capacity + scroll).rows,
+        }
     };
     let max_scroll = if rows.len() > capacity { rows.len() - capacity } else { 0 };
     let offset = if scroll > max_scroll { max_scroll } else { scroll };
@@ -1180,12 +1228,16 @@ public flow point(desk: Desk, size: Size, x: usize, y: usize, ready: bool) -> (D
     return (desk, Action.Pass);
 }
 
-public flow scroll_limit(desk: Desk, size: Size, lines: Array<string>, partial: string, requested: usize) -> usize {
+public flow scroll_limit(desk: Desk, size: Size, lines: Array<string>, partial: string, requested: usize,
+    transcript_cache: Option<TranscriptCache> = None()) -> usize {
     if size.columns < 64 || size.rows < 18 { return 0; }
     let width = size.columns - (if size.columns >= 100 { 31 } else { 22 });
     let capacity = size.rows - 9;
     let rows = if desk.pane == Pane.Activity { wrapped(lines.push(partial), width).len() }
-        else { transcript(desk, if width > 94 { 94 } else { width }, capacity + requested).len() };
+        else { match transcript_cache {
+            Some(cache) => cache.layout.rows.len(),
+            None() => transcript(desk, if width > 94 { 94 } else { width }, capacity + requested).rows.len(),
+        } };
     let maximum = if rows > capacity { rows - capacity } else { 0 };
     return if requested > maximum { maximum } else { requested };
 }

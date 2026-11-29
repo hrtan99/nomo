@@ -1,0 +1,161 @@
+{
+  "date": "2026-11-29",
+  "sdk": "0.27.3 / std 0.12.2",
+  "status": "real-state-clicks-and-400-event-bursts-passed",
+  "upstream": "https://github.com/etas-project/etas-core/issues/74",
+  "cause": {
+    "queue": "The Host decodes one 4096-byte read before delivery; the default 256 slots overflow under an ordinary input backlog.",
+    "layout": "A click or menu close recalculated full grapheme wrapping. The live layout now caches content/width and demo clamping runs once per batch."
+  },
+  "default_queue_repro": {
+    "evidence": "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-queue-cause-26c2tr3b",
+    "default": {
+      "exit": 3,
+      "outcome": {
+        "failure": {
+          "diagnostic": {
+            "code": "Analysis(UnhandledRuntimeError)",
+            "message": "unhandled Error[std.terminal.TerminalError] escaped the checked-HIR interpreter entry: Nominal { ty: TypeId(678), value: Variant { name: \"QueueFull\", fields: [] } }",
+            "phase": "analysis",
+            "severity": "error"
+          },
+          "kind": "language"
+        },
+        "kind": "failed"
+      },
+      "failed_host_requests": [
+        {
+          "code": "IoFailure",
+          "details": [
+            {
+              "key": "terminal",
+              "value": "QueueFull"
+            }
+          ],
+          "kind": "failed",
+          "message": "terminal operation failed"
+        }
+      ]
+    },
+    "batch_sized": {
+      "exit": 0,
+      "outcome": {
+        "kind": "completed"
+      },
+      "failed_host_requests": []
+    },
+    "input": "400 synthetic SGR wheel reports after a 250ms read pause; no history/model"
+  },
+  "real_state": {
+    "evidence": "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-click-real-t8lizp_8/final",
+    "result": {
+      "sdk": "0.27.3 / std 0.12.2",
+      "exit": 0,
+      "state": "private local backup of user SQLite; original untouched",
+      "wheel_events": 400,
+      "clicks": [
+        "model picker",
+        "current model",
+        "project picker",
+        "session picker",
+        "conversation body"
+      ],
+      "typing_after_click": true,
+      "local_work_settled": true,
+      "terminal_restored": true,
+      "internal_json_on_screen": false,
+      "failed_host_requests": 0,
+      "model_requests": 0
+    },
+    "scope": "User-authorized private local SQLite backup. Original database untouched; no real conversation or source content sent to a provider or included here."
+  },
+  "interruption": {
+    "live": {
+      "evidence": "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-click-shutdown-8z828h9z/live",
+      "result": {
+        "continuous_wheel_alive": true,
+        "wheel_events": 400,
+        "mouse_click_after_wheel": true,
+        "repeated_interrupt": true,
+        "mouse_modes_released": [
+          1000,
+          1002,
+          1003,
+          1006
+        ],
+        "terminal_restored": true,
+        "containers_removed": true,
+        "internal_json_on_screen": false,
+        "model_requests": 0
+      }
+    },
+    "demo": {
+      "evidence": "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-demo-click-final-3ogp3x7u",
+      "result": {
+        "continuous_wheel_alive": true,
+        "wheel_events": 400,
+        "mouse_click_after_wheel": false,
+        "repeated_interrupt": true,
+        "mouse_modes_released": [
+          1000,
+          1002,
+          1003,
+          1006
+        ],
+        "terminal_restored": true,
+        "containers_removed": true,
+        "internal_json_on_screen": false,
+        "model_requests": 0
+      }
+    }
+  },
+  "conversation_updates": {
+    "evidence": "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-6lfw17yw/proof",
+    "result": {
+      "tool": {
+        "exit": 0,
+        "terminal_modes_restored": true,
+        "local_work_settled": true,
+        "capability_queries": 0,
+        "screen_clears_confined_to_alternate": true,
+        "model_requests": 2,
+        "native_approvals": 1,
+        "input_while_model_waiting": true,
+        "draft_not_submitted": true,
+        "thinking_timer": true,
+        "completed_duration": true,
+        "mouse_wheel": true,
+        "drag_scroll": true,
+        "mouse_model_picker": true,
+        "mouse_activity": true,
+        "mouse_session_picker": true
+      },
+      "resources": {
+        "memory.max": "4294967296\n",
+        "memory.peak": "884260864\n",
+        "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n"
+      }
+    }
+  },
+  "scope": {
+    "sdk": "Unmodified official installed SDK; temporary first-fault diagnostic executable is not selected by any product launcher.",
+    "experiments": "Temporary read Error wrapping and extra UI-task experiment were removed before acceptance. They are not delivered as a generic error guard.",
+    "testing": "One default/fixed-capacity cause reproducer; actual-state positive interaction; synthetic model/approval workflow; live/demo repeated interruption. Only the demo case was rerun after moving its clamping out of the per-event loop.",
+    "final_source": "After positive workflows, only demo batch clamping changed (its case rerun) and new cache record constructors were expanded for readability. All final entry images are compiled with the official SDK."
+  },
+  "source_sha256": {
+    "src/nomo/adapters/tui/controller.es": "7fffffc8b190af1eaa000709bbb4dafcd54698265a78f23d0619c685afe7e615",
+    "src/nomo/adapters/tui/view.es": "8aa6278b55a203f21b103e3e22beab550aed9770a94204a6e4b9f28a7c1aaf93",
+    "src/nomo/adapters/tui/demo.es": "6ff4f6c85a9fe677aa07a49687677593970ca8560fb3343fc09a0cf6e3f1aa1c",
+    "src/nomo/adapters/tui/terminal.es": "47e54c66a661a337b6790f054bbbb48e0b2e32e4dde43711c105f44a78fe16f9",
+    "scripts/nomo": "9b2858755cadd3bf2eb0d7fb0a1c6c1b3d21c43813819a5d3da4c5bb0497062d",
+    "scripts/nomo-application": "4c712ab6c89cf5acef3adb571a53097cf83d2c952cffd70cee2b56e388399379",
+    "gui/run": "eed193daa61b51aae41eb2938e2d20e73fe814b2df1f622eb1e0217d94f0f14d"
+  },
+  "compiled_images": {
+    "native_tui": "099b143db73da6742aecb36d8efda929619aad975bf2c021fcc60d46af011f2a",
+    "native_project": "a532e8feae82ad14ca3c8594b726510bf7792dc6bbd2d067252db7d3f00929d4",
+    "tui_demo": "517afe5e58cdd56c919e3ebd53ccfb8b7694b0798a8987407f93bdd2acf47ee2",
+    "tui_preview": "36bea2a50e34fb2cb5e3503a759571072dfd684c7f3286eb2ac20914491ec5c6"
+  }
+}

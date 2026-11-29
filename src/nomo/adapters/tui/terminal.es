@@ -2,16 +2,12 @@ module nomo.adapters.tui.terminal;
 
 import std.codec.text.utf8_encode;
 import std.terminal.TerminalSession;
-
-// 0.27.1 misses named MouseKind.Scroll patterns, including source-constructed
-// values. Normalize that boundary with the standard typed cast, not a byte parser.
-enum ScrollWire { Scroll(i32, i32) }
+import std.terminal.DefaultTerminalOptions;
 
 public flow wheel(kind: std.terminal.MouseKind) -> Option<i32> {
-    let packet: Option<Message<ScrollWire>> = Message.new(kind).cast<ScrollWire>();
-    return match packet {
-        Some(packet) => match packet.body { ScrollWire.Scroll(_, rows) => Some(rows) },
-        None() => None(),
+    return match kind {
+        std.terminal.MouseKind.Scroll { columns, rows } => Some(rows),
+        _ => None(),
     };
 }
 
@@ -19,7 +15,10 @@ public flow wheel(kind: std.terminal.MouseKind) -> Option<i32> {
 // Use SGR drag reporting directly, without a DECRQM capability-query round trip.
 // Etas still decodes every event; close and the launcher release reporting.
 public flow open() -> TerminalSession {
-    let terminal = std.terminal.open();
+    // The Host decodes one 4096-byte read before delivering its first event.
+    // Its default 256 slots cannot hold even one full batch of SGR wheel input.
+    let options = DefaultTerminalOptions;
+    let terminal = std.terminal.open(options { max_pending_events = 4096 });
     std.terminal.write(terminal, utf8_encode("\u{1b}[?1000l\u{1b}[?1003l\u{1b}[?1002h\u{1b}[?1006h"));
     std.terminal.flush(terminal);
     return terminal;

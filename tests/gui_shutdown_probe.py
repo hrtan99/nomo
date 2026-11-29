@@ -110,12 +110,14 @@ def gui_exit(evidence, demo):
         'MINIMAX_API_KEY': 'synthetic-unused', 'NOMO_MODEL_API_KEY': '', 'NOMO_MODEL_API_KEY_FILE': '',
         'NOMO_MODEL_BASE_URL': 'http://127.0.0.1:1/v1', 'NOMO_MODEL_ALLOW_PRIVATE': 'true',
         'NOMO_NATIVE_STATE': str(evidence / 'state'),
-        'NOMO_APPLICATION_CACHE_DIR': str(Path.home() / '.cache/nomo/etas-0.27.1'),
+        'NOMO_APPLICATION_CACHE_DIR': str(Path.home() / '.cache/nomo/etas-0.27.3'),
     }, command=[str(ROOT / 'gui/run'), *(['--demo'] if demo else [str(evidence / 'project')])], cwd=ROOT)
     fcntl.ioctl(ui.slave, termios.TIOCSWINSZ, struct.pack('HHHH', 49, 256, 0, 0))
     try:
         ui.wait('Where does the reader save' if demo else 'READY')
-        burst = b'\x1b[<65;49;49M' + b'\x1b[<65;49;20M' * 40 + b'\x1b[<64;49;20M' * 20
+        # More than one native 4096-byte read. The former 61-event case
+        # never reached the default 256-slot decoder overflow.
+        burst = b'\x1b[<65;49;20M' * 300 + b'\x1b[<64;49;20M' * 100
         at = ui.send(burst)
         if demo:
             at = ui.send(b'\x10')
@@ -123,6 +125,13 @@ def gui_exit(evidence, demo):
         else:
             ui.send('wheel survived')
             ui.wait('wheel survived▏', at, timeout=8)
+            at = ui.send(b'\x1b[<0;5;43M\x1b[<0;5;43m')
+            ui.wait('Choose model', at, timeout=8)
+            at = ui.send(b'\x1b[<0;40;11M\x1b[<0;40;11m')
+            ui.wait('wheel survived▏', at, timeout=8)
+            ui.send(b'\x1b[<0;49;20M\x1b[<0;49;20m')
+            at = ui.send(' click survived')
+            ui.wait('wheel survived click survived▏', at, timeout=8)
         at = len(ui.data)
         stop = signal.SIGTERM if demo else signal.SIGINT
         ui.process.send_signal(stop)
@@ -144,7 +153,8 @@ def gui_exit(evidence, demo):
         else:
             for run in (evidence / 'state/traces').glob('run-*'):
                 assert not subprocess.check_output(['docker', 'ps', '-aq', '--filter', 'name=nomo-gui-' + run.name]).strip()
-        result = {'continuous_wheel_alive': True, 'repeated_interrupt': True,
+        result = {'continuous_wheel_alive': True, 'wheel_events': 400,
+                  'mouse_click_after_wheel': not demo, 'repeated_interrupt': True,
                   'mouse_modes_released': [1000, 1002, 1003, 1006], 'terminal_restored': True,
                   'containers_removed': True, 'internal_json_on_screen': False, 'model_requests': 0}
         (evidence / 'result.json').write_text(json.dumps(result, indent=2) + '\n')

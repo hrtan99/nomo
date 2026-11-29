@@ -3,7 +3,7 @@ module nomo.adapters.tui.controller;
 import nomo.adapters.tui.state.{Agent, Dashboard, Status};
 import nomo.adapters.tui.workspace.{Desk, Pane, Picker, Action, navigate, receive, single_line};
 import nomo.adapters.tui.theme.{AutoTheme, Palette, palette};
-import nomo.adapters.tui.view.{Scene, Size, animate, compose};
+import nomo.adapters.tui.view.{Scene, Size, TranscriptCache, animate, compose};
 import nomo.application.conversation.ports.{ApplicationEvent, ApplicationEvents, ApplicationRequests, WorkspaceSnapshot};
 import nomo.domain.commands.Command as Request;
 import nomo.adapters.cli.input.command as parse_command;
@@ -416,7 +416,7 @@ flow dispatch(state: Session, desk: Desk, action: Action) -> Session {
     };
 }
 
-flow render(state: Session, size: Size, tick: usize, colors: Palette) -> string {
+flow render(state: Session, size: Size, tick: usize, colors: Palette, cache: TranscriptCache) -> string {
     return nomo.adapters.tui.view.conversation(
         state.dashboard,
         if state.input == InputMode.Reply || state.input == InputMode.Ended {
@@ -430,7 +430,8 @@ flow render(state: Session, size: Size, tick: usize, colors: Palette) -> string 
         status(state, tick),
         state.scroll,
         tick,
-        colors
+        colors,
+        Some(cache)
     );
 }
 
@@ -451,7 +452,8 @@ flow interact(initial: Session) -> Session {
         rows = dimensions.rows
     };
     var tick: usize = 0;
-    std.terminal.write(terminal, utf8_encode(render(state, size, tick, colors)));
+    var transcript_cache = TranscriptCache.empty().project(state.desk, size, state.scroll);
+    std.terminal.write(terminal, utf8_encode(render(state, size, tick, colors, transcript_cache)));
     var scene: Option<Scene> = None();
     while true {
         let incoming = perform Inbox.drain();
@@ -502,7 +504,6 @@ flow interact(initial: Session) -> Session {
                         colors = palette(theme.appearance);
                         redraw = true;
                     }
-                    continue;
                 },
                 TerminalEvent.Resize(value) => {
                     redraw = true;
@@ -546,7 +547,6 @@ flow interact(initial: Session) -> Session {
                                             state = state { drag = Some(y) };
                                         }
                                     }
-                                    redraw = true;
                                 }
                             },
                             MouseKind.Drag => match state.drag {
@@ -579,9 +579,7 @@ flow interact(initial: Session) -> Session {
                         state = dispatch(state, desk, action);
                         if action != Action.Pass {
                             edit = true;
-                            continue;
-                        }
-                        if ctrl && key.code == KeyCode.Char('u') {
+                        } else if ctrl && key.code == KeyCode.Char('u') {
                             state = state {
                                 draft = Draft {
                                     left = "",
@@ -691,7 +689,8 @@ flow interact(initial: Session) -> Session {
             edit = true;
         }
         if state.scroll != before.scroll {
-            state = state { scroll = nomo.adapters.tui.view.scroll_limit(state.desk, size, state.lines, state.partial, state.scroll) };
+            transcript_cache = transcript_cache.project(state.desk, size, state.scroll);
+            state = state { scroll = nomo.adapters.tui.view.scroll_limit(state.desk, size, state.lines, state.partial, state.scroll, Some(transcript_cache)) };
         }
         redraw = redraw || state.input != before.input || state.scroll != before.scroll
             || state.desk.pane != before.desk.pane || state.desk.picker != before.desk.picker
@@ -704,7 +703,8 @@ flow interact(initial: Session) -> Session {
                 scene = Some(current);
                 std.terminal.write(terminal, utf8_encode(current.background + animate(current, tick)));
             } else {
-                std.terminal.write(terminal, utf8_encode(render(state, size, tick, colors)));
+                transcript_cache = transcript_cache.project(state.desk, size, state.scroll);
+                std.terminal.write(terminal, utf8_encode(render(state, size, tick, colors, transcript_cache)));
             }
         } else if graph {
             std.terminal.write(terminal, utf8_encode(animate(scene.unwrap(), tick)));

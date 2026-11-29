@@ -389,8 +389,7 @@ public flow interactive(args: Array<string>) -> i32 {
                             relayout = relayout || project.project != dashboard.project;
                             dashboard = project;
                             desk = changed;
-                            scroll = if action != Action.Pass && action != Action.Handled { 0 }
-                                else { nomo.adapters.tui.view.scroll_limit(desk, size, [], "", scroll) };
+                            if action != Action.Pass && action != Action.Handled { scroll = 0; }
                             redraw = true;
                         }
                     },
@@ -471,6 +470,9 @@ public flow interactive(args: Array<string>) -> i32 {
                 }
                 let graph = desk.pane == Pane.Graph && desk.picker == Picker.Closed;
                 if redraw && !graph {
+                    if desk.picker == Picker.Closed {
+                        scroll = nomo.adapters.tui.view.scroll_limit(desk, size, [], "", scroll);
+                    }
                     std.terminal.write(terminal, utf8_encode(nomo.adapters.tui.samples.render(desk, dashboard, size, palette(theme.appearance), scroll)));
                     if relayout {
                         scene = compose(dashboard, size, dashboard.agents.get(selected).unwrap().id, palette(theme.appearance), true);

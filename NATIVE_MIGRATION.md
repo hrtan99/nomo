@@ -1,4 +1,18 @@
-# SDK 0.27.1 and compiled application entries — 2026-11-29
+# SDK 0.27.3 and mouse input recovery — 2026-11-29
+
+The CLI, live TUI and demo select official Etas 0.27.3 / std 0.12.2, pinned in
+`config/etas-0273-official.json`. The unmodified SDK is installed separately at
+`/home/nomo/.cargo/etas-0273-release/install`. Its 8-job, 8 CPU / 10 GiB build took
+235.037 seconds without OOM. Application images and trust receipts now use the
+`etas-0.27.3` cache directory; saved conversations retain their existing location.
+
+The terminal adapter matches native Scroll variants directly and sizes its event
+queue to the Host's 4096-byte read batch. Conversation layout is cached across
+mouse clicks and picker navigation; content and width changes invalidate it.
+[Mouse evidence](gui/mouse-0273.json) · [SDK identity](gui/sdk.json) ·
+[upstream queue defect](https://github.com/etas-project/etas-core/issues/74).
+
+# Historical SDK 0.27.1 and compiled application entries — 2026-11-29
 
 The CLI, live TUI and demos select official CLI 0.27.1 / std 0.12.2.
 `config/etas-0271-official.json` and its Cargo lock pin the unmodified official
@@ -31,7 +45,7 @@ reported in [frontend #109](https://github.com/etas-project/etas-frontend/issues
 The compiled live entry also passed two local synthetic model requests, one
 native command approval, command-result feedback, input while awaiting the model
 and terminal restoration. No real provider request or production state was used.
-[Startup evidence](gui/startup-0271.json) · [SDK identity](gui/sdk.json)
+[Startup evidence](gui/startup-0271.json) · [0.27.1 SDK pin](config/etas-0271-official.json)
 · [GUI verification](gui/verification.json).
 
 # Historical SDK 0.26.4 and managed terminals — 2026-11-29

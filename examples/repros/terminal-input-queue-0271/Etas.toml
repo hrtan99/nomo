@@ -1,0 +1,23 @@
+[package]
+name = "terminal_queue_probe"
+version = "0.1.0"
+edition = "2026"
+[source]
+root = "src"
+[runtime]
+default_profile = "test"
+[runtime.profiles.test.policy]
+mode = "local-static"
+rules = ["console=allow", "terminal=allow", "clock=allow"]
+[runtime.profiles.test.terminal]
+probe = "vt"
+allow = ["open", "close", "size", "read_event", "write", "flush"]
+
+[[bin]]
+name = "terminal_queue_probe"
+module = "main"
+flow = "main"
+profile = "test"
+
+[runtime.profiles.test.clock]
+allow = ["sleep"]

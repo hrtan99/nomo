@@ -23,7 +23,7 @@ Mouse events are available upstream; this interface uses keyboard input.
 
 ## Managed PTY and Clock
 
-The GUI and application select CLI 0.27.1 / std 0.12.2. The application profile
+The GUI and application select CLI 0.27.3 / std 0.12.2. The application profile
 explicitly grants Clock `monotonic` and `sleep`. The ordinary entry now owns
 managed PTY collectors and exposes terminal tools to both user commands and the
 coding agent. Start, input, resize and stop retain native approval; only the sole
@@ -70,11 +70,12 @@ SGR drag reporting through `Terminal.write` and releases it before native handof
 and normal close; launcher cleanup releases it on an interrupted exit. No DECRQM
 query is added, and the assumed starting shell has mouse reporting off.
 
-The named Scroll pattern misses both a decoded wheel event and a freshly
-source-constructed standard Scroll value on 0.27.1. A standard `Message.cast` to a
-tuple payload reads the actual signed increment, so this workaround is confined
-to the terminal adapter, with no manual mouse-byte parser. Executed reproduction:
-[frontend #110](https://github.com/etas-project/etas-frontend/issues/110).
+CLI 0.27.3 fixes the imported named Scroll pattern reported in
+[frontend #110](https://github.com/etas-project/etas-frontend/issues/110). Nomo now
+uses that pattern directly. The Host's 4096-byte input batch can exceed its default
+256 event slots before the application receives any event; Nomo sizes this queue
+to 4096. The causal PTY reproduction is reported in
+[core #74](https://github.com/etas-project/etas-core/issues/74).
 `monotonic` / `elapsed` drive turn-duration display; source loop ticks are not used
 as elapsed time. These durations are presentation data for the current instance.
 
