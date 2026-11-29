@@ -1,7 +1,7 @@
 module nomo.application.conversation.ports;
 
 import nomo.application.editing.ports.ChangeOperations;
-import nomo.application.execution.ports.{CommandOperations, ProcessOperations};
+import nomo.application.execution.ports.{CommandOperations, ProcessOperations, TerminalOperations};
 import nomo.application.resources.ProjectRoot;
 import nomo.application.workspace.ports.WorkspaceObservations;
 import nomo.domain.archives.ConversationCopy;
@@ -55,6 +55,12 @@ public spec CodingModel {
         WorkspaceObservations,
         ChangeOperations,
         ProcessOperations,
+        TerminalOperations.start,
+        TerminalOperations.read,
+        TerminalOperations.write,
+        TerminalOperations.resize,
+        TerminalOperations.stop,
+        TerminalOperations.list,
         Memory,
         Command.run<DefaultCommandSandbox>,
         Command.start<DefaultCommandSandbox>,
@@ -187,6 +193,12 @@ public spec ConversationService {
         WorkspaceObservations,
         ChangeOperations,
         ProcessOperations,
+        TerminalOperations.start,
+        TerminalOperations.read,
+        TerminalOperations.write,
+        TerminalOperations.resize,
+        TerminalOperations.stop,
+        TerminalOperations.list,
         Memory,
         Console,
         Command.run<DefaultCommandSandbox>,
@@ -258,6 +270,8 @@ public enum TerminalEvent {
     Git(CommandOutput),
     CommandResult(CommandOutput),
     ProcessJob(ProcessJobRecord),
+    ManagedTerminal(nomo.domain.processes.TerminalView),
+    TerminalOutputPage(nomo.domain.processes.TerminalPage),
     JobRead(ProcessOutput),
     JobInput(InputResult),
     JobOutput(Array<ProcessOutput>),

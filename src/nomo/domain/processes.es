@@ -310,3 +310,152 @@ impl ArchivedProcessJob ~ ProcessWire {
         return fields(json_value(self), [("phase", JsonValue.String(self.phase.wire()))]);
     }
 }
+
+// Managed terminals are resident Host capabilities. These are durable facts only.
+public type TerminalId = {
+    value: string
+};
+public type TerminalSize = {
+    cols: usize,
+    rows: usize
+};
+public enum TerminalExit {
+    Code(i32),
+    Signal(i32)
+}
+public enum TerminalState {
+    Starting,
+    Running,
+    Exited(TerminalExit),
+    Stopped,
+    Interrupted
+}
+public enum TerminalAvailability {
+    Live,
+    Unavailable
+}
+public enum TerminalEvent {
+    Output(bytes),
+    Exited(TerminalExit),
+    Stopped
+}
+
+public type TerminalRecord = {
+    id: TerminalId,
+    session: string,
+    workspace: string,
+    program: string,
+    arguments: Array<string>,
+    initial_size: TerminalSize
+};
+public type TerminalHead = {
+    chunks: usize,
+    total_bytes: usize,
+    state: TerminalState
+};
+public type TerminalView = {
+    terminal: TerminalRecord,
+    head: TerminalHead,
+    size: TerminalSize,
+    availability: TerminalAvailability
+};
+public type TerminalPage = {
+    terminal: TerminalView,
+    offset: usize,
+    next_offset: usize,
+    data: bytes,
+    text: string
+};
+
+impl TerminalState {
+    public flow running(self) -> bool ![] {
+        return match self {
+            TerminalState.Starting => true,
+            TerminalState.Running => true,
+            _ => false
+        };
+    }
+
+    public flow wire(self) -> string ![] {
+        return match self {
+            TerminalState.Starting => "starting",
+            TerminalState.Running => "running",
+            TerminalState.Exited(_) => "exited",
+            TerminalState.Stopped => "stopped",
+            TerminalState.Interrupted => "interrupted"
+        };
+    }
+
+    public flow exit(self) -> Option<TerminalExit> ![] {
+        return match self {
+            TerminalState.Exited(value) => Some(value),
+            _ => None()
+        };
+    }
+}
+impl TerminalAvailability {
+    public flow wire(self) -> string ![] {
+        return match self {
+            TerminalAvailability.Live => "live",
+            TerminalAvailability.Unavailable => "unavailable"
+        };
+    }
+}
+
+public flow wire_terminal(input: TerminalView) -> JsonValue ![] {
+    return fields(
+        json_value(input),
+        [
+            ("terminal", fields(
+                json_value(input.terminal),
+                [("id", JsonValue.String(input.terminal.id.value))]
+            )),
+            (
+                "head",
+                fields(
+                    json_value(input.head),
+                    [
+                        ("state", JsonValue.String(input.head.state.wire())),
+                        ("exit", json_value(input.head.state.exit()))
+                    ]
+                )
+            ),
+            ("availability", JsonValue.String(input.availability.wire()))
+        ]
+    );
+}
+
+public flow wire_terminal_page(input: TerminalPage) -> JsonValue ![] {
+    return fields(json_value(input), [("terminal", wire_terminal(input.terminal))]);
+}
+
+// Keep a possibly incomplete final scalar for the next archive page. The std
+// decoder handles all complete bytes, including malformed input, in one pass.
+public flow terminal_text_end(data: bytes, final: bool) -> usize ![Error<IndexError>] {
+    if final || data.length == 0 {
+        return data.length;
+    }
+    var start = data.length - 1;
+    var tail: usize = 0;
+    while start > 0 && data[start] >= 128 && data[start] <= 191 && tail < 3 {
+        start = start - 1;
+        tail = tail + 1;
+    }
+    let lead = data[start];
+    let width: usize = if lead >= 194 && lead <= 223 {
+        2
+    }
+    else if lead >= 224 && lead <= 239 {
+        3
+    }
+    else if lead >= 240 && lead <= 244 {
+        4
+    } else {
+        1
+    };
+    return if width > data.length - start {
+        start
+    } else {
+        data.length
+    };
+}

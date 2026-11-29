@@ -1,4 +1,38 @@
-# SDK 0.26.2 and managed terminals — 2026-11-29
+# SDK 0.26.4 and managed terminals — 2026-11-29
+
+The GUI and application select the unmodified official CLI 0.26.4 / std 0.12.2.
+`config/etas-0264-official.json` pins the complete official source graph;
+`scripts/etas-0264-official-container.sh` installs the independent SDK at
+`/home/nomo/.cargo/etas-0264-release/install`. Builds use eight Cargo jobs,
+8 CPU / 10 GiB; application acceptance retains 4 CPU / 4 GiB / 256 PID.
+The initial single-job build was interrupted to apply the user's parallelism
+request; completed artifacts were reused. No compiler source patch is involved.
+
+The ordinary application now includes the managed-terminal owner, user commands
+and model tools. CLI 0.26.4 fixes checked model-action lookup across task program
+boundaries ([interpreter #127](https://github.com/etas-project/etas-interpreter/issues/127)).
+The former 0.26.2 candidate remains as historical evidence rather than a second
+runtime implementation. Native start/write/resize/stop still ask for approval;
+the sole collector archives output without prompting for each chunk. Existing
+history and pipe-job storage identities are unchanged; terminal records are additive.
+A fresh Host can read the archive but cannot reconnect or restart a saved PTY.
+
+The GUI uses std's new alternate-screen-required default. Its demo profile uses
+`probe = "vt"`, eliminating capability-query bytes and pairing alternate-screen
+entry with restoration. The real conversation profile negotiates optional features
+to preserve multiline paste. The upstream default timeout is now 200 ms, with
+`Unconfirmed` for missing required replies before any full-screen painting.
+The exact iTerm2 `ppp` rendering has not been reproduced locally; the demo sends
+none of the suspected query sequences ([core #73](https://github.com/etas-project/etas-core/issues/73)).
+
+[Current PTY acceptance](examples/native-project/managed-terminal-0264.json)
+· [GUI acceptance](gui/verification.json)
+· [SDK identity](gui/sdk.json).
+These targeted checks do not establish the separate real-provider, representative
+coding-task or token-budget release gates. Older results below retain their
+original SDK/source scope; their unselected-candidate status is historical.
+
+# Historical SDK 0.26.2 and managed terminals — 2026-11-29
 
 The selected GUI and application now share official CLI 0.26.2 / std 0.12.1.
 The locked graph and reproducible installation entry are in

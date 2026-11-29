@@ -1,4 +1,4 @@
-"""Positive retained managed-PTY candidate on the selected SDK; no model requests.
+"""Positive managed-PTY workflow on the selected SDK; no model requests.
 
 Run from the host: python3 tests/managed_terminal_probe.py
 Fresh synthetic project, approvals bound to the fixture, retained evidence.
@@ -17,7 +17,7 @@ import sys
 import tempfile
 
 OUT = Path('/proof')
-SDK = Path('/home/nomo/.cargo/etas-0262-release')
+SDK = Path('/home/nomo/.cargo/etas-0264-release')
 CLI = str(SDK / 'install/bin/etas')
 TEXT = '鹈鹕 café\n'
 SCRIPT = 'test -t 0 && test -t 1 && test -t 2 || exit 99; printf "pid:%s\\n" "$$"; stty size; printf "tty-ready\\n"; IFS= read -r line; stty size; printf "尾:%s" "$line" >&2; exit 7'
@@ -208,7 +208,7 @@ def main():
 
 def host():
     root = Path(__file__).resolve().parents[1]
-    evidence = Path(tempfile.mkdtemp(prefix='nomo-pty-0262-')).resolve()
+    evidence = Path(tempfile.mkdtemp(prefix='nomo-pty-0264-')).resolve()
     for name in ['project', 'state', 'control', 'proof']:
         (evidence / name).mkdir()
     source = evidence / 'source'
@@ -217,12 +217,10 @@ def host():
     for name in ['etas.toml', 'etas.lock']:
         shutil.copy2(root / name, source / name)
     (source / '.etas').mkdir()
-    patch = root / 'examples/native-project/candidates/managed-terminal-0262.patch'
-    subprocess.run(['git', 'apply', str(patch)], cwd=source, check=True)
-    expected = json.loads((patch.with_suffix('.json')).read_text())
-    assert {str(p.relative_to(source)): hashlib.sha256(p.read_bytes()).hexdigest()
-            for p in (source / 'src').rglob('*.es')} == expected['source_sha256']
-    assert hashlib.sha256((source / 'etas.toml').read_bytes()).hexdigest() == expected['manifest_sha256']
+    STAGES['source_sha256'] = {str(p.relative_to(source)): hashlib.sha256(p.read_bytes()).hexdigest()
+                               for p in (source / 'src').rglob('*.es')}
+    STAGES['manifest_sha256'] = hashlib.sha256((source / 'etas.toml').read_bytes()).hexdigest()
+    (evidence / 'proof/source.json').write_text(json.dumps(STAGES, indent=2) + '\n')
     uid, gid = os.getuid(), os.getgid()
     command = ['docker', 'run', '--rm', '--network', 'none', '--init',
                '--cpus', '4', '--memory', '4g', '--memory-swap', '4g', '--pids-limit', '256',

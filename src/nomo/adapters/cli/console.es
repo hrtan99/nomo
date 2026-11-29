@@ -69,6 +69,7 @@ impl ConsoleTerminalDisplay ~ TerminalDisplay {
                 println("Git: /git status, diff [--staged] [JSON_PATHS], log [COUNT], branches, init, branch NAME, switch NAME, commit JSON. Commit JSON contains message and paths.");
                 println("Ask about the project; native tools provide recursive/glob discovery, literal/regex search, file reads, approved editing and Git operations.");
                 println("Terminal: /exec JSON_ARGV, /spawn JSON_ARGV, /jobs, /poll JOB [MAX_BYTES], /send JOB JSON_STRING, /close-input JOB, /stop JOB, /job-output JOB. /jobs also lists migrated workspace jobs with [OLD JOB]; /archived-output JOB [PART] reads their retained raw output and next_part. /poll waits for output or termination. Saved job phases are historical observations; current Host handles are not durable across process restart.");
+                println("PTY: /terminal start JSON_ARGV, /terminal list, /terminal read ID [OFFSET [MAX_BYTES]], /terminal output ID [OFFSET [MAX_BYTES]], /terminal write ID JSON_STRING, /terminal resize ID COLS ROWS, /terminal stop ID. One merged output stream is retained by a sole collector. read/output use independent archive offsets. Writes add no newline; an explicit control byte is child input. Ctrl-C cancels Nomo rather than automatically forwarding to the child. A fresh Host can read history but cannot reconnect a saved PTY.");
                 println("/new [TITLE], /sessions [all], /resume [ID], /rename TITLE, /history [TEXT], /page EVENT, /fork [EVENT], /export FILE, /import FILE, /copies, /resume-copy ID, /discard-copy ID, /runs, /resolve-run ID [NOTE], /config, /check, /compact, /status, /tree [PATH], /glob PATTERN, /search REGEX, /read FILE, /edits, /undo [EDIT], /rollback EDIT, /recover EDIT, /quit");
             },
             TerminalEvent.Welcome => println("[NATIVE ] Nomo native chat · /help · /quit"),
@@ -116,6 +117,18 @@ impl ConsoleTerminalDisplay ~ TerminalDisplay {
                 value,
                 "process conversion failed",
                 "process encoding failed"
+            ),
+            TerminalEvent.ManagedTerminal(value) => json(
+                "[PTY    ] ",
+                nomo.domain.processes.wire_terminal(value),
+                "terminal conversion failed",
+                "terminal encoding failed"
+            ),
+            TerminalEvent.TerminalOutputPage(value) => json(
+                "[PTY OUT] ",
+                nomo.domain.processes.wire_terminal_page(value),
+                "terminal output conversion failed",
+                "terminal output encoding failed"
             ),
             TerminalEvent.ProcessJob(value) => json(
                 "[JOB    ] ",

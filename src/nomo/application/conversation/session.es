@@ -21,7 +21,7 @@ import nomo.application.conversation.ports.{
 };
 import nomo.application.editing.ports.ChangeOperations;
 import nomo.application.execution.attempts.{begin, complete_attempt, dispatching, returned};
-import nomo.application.execution.ports.{ArchivedJobCatalog, AttemptRepository, CommandOperations, ProcessOperations};
+import nomo.application.execution.ports.{ArchivedJobCatalog, AttemptRepository, CommandOperations, ProcessOperations, TerminalOperations};
 import nomo.application.resources.ProjectRoot;
 import nomo.application.workspace.ports.{InstructionReader, WorkspaceObservations};
 import nomo.domain.context.projection_project;
@@ -176,6 +176,12 @@ impl Conversation<
         WorkspaceObservations,
         ChangeOperations,
         ProcessOperations,
+        TerminalOperations.start,
+        TerminalOperations.read,
+        TerminalOperations.write,
+        TerminalOperations.resize,
+        TerminalOperations.stop,
+        TerminalOperations.list,
         Memory,
         Console,
         Command.run<DefaultCommandSandbox>,

@@ -1,5 +1,33 @@
 module nomo.application.execution.jobs;
 
+import nomo.application.execution.ports.{TerminalControl, TerminalRepository, TerminalOperations};
+import nomo.domain.processes.{
+    TerminalId,
+    TerminalSize,
+    TerminalRecord,
+    TerminalHead,
+    TerminalState,
+    TerminalExit,
+    TerminalEvent,
+    TerminalView,
+    TerminalPage,
+    TerminalAvailability,
+    terminal_text_end,
+    wire_terminal,
+    wire_terminal_page
+};
+import nomo.domain.wire.{value as json_value, fields};
+import std.json.JsonValue;
+import std.bytes.BytesBuilder;
+import std.codec.text.{utf8_decode, Replace};
+import std.runtime.time.{monotonic, elapsed, sleep, Duration};
+import std.task.{Async, run as task_run, start as task_start};
+import std.effects.Clock;
+import std.command.PtyError;
+import std.resource.ResourceError;
+import std.runtime.time.TimeError;
+import std.task.scheduler.SchedulerHandle;
+
 import nomo.domain.processes.{ProcessOperation, ProcessWire, JobPhase};
 import nomo.domain.attempts.AttemptKind;
 import nomo.application.conversation.ports.{ConversationReader, ConversationWriter, ResultPublication};
@@ -553,4 +581,260 @@ public flow output<J ~ JobRepository, O ~ OutputArchive, W ~ ConversationWriter,
     }
     writer.append(session, "tool", "job_output", history_text(result), call);
     return result;
+}
+
+public flow terminal_view<Live, R ~ TerminalRepository>(
+    repository: R,
+    active: Array<LiveTerminal<Live>>,
+    terminal: TerminalRecord
+) -> TerminalView ![Memory, Error<StorageError>] {
+    let head = repository.head(terminal.id);
+    let availability = if head.state.running() && active.iter().any(entry => entry.id == terminal.id.value) {
+        TerminalAvailability.Live
+    } else {
+        TerminalAvailability.Unavailable
+    };
+    return TerminalView {
+        terminal,
+        head,
+        size = repository.size(terminal.id),
+        availability
+    };
+}
+
+public flow terminal_owned<R ~ TerminalRepository, H ~ ConversationReader>(
+    repository: R,
+    history: H,
+    session: string,
+    id: TerminalId
+) -> TerminalRecord ![Memory, Error<StorageError>] {
+    let terminal = repository.load(id);
+    if terminal.workspace != history.load(session).workspace {
+        abort("terminal belongs to another project");
+    }
+    return terminal;
+}
+
+public flow terminal_live<Live>(active: Array<LiveTerminal<Live>>, id: TerminalId) -> Live ![] {
+    for entry in active {
+        if entry.id == id.value {
+            return entry.process;
+        }
+    }
+    abort("terminal live capability unavailable in this Host; archived output is readable; no reconnect or restart performed");
+}
+
+public flow terminal_list<Live, R ~ TerminalRepository>(
+    repository: R,
+    active: Array<LiveTerminal<Live>>,
+    workspace: string
+) -> Array<TerminalView> ![Memory, Error<StorageError>, Error<BudgetExceeded>] {
+    return repository.list(workspace).iter().map(record => terminal_view(repository, active, record)).collect();
+}
+
+// The collector is the only code which reads the native cursor.
+public flow terminal_collect<Live, C ~ TerminalControl<Live>, R ~ TerminalRepository>(
+    control: C,
+    repository: R,
+    id: TerminalId,
+    process: Live
+) -> unit ![
+    Memory,
+    Command.read_pty<DefaultCommandSandbox>,
+    Error<StorageError>,
+    Error<MemoryConflict>,
+    Error<BudgetExceeded>
+] {
+    while true {
+        let event = control.read(process, 65536)?;
+        let head = repository.head(id);
+        match event {
+            Err(_) => {
+                repository.save_head(id, head {
+                    state = TerminalState.Interrupted
+                });
+                return;
+            },
+            Ok(TerminalEvent.Output(data)) => {
+                repository.append(id, head.chunks, data);
+                repository.save_head(
+                    id,
+                    head {
+                        chunks = head.chunks + 1,
+                        total_bytes = head.total_bytes + data.length
+                    }
+                );
+            },
+            Ok(TerminalEvent.Exited(exit)) => {
+                repository.save_head(id, head {
+                    state = TerminalState.Exited(exit)
+                });
+                return;
+            },
+            Ok(TerminalEvent.Stopped) => {
+                repository.save_head(id, head {
+                    state = TerminalState.Stopped
+                });
+                return;
+            }
+        }
+    }
+}
+
+public flow terminal_page<R ~ TerminalRepository>(
+    repository: R,
+    terminal: TerminalView,
+    offset: usize,
+    maximum: usize
+) -> TerminalPage ![Memory, Error<StorageError>, Error<IndexError>] {
+    if maximum < 4 {
+        abort("terminal max_bytes must be at least 4 to preserve UTF-8 page boundaries");
+    }
+    var data = BytesBuilder.new();
+    var position: usize = 0;
+    var index: usize = 0;
+    while index < terminal.head.chunks && data.len_bytes() < maximum {
+        let part = repository.chunk(terminal.terminal.id, index);
+        if position + part.length > offset {
+            let start = if offset > position {
+                offset - position
+            } else {
+                0
+            };
+            let remaining = maximum - data.len_bytes();
+            let end = if part.length - start > remaining {
+                start + remaining
+            } else {
+                part.length
+            };
+            data.append(part[start, end));
+        }
+        position = position + part.length;
+        index = index + 1;
+    }
+    let complete = data.build();
+    let end = terminal_text_end(
+        complete,
+        !terminal.head.state.running() && offset + complete.length >= terminal.head.total_bytes
+    );
+    let selected = complete[0, end);
+    let text = match utf8_decode(selected, Replace) {
+        Ok(value) => value,
+        Err(_) => abort("terminal display conversion failed")
+    };
+    return TerminalPage {
+        terminal,
+        offset,
+        next_offset = offset + selected.length,
+        data = selected,
+        text
+    };
+}
+
+public flow terminal_read<
+    Live,
+    R ~ TerminalRepository,
+    H ~ ConversationReader
+        + ConversationWriter
+>(
+    repository: R,
+    history: H,
+    active: Array<LiveTerminal<Live>>,
+    session: string,
+    id: TerminalId,
+    offset: usize,
+    maximum: usize,
+    wait_ms: u128
+) -> TerminalPage ![
+    Memory,
+    Clock,
+    Error<TimeError>,
+    Error<StorageError>,
+    Error<MemoryConflict>,
+    Error<IndexError>,
+    Error<BudgetExceeded>
+] {
+    let record = terminal_owned(repository, history, session, id);
+    let started = monotonic();
+    var view = terminal_view(repository, active, record);
+    var result = terminal_page(repository, view, offset, maximum);
+    while result.data.length == 0 && view.head.state.running()
+        && view.availability == TerminalAvailability.Live
+        && elapsed(started).as_millis() < wait_ms {
+        sleep(Duration.from_millis(10));
+        view = terminal_view(repository, active, record);
+        result = terminal_page(repository, view, offset, maximum);
+    }
+    let call = history.append(session, "observation_call", "terminal_output", id.value, -1);
+    history.append(session, "tool", "terminal_output", json(wire_terminal_page(result)), call);
+    return result;
+}
+
+public flow terminal_prepare<A ~ AttemptRepository, W ~ ConversationWriter, O ~ ProcessPreviewSink>(
+    attempts: A,
+    writer: W,
+    preview: O,
+    session: string,
+    label: string,
+    payload: JsonValue
+) -> ExecutionAttempt ![
+    Memory,
+    Console,
+    Error<StorageError>,
+    Error<MemoryConflict>,
+    Error<IOError>,
+    Error<BudgetExceeded>
+] {
+    let text = json(payload);
+    preview.write("[TERMINAL] " + text);
+    let call = writer.append(session, "tool_call", "command", text, -1);
+    let attempt = begin(attempts, session, AttemptKind.Command, label, call, call);
+    dispatching(attempts, attempt.id);
+    return attempt;
+}
+
+public flow terminal_complete<
+    A ~ AttemptRepository,
+    H ~ ConversationReader
+        + ResultPublication
+>(attempts: A, history: H, attempt: ExecutionAttempt, result: TerminalView) -> unit ![
+    Memory,
+    Error<StorageError>,
+    Error<MemoryConflict>,
+    Error<BudgetExceeded>
+] {
+    returned(
+        attempts,
+        history,
+        attempt.id,
+        "tool",
+        "terminal",
+        json(wire_terminal(result)),
+        attempt.input_event
+    );
+    complete_attempt(attempts, history, history, attempt.id);
+}
+
+// Association is transient and stays inside the resident owner.
+public type LiveTerminal<Live> = {
+    id: string,
+    process: Live
+};
+
+public type TerminalOwnerClosed = {
+    status: i32,
+    terminals: Array<TerminalId>
+};
+
+// Called after the Task cancellation barrier, so no collector can overwrite it.
+public flow terminal_owner_closed<R ~ TerminalRepository>(repository: R, terminals: Array<TerminalId>) -> unit
+![Memory, Error<StorageError>, Error<MemoryConflict>] {
+    for id in terminals {
+        let head = repository.head(id);
+        if head.state.running() {
+            repository.save_head(id, head {
+                state = TerminalState.Interrupted
+            });
+        }
+    }
 }

@@ -9,15 +9,15 @@ The independent [Etas Nocturne TUI](gui/README.md) opens real project conversati
 `./gui/run ~/Projects/nomo-test`. It provides a two-panel interface, prompt editing,
 manual approvals, saved-history selection and native keyboard/resize handling.
 `./gui/run --demo` shows the animated multi-agent topology with synthetic data.
-The GUI and application use the same official Etas 0.26.2 / std 0.12.1 SDK.
+The GUI and application use the same official Etas 0.26.4 / std 0.12.2 SDK.
 
 ## Start a project
 
-Use the existing Docker image and installed official **Etas 0.26.2 / std 0.12.1**.
+Use the existing Docker image and installed official **Etas 0.26.4 / std 0.12.2**.
 After upgrading, `/quit` any old resident Host before starting the updated
 application; detaching keeps its old code and SDK alive. Earlier SDKs remain
-installed. Managed PTY commands remain a retained candidate: manual PTY operations
-pass, but its model composition still fails an upstream execution-contract check.
+installed. Managed PTY commands are part of the ordinary entry; the SDK fixes
+model invocation inside the task owner.
 [Current SDK and terminal status](NATIVE_MIGRATION.md).
 
 Set `MINIMAX_API_KEY` in your shell, then open an existing project directory:
@@ -65,19 +65,30 @@ Commands use JSON arrays, preserving argument boundaries:
 
 Git: `/git status`, `/git diff`, `/git log`, `/git branches`, `/git init`,
 `/git branch NAME`, `/git switch NAME`. `/help` documents commit arguments.
-`/spawn` remains a pipe job. The retained `/terminal` candidate passes native
-start/read/write/resize/stop and fresh-Host archive recovery, but is not selected
-in the ordinary entry because its model composition still fails before inference.
-[Candidate and exact results](examples/native-project/candidates/managed-terminal-0262.json).
+`/spawn` remains a pipe job. Use `/terminal` for programs requiring a TTY:
+
+```text
+/terminal start ["/bin/sh", "-c", "printf 'ready\n'; read reply; printf '%s\n' \"$reply\""]
+/terminal list
+/terminal read TERMINAL_ID
+/terminal write TERMINAL_ID "hello\n"
+/terminal resize TERMINAL_ID 120 40
+/terminal stop TERMINAL_ID
+/terminal output TERMINAL_ID
+```
+
+Each terminal has one background collector and a durable merged output stream.
+Start, input, resize and stop retain native approval; reading saved output does
+not consume a live cursor. Models have equivalent terminal tools.
+[Current PTY evidence](examples/native-project/managed-terminal-0264.json).
 
 Ctrl+P then Ctrl+Q detaches the terminal while the project's Etas Host stays
 running. Run the same project command without startup options to reconnect.
 `/open FOLDER` retains the previous project's Host; `/quit` shuts down the current
 Host. Reopening a fresh Host restores recorded process facts, but cannot reconnect
-the old Host's live process handles. Continuous automatic background-output
-capture remains unaccepted: the original full consumer still fails its source
-check on 0.25.0. The [current results](NATIVE_MIGRATION.md) distinguish this from
-the passing SDK example.
+the old Host's live process handles. Managed terminals continuously archive
+observed output while the Host lives. After exit, the archive remains readable;
+a fresh Host does not reconnect or restart the old terminal.
 
 ## Configuration and saved state
 
@@ -180,9 +191,9 @@ removed. Etas owns current history persistence and recovery. Historical format p
 
 ```sh
 ./scripts/container-build.sh
-./scripts/etas-0262-official-container.sh prepare
-./scripts/etas-0262-official-container.sh build
-./scripts/etas-0262-official-container.sh verify
+./scripts/etas-0264-official-container.sh prepare
+./scripts/etas-0264-official-container.sh build
+./scripts/etas-0264-official-container.sh verify
 python3 -B scripts/check-architecture.py
 python3 -B tests/file_consolidation_probe.py
 python3 -B tests/native_worker_probe.py

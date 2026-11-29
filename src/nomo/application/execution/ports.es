@@ -1,5 +1,8 @@
 module nomo.application.execution.ports;
 
+import nomo.domain.processes.{TerminalId, TerminalSize, TerminalEvent, TerminalRecord, TerminalHead, TerminalView, TerminalPage};
+import std.command.PtyError;
+
 import nomo.domain.attempts.{AttemptKind, AttemptPhase};
 import nomo.application.resources.ProjectRoot;
 import nomo.domain.attempts.ExecutionAttempt;
@@ -103,4 +106,55 @@ public effect ProcessOperations {
     action output(session: string, job: string) -> Array<ProcessOutput>;
     action archived_jobs(session: string) -> Array<ArchivedProcessJob>;
     action archived_output(session: string, job: string, part: usize) -> ArchivedOutput;
+}
+
+// Live is held only by the resident owner, never by a model or Memory record.
+public spec TerminalControl<Live> {
+    flow start(self, size: TerminalSize, program: string, arguments: Array<string>) -> Live
+    ![Command.start_pty<DefaultCommandSandbox>, Error<PtyError>];
+    flow read(self, terminal: Live, max_bytes: usize) -> TerminalEvent
+    ![Command.read_pty<DefaultCommandSandbox>, Error<PtyError>];
+    flow write(self, terminal: Live, input: bytes) -> unit
+    ![Command.write_pty<DefaultCommandSandbox>, Error<PtyError>];
+    flow resize(self, terminal: Live, size: TerminalSize) -> unit
+    ![Command.resize_pty<DefaultCommandSandbox>, Error<PtyError>];
+    flow stop(self, terminal: Live) -> unit
+    ![Command.stop_pty<DefaultCommandSandbox>, Error<PtyError>];
+}
+
+public spec TerminalRepository {
+    flow insert(self, terminal: TerminalRecord) -> unit ![Memory, Error<StorageError>, Error<MemoryConflict>];
+    flow load(self, id: TerminalId) -> TerminalRecord ![Memory, Error<StorageError>];
+    flow list(self, workspace: string) -> Array<TerminalRecord> ![
+        Memory,
+        Error<StorageError>,
+        Error<BudgetExceeded>
+    ];
+    flow head(self, id: TerminalId) -> TerminalHead ![Memory, Error<StorageError>];
+    flow save_head(self, id: TerminalId, head: TerminalHead) -> unit ![
+        Memory,
+        Error<StorageError>,
+        Error<MemoryConflict>
+    ];
+    flow size(self, id: TerminalId) -> TerminalSize ![Memory, Error<StorageError>];
+    flow save_size(self, id: TerminalId, size: TerminalSize) -> unit ![
+        Memory,
+        Error<StorageError>,
+        Error<MemoryConflict>
+    ];
+    flow append(self, id: TerminalId, index: usize, data: bytes) -> unit ![
+        Memory,
+        Error<StorageError>,
+        Error<MemoryConflict>
+    ];
+    flow chunk(self, id: TerminalId, index: usize) -> bytes ![Memory, Error<StorageError>];
+}
+
+public effect TerminalOperations {
+    action start(session: string, program: string, arguments: Array<string>, size: TerminalSize) -> TerminalView;
+    action read(session: string, id: TerminalId, offset: usize, max_bytes: usize, wait_ms: u128) -> TerminalPage;
+    action write(session: string, id: TerminalId, input: string) -> TerminalView;
+    action resize(session: string, id: TerminalId, size: TerminalSize) -> TerminalView;
+    action stop(session: string, id: TerminalId) -> TerminalView;
+    action list(session: string) -> Array<TerminalView>;
 }

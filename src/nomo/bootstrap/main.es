@@ -1,5 +1,32 @@
 module nomo.bootstrap.main;
 
+import std.command.PtyError;
+import std.runtime.time.TimeError;
+import std.resource.ResourceError;
+import std.task.{Async, run as task_run, start as task_start};
+import std.task.scheduler.SchedulerHandle;
+import std.command.PtyHandle;
+import std.codec.text.utf8_encode;
+import std.text.from_i64;
+import std.runtime.time.{sleep, Duration};
+import nomo.domain.processes.{TerminalId, TerminalRecord, TerminalHead, TerminalState};
+import nomo.domain.wire.{fields, value as json_value};
+import nomo.application.execution.ports.TerminalOperations;
+import nomo.application.execution.jobs.{
+    LiveTerminal,
+    TerminalOwnerClosed,
+    terminal_view,
+    terminal_owned,
+    terminal_live,
+    terminal_list,
+    terminal_collect,
+    terminal_read,
+    terminal_prepare,
+    terminal_complete,
+    terminal_owner_closed
+};
+import std.effects.Clock;
+
 import nomo.adapters.cli.console.{
     ConsoleCommandPreview,
     ConsoleConversationPicker,
@@ -18,9 +45,9 @@ import nomo.adapters.model.coding.NativeCodingModel;
 import nomo.adapters.model.summary.NativeSummaryModel;
 import nomo.adapters.process.commands.HostCommandRunner;
 import nomo.adapters.process.configuration.TaploConfigurationConverter;
-import nomo.adapters.process.jobs.HostProcessControl;
+import nomo.adapters.process.jobs.{HostProcessControl, HostTerminalControl};
 import nomo.adapters.storage.conversations.NativeHistory;
-import nomo.adapters.storage.jobs.{NativeJobs, NativeOutputArchive};
+import nomo.adapters.storage.jobs.{NativeJobs, NativeOutputArchive, NativeTerminals};
 import nomo.adapters.storage.journals.{NativeAttempts, NativeChangeJournals};
 import nomo.adapters.storage.migration.NativeStateWriter;
 import nomo.adapters.storage.workspace.{NativeConfigurationCache, NativeRecentProjects};
@@ -99,6 +126,16 @@ public flow conversation_create<
 
 public flow main_run(args: Array<string>, mode: EntryMode) -> i32
 ![
+    Async,
+    Clock,
+    Command.start_pty<DefaultCommandSandbox>,
+    Command.read_pty<DefaultCommandSandbox>,
+    Command.write_pty<DefaultCommandSandbox>,
+    Command.resize_pty<DefaultCommandSandbox>,
+    Command.stop_pty<DefaultCommandSandbox>,
+    Error<PtyError>,
+    Error<TimeError>,
+    Error<ResourceError>,
     Agentic,
     Memory,
     Console,
@@ -126,49 +163,298 @@ public flow main_run(args: Array<string>, mode: EntryMode) -> i32
     let jobs = NativeJobs {};
     let guidance = ProjectInstructionFiles {};
     let output = ConsoleLines {};
-    let application = TerminalApplication<
-        NativeHistory,
-        NativeAttempts,
-        ConsoleConversationPicker,
-        ConfiguredConversation<NativeHistory, NativeAttempts>,
-        ConsoleTerminalInput
-    > {
-        history,
-        attempts,
-        picker = ConsoleConversationPicker {},
-        input = ConsoleTerminalInput {},
-        conversation = conversation_create(history, attempts, guidance, jobs, output),
-    };
-    // Bind factories in their original outer-to-inner order before composing.
-    let terminal = interactive_output(ConsoleTerminalDisplay {});
-    let commands = bindings(history, attempts, HostCommandRunner {}, ConsoleCommandPreview {});
-    let observations = service_bindings(history, ProjectFiles {}, guidance);
-    let changes = operations(ProjectMutationFiles {}, NativeChangeJournals {}, history, output);
-    let folders = service_operations(NativeRecentProjects {}, NativeProjectLaunch {}, TerminalProjects {});
-    let archives = service_operations_2(
-        history,
-        attempts,
-        ProjectArchives {},
-        JsonArchiveEncoding {},
-        TerminalTransfer {}
+    return terminal_scope(
+        () => {
+            let application = TerminalApplication<
+                NativeHistory,
+                NativeAttempts,
+                ConsoleConversationPicker,
+                ConfiguredConversation<NativeHistory, NativeAttempts>,
+                ConsoleTerminalInput
+            > {
+                history,
+                attempts,
+                picker = ConsoleConversationPicker {},
+                input = ConsoleTerminalInput {},
+                conversation = conversation_create(history, attempts, guidance, jobs, output),
+            };
+            // Bind factories in their original outer-to-inner order before composing.
+            let terminal = interactive_output(ConsoleTerminalDisplay {});
+            let commands = bindings(history, attempts, HostCommandRunner {}, ConsoleCommandPreview {});
+            let observations = service_bindings(history, ProjectFiles {}, guidance);
+            let changes = operations(ProjectMutationFiles {}, NativeChangeJournals {}, history, output);
+            let folders = service_operations(
+                NativeRecentProjects {},
+                NativeProjectLaunch {},
+                TerminalProjects {}
+            );
+            let archives = service_operations_2(
+                history,
+                attempts,
+                ProjectArchives {},
+                JsonArchiveEncoding {},
+                TerminalTransfer {}
+            );
+            let jobs_handler = jobs_bindings(
+                history,
+                attempts,
+                HostProcessControl {},
+                jobs,
+                NativeOutputArchive {},
+                output
+            );
+            return (
+                (
+                    (
+                        (
+                            (
+                                (application.run(options_parse(args), mode) with jobs_handler)
+                                with archives
+                            ) with folders
+                        ) with changes
+                    )
+                    with observations
+                ) with commands
+            ) with terminal;
+        }
     );
-    let jobs_handler = jobs_bindings(
-        history,
-        attempts,
-        HostProcessControl {},
-        jobs,
-        NativeOutputArchive {},
-        output
+}
+
+// The concrete composition owns tasks and live capabilities for this Host.
+flow terminal_scope(
+    body: () -> i32 ![
+        Async,
+        Clock,
+        Command.start_pty<DefaultCommandSandbox>,
+        Command.read_pty<DefaultCommandSandbox>,
+        Command.write_pty<DefaultCommandSandbox>,
+        Command.resize_pty<DefaultCommandSandbox>,
+        Command.stop_pty<DefaultCommandSandbox>,
+        Error<PtyError>,
+        Error<TimeError>,
+        Error<ResourceError>,
+        Agentic,
+        Memory,
+        Console,
+        Command.run<DefaultCommandSandbox>,
+        Command.start<DefaultCommandSandbox>,
+        Command.reconnect<DefaultCommandSandbox>,
+        Command.read<DefaultCommandSandbox>,
+        Command.write<DefaultCommandSandbox>,
+        Command.stop<DefaultCommandSandbox>,
+        Fs.read<ProjectRoot>,
+        Fs.list<ProjectRoot>,
+        Fs.stat<ProjectRoot>,
+        Fs.atomic_replace<ProjectRoot>,
+        Fs.atomic_replace<LaunchRoot>,
+        Error<StorageError>,
+        Error<MemoryConflict>,
+        Error<IOError>,
+        Error<ReadLimitError>,
+        Error<io_IOError>,
+        Error<IndexError>,
+        Error<BudgetExceeded>,
+        TerminalOperations.start,
+        TerminalOperations.read,
+        TerminalOperations.write,
+        TerminalOperations.resize,
+        TerminalOperations.stop,
+        TerminalOperations.list
+    ]
+) -> i32 ![
+    Async,
+    Clock,
+    Command.start_pty<DefaultCommandSandbox>,
+    Command.read_pty<DefaultCommandSandbox>,
+    Command.write_pty<DefaultCommandSandbox>,
+    Command.resize_pty<DefaultCommandSandbox>,
+    Command.stop_pty<DefaultCommandSandbox>,
+    Error<PtyError>,
+    Error<TimeError>,
+    Error<ResourceError>,
+    Agentic,
+    Memory,
+    Console,
+    Command.run<DefaultCommandSandbox>,
+    Command.start<DefaultCommandSandbox>,
+    Command.reconnect<DefaultCommandSandbox>,
+    Command.read<DefaultCommandSandbox>,
+    Command.write<DefaultCommandSandbox>,
+    Command.stop<DefaultCommandSandbox>,
+    Fs.read<ProjectRoot>,
+    Fs.list<ProjectRoot>,
+    Fs.stat<ProjectRoot>,
+    Fs.atomic_replace<ProjectRoot>,
+    Fs.atomic_replace<LaunchRoot>,
+    Error<StorageError>,
+    Error<MemoryConflict>,
+    Error<IOError>,
+    Error<ReadLimitError>,
+    Error<io_IOError>,
+    Error<IndexError>,
+    Error<BudgetExceeded>
+] {
+    return std.resource.scope(
+        () => {
+            let ended: Result<i32, TerminalOwnerClosed> = handle {
+                Ok(
+                    task_run(
+                        (scheduler: SchedulerHandle) => {
+                            let control = HostTerminalControl {};
+                            let repository = NativeTerminals {};
+                            let history = NativeHistory {};
+                            let attempts = NativeAttempts {};
+                            let preview = ConsoleLines {};
+                            var active: Array<LiveTerminal<PtyHandle>> = [];
+                            var owned: Array<TerminalId> = [];
+                            let terminals = handler {
+                                TerminalOperations.start(session, program, arguments, size) => {
+                                    let payload = fields(
+                                        json_value(size),
+                                        [("program", json_value(program)), ("arguments", json_value(arguments))]
+                                    );
+                                    let attempt = terminal_prepare(
+                                        attempts,
+                                        history,
+                                        preview,
+                                        session,
+                                        "start_terminal",
+                                        payload
+                                    );
+                                    let id = TerminalId {
+                                        value = session + "-terminal-" + from_i64(attempt.input_event)
+                                    };
+                                    let record = TerminalRecord {
+                                        id,
+                                        session,
+                                        workspace = history.load(session).workspace,
+                                        program,
+                                        arguments,
+                                        initial_size = size
+                                    };
+                                    repository.insert(record);
+                                    let process = control.start(size, program, arguments);
+                                    active = active.push(LiveTerminal<PtyHandle> {
+                                        id = id.value,
+                                        process
+                                    });
+                                    owned = owned.push(id);
+                                    repository.save_head(
+                                        id,
+                                        TerminalHead {
+                                            chunks = 0,
+                                            total_bytes = 0,
+                                            state = TerminalState.Running
+                                        }
+                                    );
+                                    let collector = task_start(
+                                        () => terminal_collect(control, repository, id, process)
+                                    );
+                                    let result = terminal_view(repository, active, record);
+                                    terminal_complete(attempts, history, attempt, result);
+                                    result
+                                };
+                                TerminalOperations.read(session, id, offset, maximum, wait_ms) => terminal_read(
+                                    repository,
+                                    history,
+                                    active,
+                                    session,
+                                    id,
+                                    offset,
+                                    maximum,
+                                    wait_ms
+                                );
+                                TerminalOperations.write(session, id, input) => {
+                                    let record = terminal_owned(repository, history, session, id);
+                                    let process = terminal_live(active, id);
+                                    let payload = fields(
+                                        json_value(id),
+                                        [("bytes", json_value(input.length))]
+                                    );
+                                    let attempt = terminal_prepare(
+                                        attempts,
+                                        history,
+                                        preview,
+                                        session,
+                                        "write_terminal",
+                                        payload
+                                    );
+                                    control.write(process, utf8_encode(input));
+                                    let result = terminal_view(repository, active, record);
+                                    terminal_complete(attempts, history, attempt, result);
+                                    result
+                                };
+                                TerminalOperations.resize(session, id, size) => {
+                                    let record = terminal_owned(repository, history, session, id);
+                                    let process = terminal_live(active, id);
+                                    let payload = fields(
+                                        json_value(size),
+                                        [("terminal", json_value(id.value))]
+                                    );
+                                    let attempt = terminal_prepare(
+                                        attempts,
+                                        history,
+                                        preview,
+                                        session,
+                                        "resize_terminal",
+                                        payload
+                                    );
+                                    control.resize(process, size);
+                                    repository.save_size(id, size);
+                                    let result = terminal_view(repository, active, record);
+                                    terminal_complete(attempts, history, attempt, result);
+                                    result
+                                };
+                                TerminalOperations.stop(session, id) => {
+                                    let record = terminal_owned(repository, history, session, id);
+                                    let process = terminal_live(active, id);
+                                    let attempt = terminal_prepare(
+                                        attempts,
+                                        history,
+                                        preview,
+                                        session,
+                                        "stop_terminal",
+                                        json_value(id.value)
+                                    );
+                                    control.stop(process);
+                                    // stop returns unit. Only the collector publishes the final event.
+                                    while repository.head(id).state.running() {
+                                        sleep(Duration.from_millis(10));
+                                    }
+                                    let result = terminal_view(repository, active, record);
+                                    terminal_complete(attempts, history, attempt, result);
+                                    result
+                                };
+                                TerminalOperations.list(session) => terminal_list(
+                                    repository,
+                                    active,
+                                    history.load(session).workspace
+                                );
+                            };
+                            let status = body() with terminals;
+                            return perform Error<TerminalOwnerClosed>.raise(
+                                TerminalOwnerClosed {
+                                    status,
+                                    terminals = owned
+                                }
+                            );
+                        }
+                    )
+                )
+            } with {
+                Error<TerminalOwnerClosed>.raise(value) => {
+                    finish Err(value);
+                };
+            };
+            return match ended {
+                Err(value) => {
+                    terminal_owner_closed(NativeTerminals {}, value.terminals);
+                    value.status
+                },
+                Ok(value) => value
+            };
+        }
     );
-    return (
-        (
-            (((
-                (application.run(options_parse(args), mode) with jobs_handler)
-                with archives
-            ) with folders) with changes)
-            with observations
-        ) with commands
-    ) with terminal;
 }
 
 public flow native_migration_run(args: Array<string>) -> i32

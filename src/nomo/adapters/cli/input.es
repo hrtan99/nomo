@@ -1,6 +1,8 @@
 module nomo.adapters.cli.input;
 
-import nomo.domain.commands.{Argv, Command as commands_Command, GitRequest, ProcessRequest};
+import nomo.domain.processes.{TerminalId, TerminalSize};
+
+import nomo.domain.commands.{Argv, Command as commands_Command, GitRequest, ProcessRequest, TerminalRequest};
 import nomo.domain.conversation.{Options, SessionSelection};
 import nomo.domain.limits.request_bytes;
 import nomo.domain.sessions.state.valid_id;
@@ -488,6 +490,15 @@ public flow command(request: string) -> commands_Command {
         },
         None() => (),
     }
+    if request == "/terminal" {
+        return commands_Command.Terminal(TerminalRequest.List);
+    }
+    match strip_prefix(request, "/terminal ") {
+        Some(value) => {
+            return commands_Command.Terminal(terminal(value));
+        },
+        None() => ()
+    }
     if request == "" {
         return commands_Command.Empty;
     }
@@ -916,4 +927,90 @@ public flow options_parse(args: Array<string>) -> Options ![Error<IndexError>, E
         export_path,
         check
     };
+}
+
+flow terminal(argument: string) -> TerminalRequest {
+    let (operation, rest) = match split_once(argument, " ") {
+        Some(parts) => parts,
+        None() => (argument, "")
+    };
+    if operation == "start" {
+        return TerminalRequest.Start(argv(rest), TerminalSize {
+            cols = 80,
+            rows = 24
+        });
+    }
+    if operation == "list" {
+        return TerminalRequest.List;
+    }
+    let (name, tail) = match split_once(rest, " ") {
+        Some(parts) => parts,
+        None() => (rest, "")
+    };
+    let id = TerminalId {
+        value = name
+    };
+    if operation == "write" {
+        let value = match parse(tail) {
+            Ok(value) => value,
+            Err(_) => abort("use /terminal write ID JSON_STRING")
+        };
+        let text: Option<Message<string>> = Message.new(value).cast<string>();
+        return TerminalRequest.Write(
+            id,
+            match text {
+                Some(value) => value.body,
+                None() => abort("terminal input must be a JSON string")
+            }
+        );
+    }
+    if operation == "stop" {
+        return TerminalRequest.Stop(id);
+    }
+    if operation == "resize" {
+        let (cols, rows) = match split_once(tail, " ") {
+            Some(parts) => parts,
+            None() => abort("use /terminal resize ID COLS ROWS")
+        };
+        return TerminalRequest.Resize(
+            id,
+            TerminalSize {
+                cols = match parse_usize(cols) {
+                    Ok(value) => value,
+                    Err(_) => abort("expected terminal columns")
+                },
+                rows = match parse_usize(rows) {
+                    Ok(value) => value,
+                    Err(_) => abort("expected terminal rows")
+                }
+            }
+        );
+    }
+    if operation == "read" || operation == "output" {
+        let (offset, maximum) = match split_once(tail, " ") {
+            Some(parts) => parts,
+            None() => (if tail == "" {
+                "0"
+            } else {
+                tail
+            }, "65536")
+        };
+        return TerminalRequest.Read(
+            id,
+            match parse_usize(offset) {
+                Ok(value) => value,
+                Err(_) => abort("expected terminal byte offset")
+            },
+            match parse_usize(maximum) {
+                Ok(value) => value,
+                Err(_) => abort("expected terminal byte count")
+            },
+            if operation == "output" {
+                0
+            } else {
+                1000
+            }
+        );
+    }
+    abort("use /terminal start/read/write/resize/stop/output/list; /terminal write accepts an explicit JSON string including \\n or \\u0003");
 }

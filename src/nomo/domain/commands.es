@@ -1,5 +1,7 @@
 module nomo.domain.commands;
 
+import nomo.domain.processes.{TerminalId, TerminalSize};
+
 import nomo.domain.attempts.AttemptKind;
 
 public type Argv = {
@@ -27,6 +29,7 @@ public enum Command {
     Open(string),
     Git(GitRequest),
     Process(ProcessRequest),
+    Terminal(TerminalRequest),
     Tree(string),
     Glob(string),
     Search(string),
@@ -179,4 +182,13 @@ impl CommandKind {
             CommandKind.Observation => AttemptKind.Observation
         };
     }
+}
+
+public enum TerminalRequest {
+    Start(Argv, TerminalSize),
+    Read(TerminalId, usize, usize, u128),
+    Write(TerminalId, string),
+    Resize(TerminalId, TerminalSize),
+    Stop(TerminalId),
+    List
 }

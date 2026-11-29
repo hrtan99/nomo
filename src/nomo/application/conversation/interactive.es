@@ -18,13 +18,13 @@ import nomo.application.conversation.session.{ready, select, supported};
 import nomo.application.editing.ports.ChangeOperations;
 import nomo.application.execution.attempts.resolve;
 import nomo.application.execution.commands.{checks_run, commands_requests_execute, git_execute};
-import nomo.application.execution.ports.{AttemptRepository, CommandOperations, ProcessOperations};
+import nomo.application.execution.ports.{AttemptRepository, CommandOperations, ProcessOperations, TerminalOperations};
 import nomo.application.resources.{LaunchRoot, ProjectRoot};
 import nomo.application.scope.{SessionContext, SettingsContext};
 import nomo.application.transfer.ports.TransferOperations;
 import nomo.application.workspace.ports.{ProjectOperations, WorkspaceObservations};
 import nomo.application.workspace.service.{find_files, search_project};
-import nomo.domain.commands.{Command as commands_Command, GitRequest, ProcessRequest};
+import nomo.domain.commands.{Command as commands_Command, GitRequest, ProcessRequest, TerminalRequest};
 import nomo.domain.conversation.{EntryMode, Options, SavedSession, SessionSelection, forwarded, offline};
 import nomo.domain.settings.{Settings, status};
 import nomo.domain.workspace.LaunchRequest;
@@ -242,6 +242,12 @@ impl TerminalApplication<
         WorkspaceObservations,
         ChangeOperations,
         ProcessOperations,
+        TerminalOperations.start,
+        TerminalOperations.read,
+        TerminalOperations.write,
+        TerminalOperations.resize,
+        TerminalOperations.stop,
+        TerminalOperations.list,
         TransferOperations,
         ProjectOperations,
         Memory,
@@ -408,6 +414,7 @@ impl TerminalApplication<
                 }
                 commands_Command.Git(value) => show_git(selected.id, value),
                 commands_Command.Process(value) => process_command(selected.id, value),
+                commands_Command.Terminal(value) => terminal_command(selected.id, value),
                 commands_Command.Tree(value) => navigation_command(
                     self.conversation,
                     selected.id,
@@ -561,4 +568,33 @@ public flow output<D ~ TerminalDisplay>(display: D) -> ![TerminalOutput => Conso
     return handler {
         TerminalOutput.show(event) => display.show(event);
     };
+}
+
+flow terminal_command(session: string, request: TerminalRequest) -> unit {
+    match request {
+        TerminalRequest.Start(argv, size) => perform TerminalOutput.show(
+            TerminalEvent.ManagedTerminal(
+                perform TerminalOperations.start(session, argv.program, argv.arguments, size)
+            )
+        ),
+        TerminalRequest.Read(id, offset, maximum, wait_ms) => perform TerminalOutput.show(
+            TerminalEvent.TerminalOutputPage(
+                perform TerminalOperations.read(session, id, offset, maximum, wait_ms)
+            )
+        ),
+        TerminalRequest.Write(id, text) => perform TerminalOutput.show(
+            TerminalEvent.ManagedTerminal(perform TerminalOperations.write(session, id, text))
+        ),
+        TerminalRequest.Resize(id, size) => perform TerminalOutput.show(
+            TerminalEvent.ManagedTerminal(perform TerminalOperations.resize(session, id, size))
+        ),
+        TerminalRequest.Stop(id) => perform TerminalOutput.show(
+            TerminalEvent.ManagedTerminal(perform TerminalOperations.stop(session, id))
+        ),
+        TerminalRequest.List => {
+            for value in perform TerminalOperations.list(session) {
+                perform TerminalOutput.show(TerminalEvent.ManagedTerminal(value));
+            }
+        }
+    }
 }

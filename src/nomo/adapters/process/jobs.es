@@ -1,5 +1,35 @@
 module nomo.adapters.process.jobs;
 
+import nomo.application.execution.ports.{TerminalRepository, AttemptRepository, ProcessPreviewSink};
+import nomo.application.conversation.ports.{ConversationReader, ConversationWriter, ResultPublication};
+import nomo.application.execution.jobs.{
+    LiveTerminal,
+    terminal_view,
+    terminal_owned,
+    terminal_live,
+    terminal_list,
+    terminal_collect,
+    terminal_read,
+    terminal_prepare,
+    terminal_complete,
+    terminal_owner_closed,
+    TerminalOwnerClosed
+};
+import nomo.domain.processes.{TerminalRecord, TerminalHead, TerminalState, wire_terminal};
+import nomo.domain.wire.{fields, value as json_value};
+import std.task.{Async, run as task_run, start as task_start};
+import std.task.scheduler.SchedulerHandle;
+import std.effects.Clock;
+import std.resource.ResourceError;
+import std.runtime.time.{sleep, Duration, TimeError};
+import std.io.IOError;
+import std.codec.text.utf8_encode;
+import std.text.from_i64;
+
+import nomo.application.execution.ports.{TerminalControl, TerminalOperations};
+import nomo.domain.processes.{TerminalId, TerminalSize, TerminalEvent, TerminalExit, TerminalView, TerminalPage};
+import std.command.{PtyHandle, PtySize, PtyEvent, ExitStatus, PtyError, start_pty};
+
 import nomo.application.execution.ports.{ProcessControl, ProcessOperations};
 import nomo.application.resources.ProjectRoot;
 import nomo.application.scope.SessionContext;
@@ -211,4 +241,241 @@ flow output_tool_records(values: Array<ProcessOutput>) -> Array<JobOutputToolRec
 
 flow archived_tool_records(values: Array<ArchivedProcessJob>) -> Array<ArchivedJobToolRecord> ![] {
     return values.iter().map(value => archived_tool_record(value)).collect();
+}
+
+public type HostTerminalControl = {};
+impl HostTerminalControl ~ TerminalControl<PtyHandle> {
+    flow start(self, size: TerminalSize, program: string, arguments: Array<string>) -> PtyHandle ![
+        Command.start_pty<DefaultCommandSandbox>,
+        Error<PtyError>
+    ] {
+        let root = match path<ProjectRoot>(".") {
+            Ok(value) => value,
+            Err(_) => abort("project root is unavailable")
+        };
+        return start_pty(
+            command_Command.new(program, arguments).with_cwd(root),
+            DefaultCommandSandbox,
+            PtySize {
+                cols = size.cols,
+                rows = size.rows
+            }
+        );
+    }
+
+    flow read(self, terminal: PtyHandle, max_bytes: usize) -> TerminalEvent ![
+        Command.read_pty<DefaultCommandSandbox>,
+        Error<PtyError>
+    ] {
+        return match terminal.read(max_bytes) {
+            PtyEvent.Output(data) => TerminalEvent.Output(data),
+            PtyEvent.Exited(ExitStatus.Code(code)) => TerminalEvent.Exited(TerminalExit.Code(code)),
+            PtyEvent.Exited(ExitStatus.Signal(signal)) => TerminalEvent.Exited(TerminalExit.Signal(signal)),
+            PtyEvent.Stopped => TerminalEvent.Stopped
+        };
+    }
+
+    flow write(self, terminal: PtyHandle, input: bytes) -> unit ![
+        Command.write_pty<DefaultCommandSandbox>,
+        Error<PtyError>
+    ] {
+        terminal.write(input);
+    }
+
+    flow resize(self, terminal: PtyHandle, size: TerminalSize) -> unit ![
+        Command.resize_pty<DefaultCommandSandbox>,
+        Error<PtyError>
+    ] {
+        terminal.resize(PtySize {
+            cols = size.cols,
+            rows = size.rows
+        });
+    }
+
+    flow stop(self, terminal: PtyHandle) -> unit ![Command.stop_pty<DefaultCommandSandbox>, Error<PtyError>] {
+        terminal.stop();
+    }
+}
+
+// Tool protocol data carries no SDK handle and no separate stderr channel.
+public type TerminalExitRecord = {
+    kind: string,
+    value: i32
+};
+public type TerminalToolRecord = {
+    id: string,
+    program: string,
+    arguments: Array<string>,
+    size: TerminalSize,
+    state: string,
+    exit: Option<TerminalExitRecord>,
+    availability: string,
+    total_bytes: usize
+};
+public type TerminalText = {
+    terminal: TerminalToolRecord,
+    offset: usize,
+    next_offset: usize,
+    text: string,
+    bytes: usize
+};
+public flow terminal_tool_record(value: TerminalView) -> TerminalToolRecord ![] {
+    return TerminalToolRecord {
+        id = value.terminal.id.value,
+        program = value.terminal.program,
+        arguments = value.terminal.arguments,
+        size = value.size,
+        state = value.head.state.wire(),
+        exit = value.head.state.exit().map(
+            exit => match exit {
+                TerminalExit.Code(code) => TerminalExitRecord {
+                    kind = "code",
+                    value = code
+                },
+                TerminalExit.Signal(signal) => TerminalExitRecord {
+                    kind = "signal",
+                    value = signal
+                }
+            }
+        ),
+        availability = value.availability.wire(),
+        total_bytes = value.head.total_bytes
+    };
+}
+
+public flow terminal_tool_text(value: TerminalPage) -> TerminalText ![] {
+    return TerminalText {
+        terminal = terminal_tool_record(value.terminal),
+        offset = value.offset,
+        next_offset = value.next_offset,
+        text = value.text,
+        bytes = value.data.length
+    };
+}
+
+/// Start an approved managed PTY in the selected project. Output is one merged terminal stream. The resident Host retains its live capability; saved metadata cannot reconnect it after Host destruction.
+public tool start_terminal(program: string, arguments: Array<string>, cols: usize = 80, rows: usize = 24) -> TerminalToolRecord
+![
+    SessionContext.current,
+    TerminalOperations.start,
+    TerminalOperations.read,
+    TerminalOperations.write,
+    TerminalOperations.resize,
+    TerminalOperations.stop,
+    TerminalOperations.list
+] {
+    return terminal_tool_record(
+        perform TerminalOperations.start(
+            perform SessionContext.current(),
+            program,
+            arguments,
+            TerminalSize {
+                cols,
+                rows
+            }
+        )
+    );
+}
+
+/// Read an independent page of the archived merged output; next_offset is a UTF-8 boundary. The sole native collector continues during model/user waits. wait_ms bounds waiting for new data; no terminal input is generated.
+public tool read_terminal(terminal: string, offset: usize = 0, max_bytes: usize = 65536, wait_ms: u128 = 1000) -> TerminalText
+![
+    SessionContext.current,
+    TerminalOperations.start,
+    TerminalOperations.read,
+    TerminalOperations.write,
+    TerminalOperations.resize,
+    TerminalOperations.stop,
+    TerminalOperations.list
+] {
+    return terminal_tool_text(
+        perform TerminalOperations.read(
+            perform SessionContext.current(),
+            TerminalId {
+                value = terminal
+            },
+            offset,
+            max_bytes,
+            wait_ms
+        )
+    );
+}
+
+/// Submit exact UTF-8 terminal input after native approval; no newline is added. A control byte is explicit terminal input, not Nomo approval or a guaranteed pipe-style EOF.
+public tool write_terminal(terminal: string, input: string) -> TerminalToolRecord
+![
+    SessionContext.current,
+    TerminalOperations.start,
+    TerminalOperations.read,
+    TerminalOperations.write,
+    TerminalOperations.resize,
+    TerminalOperations.stop,
+    TerminalOperations.list
+] {
+    return terminal_tool_record(
+        perform TerminalOperations.write(
+            perform SessionContext.current(),
+            TerminalId {
+                value = terminal
+            },
+            input
+        )
+    );
+}
+
+/// Resize this Host's terminal after native approval.
+public tool resize_terminal(terminal: string, cols: usize, rows: usize) -> TerminalToolRecord
+![
+    SessionContext.current,
+    TerminalOperations.start,
+    TerminalOperations.read,
+    TerminalOperations.write,
+    TerminalOperations.resize,
+    TerminalOperations.stop,
+    TerminalOperations.list
+] {
+    return terminal_tool_record(
+        perform TerminalOperations.resize(
+            perform SessionContext.current(),
+            TerminalId {
+                value = terminal
+            },
+            TerminalSize {
+                cols,
+                rows
+            }
+        )
+    );
+}
+
+/// Stop the live terminal after approval. The collector drains remaining merged bytes before publishing the actual stopped or Code/Signal exit observation.
+public tool stop_terminal(terminal: string) -> TerminalToolRecord
+![
+    SessionContext.current,
+    TerminalOperations.start,
+    TerminalOperations.read,
+    TerminalOperations.write,
+    TerminalOperations.resize,
+    TerminalOperations.stop,
+    TerminalOperations.list
+] {
+    return terminal_tool_record(
+        perform TerminalOperations.stop(perform SessionContext.current(), TerminalId {
+            value = terminal
+        })
+    );
+}
+
+/// List project terminal descriptors and actual live-capability availability. Unavailable historical terminals are not restarted or reconnected.
+public tool list_terminals() -> Array<TerminalToolRecord>
+![
+    SessionContext.current,
+    TerminalOperations.start,
+    TerminalOperations.read,
+    TerminalOperations.write,
+    TerminalOperations.resize,
+    TerminalOperations.stop,
+    TerminalOperations.list
+] {
+    return (perform TerminalOperations.list(perform SessionContext.current())).iter().map(value => terminal_tool_record(value)).collect();
 }

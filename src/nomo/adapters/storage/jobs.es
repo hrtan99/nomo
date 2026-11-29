@@ -1,5 +1,8 @@
 module nomo.adapters.storage.jobs;
 
+import nomo.application.execution.ports.TerminalRepository;
+import nomo.domain.processes.{TerminalId, TerminalSize, TerminalRecord, TerminalHead, TerminalState};
+
 import nomo.application.conversation.ports.SavedJobsReader;
 import nomo.application.execution.ports.{ArchivedJobCatalog, ArchivedJobParts, JobRepository, OutputArchive};
 import nomo.domain.processes.{ArchivedProcessJob, ProcessJob, ProcessOutput};
@@ -129,3 +132,106 @@ public let ProcessJobs = std.memory.region<ProcessJobsSchema>(
     stable_id = "nomo-native-processes-v1",
     store = "native-processes"
 );
+
+// Separate namespace leaves the pipe schemas and their stored identities intact.
+alias TerminalSchema = MemoryRegion<
+    {
+        Terminals: Store<string, TerminalRecord>,
+        Heads: Store<string, TerminalHead>,
+        Sizes: Store<string, TerminalSize>,
+        Chunks: Store<string, bytes>
+    }
+>;
+let Terminals = std.memory.region<TerminalSchema>(
+    stable_id = "nomo-native-terminals-v1",
+    store = "native-terminals"
+);
+public type NativeTerminals = {};
+impl NativeTerminals ~ TerminalRepository {
+    flow insert(self, terminal: TerminalRecord) -> unit ![Memory, Error<StorageError>, Error<MemoryConflict>] {
+        Terminals.Terminals.insert(terminal.id.value, terminal);
+        Terminals.Heads.insert(
+            terminal.id.value,
+            TerminalHead {
+                chunks = 0,
+                total_bytes = 0,
+                state = TerminalState.Starting
+            }
+        );
+        Terminals.Sizes.insert(terminal.id.value, terminal.initial_size);
+    }
+
+    flow load(self, id: TerminalId) -> TerminalRecord ![Memory, Error<StorageError>] {
+        return match Terminals.Terminals.get(id.value) {
+            Some(value) => value,
+            None() => abort("terminal not found")
+        };
+    }
+
+    flow list(self, workspace: string) -> Array<TerminalRecord> ![
+        Memory,
+        Error<StorageError>,
+        Error<BudgetExceeded>
+    ] {
+        var result: Array<TerminalRecord> = [];
+        var cursor: Option<MemoryCursor> = None();
+        while true {
+            let page = Terminals.Terminals.page(cursor, 100);
+            result = result.extend(page.entries.iter().filter(entry => entry.value.workspace == workspace).map(entry => entry.value).collect());
+            match page.cursor {
+                Some(next) => {
+                    cursor = Some(next);
+                },
+                None() => {
+                    break;
+                }
+            }
+        }
+        return result;
+    }
+
+    flow head(self, id: TerminalId) -> TerminalHead ![Memory, Error<StorageError>] {
+        return match Terminals.Heads.get(id.value) {
+            Some(value) => value,
+            None() => abort("terminal head missing")
+        };
+    }
+
+    flow save_head(self, id: TerminalId, head: TerminalHead) -> unit ![
+        Memory,
+        Error<StorageError>,
+        Error<MemoryConflict>
+    ] {
+        Terminals.Heads.put(id.value, head);
+    }
+
+    flow size(self, id: TerminalId) -> TerminalSize ![Memory, Error<StorageError>] {
+        return match Terminals.Sizes.get(id.value) {
+            Some(value) => value,
+            None() => abort("terminal size missing")
+        };
+    }
+
+    flow save_size(self, id: TerminalId, size: TerminalSize) -> unit ![
+        Memory,
+        Error<StorageError>,
+        Error<MemoryConflict>
+    ] {
+        Terminals.Sizes.put(id.value, size);
+    }
+
+    flow append(self, id: TerminalId, index: usize, data: bytes) -> unit ![
+        Memory,
+        Error<StorageError>,
+        Error<MemoryConflict>
+    ] {
+        Terminals.Chunks.insert(id.value + ":" + from_usize(index), data);
+    }
+
+    flow chunk(self, id: TerminalId, index: usize) -> bytes ![Memory, Error<StorageError>] {
+        return match Terminals.Chunks.get(id.value + ":" + from_usize(index)) {
+            Some(value) => value,
+            None() => abort("terminal output chunk missing")
+        };
+    }
+}
