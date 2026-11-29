@@ -64,6 +64,9 @@ impl ConsoleTerminalDisplay ~ TerminalDisplay {
     flow show(self, event: TerminalEvent) -> unit ![Console, Error<IOError>] {
         match event {
             TerminalEvent.Message(line) => println(line),
+            TerminalEvent.Workbench(frame) => {
+                std.io.eprintln("\n\u{1e}NOMO_WORKSPACE " + codec_json(frame));
+            },
             TerminalEvent.Help => {
                 println("Projects: /projects, /open [FOLDER_OR_NUMBER]. Project selection is native; the launcher attaches that folder's execution endpoint and keeps the current endpoint running.");
                 println("Git: /git status, diff [--staged] [JSON_PATHS], log [COUNT], branches, init, branch NAME, switch NAME, commit JSON. Commit JSON contains message and paths.");

@@ -1,6 +1,7 @@
 module gui.main;
 
 import gui.state.{Activity, Agent, Dashboard, Link, Status};
+import gui.workspace.{Action, Pane, Picker, navigate};
 import gui.theme.{Appearance, AutoTheme, palette};
 import gui.live.run as run_live;
 import gui.view.{Size, animate, compose};
@@ -213,7 +214,7 @@ flow options(args: Array<string>) -> Result<Options, string> {
 
 flow usage() -> unit {
     println("Usage: nomo-gui --demo [--agent ID] [--frames N]");
-    println("Arrows / tab select; space pauses; ? shows keys; q exits. Window size is automatic.");
+    println("Ctrl+O projects, Ctrl+S sessions, Tab topology, arrows select agents, q exits.");
     println("--export-frames --frames N writes N ANSI frames, separated by form feed, without a timer.");
     println("--snapshot exports one frame. --columns / --rows set export dimensions. Demo data is synthetic.");
 }
@@ -230,7 +231,14 @@ public flow main(args: Array<string>) -> i32 ![Console, Error<IOError>, Error<In
         usage();
         return 0;
     }
-    let scene = compose(example(), config.size, config.selected, palette(Appearance.Terminal));
+    let colors = palette(Appearance.Terminal);
+    if !config.export_frames && !args.iter().any(item => item == "--agent") {
+        let desk = gui.demo.workspace("reading-room");
+        let dashboard = example();
+        print(gui.demo.render(desk, dashboard { project = "reading-room" }, config.size, colors) + "\u{1b}[0m\n");
+        return 0;
+    }
+    let scene = compose(example(), config.size, config.selected, colors);
     let count = if config.export_frames {
         config.frames
     } else {
@@ -269,14 +277,21 @@ public flow interactive(args: Array<string>) -> i32 {
                 rows = dimensions.rows
             };
             var theme = AutoTheme.open(terminal);
-            let dashboard = example();
+            let sample = example();
+            var dashboard = sample { project = "reading-room" };
+            var desk = gui.demo.workspace(dashboard.project);
+            if args.iter().any(item => item == "--agent") {
+                desk = desk { pane = Pane.Graph };
+            }
             var selected = dashboard.agents.iter().position(item => item.id == config.selected).unwrap();
             var scene = compose(dashboard, size, config.selected, palette(theme.appearance), true);
             var tick: usize = 0;
             var paused = false;
             var focused = true;
             var help = false;
-            std.terminal.write(terminal, utf8_encode(scene.background + animate(scene, tick)));
+            std.terminal.write(terminal, utf8_encode(if desk.pane == Pane.Graph {
+                scene.background + animate(scene, tick)
+            } else { gui.demo.render(desk, dashboard, size, palette(theme.appearance)) }));
             while !config.bounded || tick < config.frames {
                 let event = std.terminal.read_event(terminal, Some(Duration {
                     millis = 80
@@ -309,6 +324,12 @@ public flow interactive(args: Array<string>) -> i32 {
                     Some(TerminalEvent.Focus(value)) => {
                         focused = value;
                     },
+                    Some(TerminalEvent.Paste(text)) => {
+                        if desk.picker == Picker.Folder && gui.workspace.single_line(text) {
+                            desk = desk { path = desk.path + text };
+                            redraw = true;
+                        }
+                    },
                     Some(TerminalEvent.Key(key)) => {
                         if key.kind == KeyKind.Release {
                             continue;
@@ -316,7 +337,18 @@ public flow interactive(args: Array<string>) -> i32 {
                         if key.modifiers.contains(KeyModifier.Ctrl) && key.code == KeyCode.Char('c') {
                             break;
                         }
-                        if key.code == KeyCode.Up || key.code == KeyCode.Char('k') {
+                        let ctrl = key.modifiers.contains(KeyModifier.Ctrl);
+                        let (next, action) = navigate(desk, key.code, ctrl, true);
+                        if action != Action.Pass {
+                            let (changed, project) = gui.demo.apply(next, dashboard, action);
+                            relayout = project.project != dashboard.project;
+                            dashboard = project;
+                            desk = changed;
+                            redraw = true;
+                            help = false;
+                        } else if desk.pane != Pane.Graph {
+                            if key.code == KeyCode.Char('q') || (ctrl && key.code == KeyCode.Char('q')) || key.code == KeyCode.Escape { break; }
+                        } else if key.code == KeyCode.Up || key.code == KeyCode.Char('k') {
                             selected = (selected + dashboard.agents.len() - 1) % dashboard.agents.len();
                             redraw = true;
                         } else if key.code == KeyCode.Down || key.code == KeyCode.Char('j')
@@ -369,7 +401,13 @@ public flow interactive(args: Array<string>) -> i32 {
                     },
                     _ => (),
                 }
-                if redraw {
+                let graph = desk.pane == Pane.Graph && desk.picker == Picker.Closed;
+                if redraw && !graph {
+                    std.terminal.write(terminal, utf8_encode(gui.demo.render(desk, dashboard, size, palette(theme.appearance))));
+                    if relayout {
+                        scene = compose(dashboard, size, dashboard.agents.get(selected).unwrap().id, palette(theme.appearance), true);
+                    }
+                } else if redraw {
                     let id = dashboard.agents.get(selected).unwrap().id;
                     scene = if relayout {
                         compose(dashboard, size, id, palette(theme.appearance), true)
@@ -381,7 +419,7 @@ public flow interactive(args: Array<string>) -> i32 {
                     if help {
                         std.terminal.write(terminal, utf8_encode(gui.view.help(size, palette(theme.appearance))));
                     }
-                } else if frame {
+                } else if frame && graph {
                     std.terminal.write(terminal, utf8_encode(animate(scene, tick)));
                 }
                 std.terminal.flush(terminal);

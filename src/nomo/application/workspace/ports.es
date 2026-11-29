@@ -89,6 +89,7 @@ public effect ProjectDisplay {
 }
 
 public effect ProjectOperations {
+    action recent() -> Array<string>;
     action remember(workspace: string) -> unit;
     action show() -> unit;
     action open(raw: string, workspace: string, arguments: Array<string>) -> bool;

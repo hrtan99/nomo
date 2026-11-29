@@ -6,9 +6,10 @@ context projection, model tools, reviewed edits, Git and process operations are
 owned by Etas modules. `scripts/nomo-native` is an alias for the same entry.
 
 The independent [Etas Nocturne TUI](gui/README.md) opens real project conversations:
-`./gui/run ~/Projects/nomo-test`. It provides a two-panel interface, prompt editing,
-manual approvals, saved-history selection and native keyboard/resize handling.
-`./gui/run --demo` shows the animated multi-agent topology with synthetic data.
+`./gui/run ~/Projects/nomo-test`. The left rail switches projects and sessions, and the conversation opens
+with its saved user and assistant turns. Ctrl+O opens projects, Ctrl+S opens
+sessions, Ctrl+N starts a chat and Tab opens the agent topology.
+`./gui/run --demo` previews the same workbench with sample conversations.
 The GUI and application use the same official Etas 0.26.4 / std 0.12.2 SDK.
 
 ## Start a project
@@ -82,7 +83,7 @@ Start, input, resize and stop retain native approval; reading saved output does
 not consume a live cursor. Models have equivalent terminal tools.
 [Current PTY evidence](examples/native-project/managed-terminal-0264.json).
 
-Ctrl+P then Ctrl+Q detaches the terminal while the project's Etas Host stays
+Ctrl+O then Ctrl+Q detaches the terminal while the project's Etas Host stays
 running. Run the same project command without startup options to reconnect.
 `/open FOLDER` retains the previous project's Host; `/quit` shuts down the current
 Host. Reopening a fresh Host restores recorded process facts, but cannot reconnect

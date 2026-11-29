@@ -5,6 +5,8 @@ It opens a project, sends prompts, displays the application's output and forward
 manual answers to its existing approval and conversation-selection prompts.
 Conversation state remains in Nomo's existing native SQLite store.
 
+![Nomo project and session workbench](workspace-preview.png)
+
 ## Start
 
 From the repository root, with Docker running, `jq` available and `MINIMAX_API_KEY` already set:
@@ -15,8 +17,9 @@ From the repository root, with Docker running, `jq` available and `MINIMAX_API_K
 ./gui/run ~/Projects/nomo-test --id native-0
 ```
 
-The terminal needs at least **64 columns × 18 rows**. At **132 × 48**, Nocturne
-shows its full mission/sidebar layout; smaller windows use a compact layout.
+The workspace opens with the current project, its sessions and the selected conversation.
+It fits **64 columns × 18 rows**. At 100 columns the navigation rail expands.
+Tab opens the topology, which uses a compact layout in smaller windows.
 The interface fills the terminal grid: header and footer meet the first and last
 rows, and panel dividers and input use the available width. Spacing is inside
 panels, without an outer frame margin. Resizing updates both the interface and
@@ -29,6 +32,11 @@ surfaces and animated link colors. A responding terminal is queried again while
 open, so changing its profile also updates the interface. Until a reply arrives,
 Nomo uses terminal palette colors and reverse video for selection. Snapshots and
 frame exports use that same fallback without querying the terminal.
+
+The conversation shows saved **You** and **Nomo** turns when you open or resume
+a session. Type a prompt in the bottom composer. Native approval prompts open
+in the activity pane and wait for your answer. Model replies appear after the
+turn completes.
 
 Enter a prompt directly, for example:
 
@@ -51,11 +59,15 @@ Nomo's existing slash commands work in the same input field:
 
 `/resume` opens the native conversation selector; enter its number or ID.
 `/open` uses Nomo's project picker and restarts the interface in the chosen folder.
-Read each approval in the conversation panel, scroll back if necessary, and enter
+Read each approval in the activity pane, scroll back if necessary, and enter
 its requested answer. The GUI never generates approval answers.
 
 | Key | Action |
 | --- | --- |
+| Ctrl+O | Choose a recent project with ↑/↓ and Enter, or choose “Open folder by path” |
+| Ctrl+S | Choose a saved conversation in this project. Esc cancels either picker |
+| Ctrl+N | Start a new conversation in this project |
+| Ctrl+L | Toggle run activity, including command results and tool output |
 | Enter | Send prompt or answer the current native input request |
 | Shift+Enter | Insert a newline, when supported by the terminal's keyboard protocol |
 | Paste | Keep multiline text as one draft; Enter submits it |
@@ -89,7 +101,9 @@ No model credentials are needed for the demo:
 ./gui/run --export-frames --frames 64 > /tmp/nomo-gui.frames
 ```
 
-In the animated demo, arrows / j / k / Tab select an agent, 1–9 jump to a node,
+The offline demo opens sample projects and conversations. Ctrl+O and Ctrl+S use
+the same pickers as the real session. Tab opens the graph, where arrows / j / k
+select an agent and 1–9 jump to a node.
 Space pauses, `?` shows help, and q / Esc / Ctrl+C exits. Keyboard input, animation,
 window resizing and terminal restoration use the native Terminal API.
 
@@ -101,11 +115,14 @@ It illustrates the design; native interaction is tested separately.
 ## Design and implementation
 
 Nocturne uses copper for focus and jade for completion in both light and dark palettes.
-The left panel contains the mission and agent index; the right panel alternates
-between the conversation and a directed topology with selected-agent details.
+The workbench rail shows the current folder and conversations. The main pane
+shows the transcript or run activity. The topology view has its own agent index
+and selected-agent details.
 Working links carry short light trails, and working nodes breathe. Waiting and
 complete nodes stay still. Motion never changes task facts or invents progress.
 
+- `workspace.es`: project and session pickers, workspace frames and transcript state.
+- `demo.es`: offline sample projects and conversations.
 - `state.es`: typed presentation state and event updates.
 - `theme.es`: terminal background detection and shared palettes.
 - `view.es`: layout, Unicode column clipping, conversation wrapping and animation.

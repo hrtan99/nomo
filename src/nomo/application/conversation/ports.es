@@ -255,7 +255,22 @@ public spec ConversationOutputSink {
     flow write(self, line: string) -> unit ![Console, Error<IOError>];
 }
 
+public type SessionChoice = {
+    id: string,
+    title: string
+};
+
+public type WorkspaceFrame = {
+    session: string,
+    title: string,
+    projects: Array<string>,
+    sessions: Array<SessionChoice>,
+    reset: bool,
+    messages: Array<ChatMessage>
+};
+
 public enum TerminalEvent {
+    Workbench(WorkspaceFrame),
     Message(string),
     Help,
     Welcome,

@@ -8,6 +8,8 @@ import nomo.application.conversation.ports.{
     ConversationReader,
     ConversationService,
     ConversationWriter,
+    SessionChoice,
+    WorkspaceFrame,
     ResultPublication,
     TerminalDisplay,
     TerminalEvent,
@@ -382,7 +384,36 @@ impl TerminalApplication<
             None() => (),
         }
         perform TerminalOutput.show(TerminalEvent.Welcome);
+        var displayed = "";
+        var cursor: i64 = 0;
         @limits([Iterations(2147483647)]) while true {
+            if mode == EntryMode.Workbench {
+                let current = history.load(selected.id);
+                let reset = displayed != current.id;
+                if reset {
+                    displayed = current.id;
+                    cursor = 0;
+                }
+                var messages: Array<nomo.domain.conversation.ChatMessage> = [];
+                while cursor < current.next_event {
+                    let message = history.message(current.id, cursor);
+                    if message.role == "user" || message.role == "assistant" {
+                        messages = messages.push(message);
+                    }
+                    cursor = cursor + 1;
+                }
+                let sessions = history.sessions(current.workspace).iter().map(item =>
+                    SessionChoice { id = item.id, title = item.title }
+                ).collect();
+                perform TerminalOutput.show(TerminalEvent.Workbench(WorkspaceFrame {
+                    session = current.id,
+                    title = current.title,
+                    projects = perform ProjectOperations.recent(),
+                    sessions,
+                    reset,
+                    messages
+                }));
+            }
             let request = match input.next() {
                 Some(value) => value,
                 None() => {

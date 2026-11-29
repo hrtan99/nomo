@@ -1,6 +1,7 @@
 module gui.live;
 
 import gui.state.{Agent, Dashboard, Status};
+import gui.workspace.{Desk, Pane, Picker, Action, navigate, receive, single_line};
 import gui.theme.{AutoTheme, Palette, palette};
 import gui.view.{Scene, Size, animate, compose};
 import std.command.{Command as ChildCommand, DefaultCommandSandbox, ExitStatus, PtyEvent, PtyHandle, PtySize, start_pty};
@@ -41,8 +42,7 @@ type Session = {
     input: InputMode,
     exit: Option<i32>,
     scroll: usize,
-    graph: bool,
-    selected: usize,
+    desk: Desk,
 };
 
 flow collect(child: PtyHandle) -> unit {
@@ -64,7 +64,7 @@ flow initial(args: Array<string>) -> Session {
     return Session {
         dashboard = Dashboard {
             project,
-            title = "Your project. One continuous conversation.",
+            title = "Opening workspace",
             demo = false,
             agents = [
                 Agent {
@@ -93,8 +93,7 @@ flow initial(args: Array<string>) -> Session {
         input = InputMode.Starting,
         exit = None(),
         scroll = 0,
-        graph = false,
-        selected = 0,
+        desk = gui.workspace.empty(),
     };
 }
 
@@ -171,30 +170,35 @@ flow output(state: Session, data: bytes, final: bool) -> Session {
     };
     let decoded = utf8_decode(joined[0, end), MalformedInput.Replace).unwrap();
     let received = state.partial + replace(decoded, "\r", "");
-    let requested = contains(received, "\u{1e}NOMO_INPUT\u{1e}");
-    let text = replace(received, "\u{1e}NOMO_INPUT\u{1e}\n", "");
-    var lines = state.lines;
+    var next = state;
     var partial = "";
     var first = true;
-    for part in split_iter(text, "\n") {
+    for part in split_iter(received, "\n") {
         if !first {
-            lines = lines.push(partial);
+            match std.text.strip_prefix(partial, "\u{1e}NOMO_WORKSPACE ") {
+                Some(json) => {
+                    let desk = receive(next.desk, json);
+                    if next.desk.session != desk.session {
+                        next = next { scroll = 0, lines = [] };
+                    }
+                    next = observed(next { desk, dashboard = next.dashboard { title = desk.title } }, InputMode.Prompt);
+                },
+                None() => {
+                    if partial == "\u{1e}NOMO_INPUT" {
+                        if next.input != InputMode.Prompt {
+                            next = observed(next, InputMode.Reply);
+                        }
+                    } else if partial != "nomo> " && partial != "" {
+                        next = next { lines = next.lines.push(partial) };
+                    }
+                },
+            }
         }
         partial = part;
         first = false;
     }
-    var next = state {
-        lines,
-        partial,
-        pending = joined[end, joined.length)
-    };
-    if contains(text, "nomo> ") {
-        next = observed(next, InputMode.Prompt);
-    }
-    if requested && next.input != InputMode.Prompt {
-        next = observed(next, InputMode.Reply);
-    }
-    if contains(text, "Type `yes` to approve:") {
+    next = next { partial, pending = joined[end, joined.length) };
+    if next.input != InputMode.Prompt && contains(received, "Type `yes` to approve:") {
         next = observed(next, InputMode.Approval);
     }
     let agent = next.dashboard.agents.get(0).unwrap();
@@ -273,7 +277,8 @@ flow send(state: Session, child: PtyHandle) -> Session {
             lines = state.lines.push("This prompt expects one line. Edit the draft, then press Enter.")
         };
     }
-    let input = if state.input == InputMode.Prompt && (!starts_with(text, "/") || contains(text, "\n")) {
+    let prompt = state.input == InputMode.Prompt && (!starts_with(text, "/") || contains(text, "\n"));
+    let input = if prompt {
         "/prompt " + std.json.stringify(std.json.JsonValue.String(text)).unwrap()
     } else {
         text
@@ -286,6 +291,9 @@ flow send(state: Session, child: PtyHandle) -> Session {
                 left = "",
                 right = ""
             },
+            desk = if prompt { state.desk { pending = text, pane = Pane.Chat } }
+                else if state.input == InputMode.Prompt { state.desk { pane = Pane.Activity } }
+                else { state.desk },
             scroll = 0,
             lines = state.lines.push(
                 "› "
@@ -302,9 +310,12 @@ flow send(state: Session, child: PtyHandle) -> Session {
 flow render(state: Session, size: Size, tick: usize, colors: Palette) -> string {
     return gui.view.conversation(
         state.dashboard,
+        if state.input == InputMode.Approval || state.input == InputMode.Reply || state.input == InputMode.Ended {
+            state.desk { pane = Pane.Activity }
+        } else { state.desk },
         size,
         state.lines,
-        state.partial,
+        if starts_with(state.partial, "\u{1e}") { "" } else { state.partial },
         state.draft.left,
         state.draft.right,
         label(state.input),
@@ -371,12 +382,14 @@ flow interact(terminal: TerminalSession, child: PtyHandle, initial: Session, dim
                     }
                 },
                 TerminalEvent.Paste(text) => {
-                    state = state {
-                        graph = false,
-                        draft = state.draft {
-                            left = state.draft.left + text
-                        }
-                    };
+                    if state.desk.picker == Picker.Folder && single_line(text) {
+                        state = state { desk = state.desk { path = state.desk.path + text } };
+                    } else if state.desk.picker == Picker.Closed {
+                        state = state {
+                            desk = state.desk { pane = if state.desk.pane == Pane.Graph { Pane.Chat } else { state.desk.pane } },
+                            draft = state.draft { left = state.draft.left + text }
+                        };
+                    }
                 },
                 TerminalEvent.Key(key) => {
                     if key.kind == KeyKind.Release {
@@ -397,111 +410,127 @@ flow interact(terminal: TerminalSession, child: PtyHandle, initial: Session, dim
                         if state.exit == None() {
                             child.write(utf8_encode("\u{3}"));
                         }
-                    } else if ctrl && key.code == KeyCode.Char('u') {
-                        state = state {
-                            draft = Draft {
-                                left = "",
-                                right = ""
-                            }
-                        };
                     } else {
-                        match key.code {
-                            KeyCode.Enter => {
-                                if state.exit != None() {
-                                    return state.exit.unwrap();
+                        let (desk, action) = navigate(state.desk, key.code, ctrl, state.input == InputMode.Prompt);
+                        state = state { desk, scroll = if desk.pane != state.desk.pane { 0 } else { state.scroll } };
+                        let command = match action {
+                            Action.Open(path) => "/open " + path,
+                            Action.Resume(id) => "/resume " + id,
+                            Action.NewChat => "/new",
+                            _ => ""
+                        };
+                        if action != Action.Pass {
+                            if command != "" && single_line(command) {
+                                child.write(utf8_encode(command + "\n"));
+                                state = observed(state {
+                                    desk = desk { pane = Pane.Chat },
+                                    draft = Draft { left = "", right = "" }, scroll = 0
+                                }, InputMode.Running);
+                            }
+                            redraw = true;
+                            continue;
+                        }
+                        if ctrl && key.code == KeyCode.Char('u') {
+                            state = state {
+                                draft = Draft {
+                                    left = "",
+                                    right = ""
                                 }
-                                if key.modifiers.contains(KeyModifier.Shift) {
-                                    state = state {
-                                        draft = state.draft {
-                                            left = state.draft.left + "\n"
-                                        }
-                                    };
-                                } else {
-                                    state = send(state, child);
-                                }
-                            },
-                            KeyCode.Tab => {
-                                state = state {
-                                    graph = !state.graph
-                                };
-                            },
-                            KeyCode.PageUp => {
-                                state = state {
-                                    scroll = state.scroll + 10
-                                };
-                            },
-                            KeyCode.PageDown => {
-                                state = state {
-                                    scroll = if state.scroll > 10 {
-                                        state.scroll - 10
-                                    } else {
-                                        0
+                            };
+                        } else {
+                            match key.code {
+                                KeyCode.Enter => {
+                                    if state.exit != None() {
+                                        return state.exit.unwrap();
                                     }
-                                };
-                            },
-                            KeyCode.Backspace => {
-                                let (left, _) = previous(state.draft.left);
-                                state = state {
-                                    draft = state.draft {
-                                        left
-                                    }
-                                };
-                            },
-                            KeyCode.Delete => {
-                                let (_, right) = following(state.draft.right);
-                                state = state {
-                                    draft = state.draft {
-                                        right
-                                    }
-                                };
-                            },
-                            KeyCode.Left => {
-                                let (left, part) = previous(state.draft.left);
-                                state = state {
-                                    draft = Draft {
-                                        left,
-                                        right = part + state.draft.right
-                                    }
-                                };
-                            },
-                            KeyCode.Right => {
-                                let (part, right) = following(state.draft.right);
-                                state = state {
-                                    draft = Draft {
-                                        left = state.draft.left + part,
-                                        right
-                                    }
-                                };
-                            },
-                            KeyCode.Home => {
-                                state = state {
-                                    draft = Draft {
-                                        left = "",
-                                        right = state.draft.left + state.draft.right
-                                    }
-                                };
-                            },
-                            KeyCode.End => {
-                                state = state {
-                                    draft = Draft {
-                                        left = state.draft.left + state.draft.right,
-                                        right = ""
-                                    }
-                                };
-                            },
-                            KeyCode.Char(value) => {
-                                if !ctrl {
-                                    state = state {
-                                        graph = false,
-                                        draft = state.draft {
-                                            left = state.draft.left + string {
-                                                scalars = [value]
+                                    if key.modifiers.contains(KeyModifier.Shift) {
+                                        state = state {
+                                            draft = state.draft {
+                                                left = state.draft.left + "\n"
                                             }
+                                        };
+                                    } else {
+                                        state = send(state, child);
+                                    }
+                                },
+                                KeyCode.PageUp => {
+                                    state = state {
+                                        scroll = state.scroll + 10
+                                    };
+                                },
+                                KeyCode.PageDown => {
+                                    state = state {
+                                        scroll = if state.scroll > 10 {
+                                            state.scroll - 10
+                                        } else {
+                                            0
                                         }
                                     };
-                                }
-                            },
-                            _ => (),
+                                },
+                                KeyCode.Backspace => {
+                                    let (left, _) = previous(state.draft.left);
+                                    state = state {
+                                        draft = state.draft {
+                                            left
+                                        }
+                                    };
+                                },
+                                KeyCode.Delete => {
+                                    let (_, right) = following(state.draft.right);
+                                    state = state {
+                                        draft = state.draft {
+                                            right
+                                        }
+                                    };
+                                },
+                                KeyCode.Left => {
+                                    let (left, part) = previous(state.draft.left);
+                                    state = state {
+                                        draft = Draft {
+                                            left,
+                                            right = part + state.draft.right
+                                        }
+                                    };
+                                },
+                                KeyCode.Right => {
+                                    let (part, right) = following(state.draft.right);
+                                    state = state {
+                                        draft = Draft {
+                                            left = state.draft.left + part,
+                                            right
+                                        }
+                                    };
+                                },
+                                KeyCode.Home => {
+                                    state = state {
+                                        draft = Draft {
+                                            left = "",
+                                            right = state.draft.left + state.draft.right
+                                        }
+                                    };
+                                },
+                                KeyCode.End => {
+                                    state = state {
+                                        draft = Draft {
+                                            left = state.draft.left + state.draft.right,
+                                            right = ""
+                                        }
+                                    };
+                                },
+                                KeyCode.Char(value) => {
+                                    if !ctrl {
+                                        state = state {
+                                            desk = state.desk { pane = if state.desk.pane == Pane.Graph { Pane.Chat } else { state.desk.pane } },
+                                            draft = state.draft {
+                                                left = state.draft.left + string {
+                                                    scalars = [value]
+                                                }
+                                            }
+                                        };
+                                    }
+                                },
+                                _ => (),
+                            }
                         }
                     }
                 },
@@ -509,15 +538,17 @@ flow interact(terminal: TerminalSession, child: PtyHandle, initial: Session, dim
             }
             redraw = true;
         }
+        let graph = state.desk.pane == Pane.Graph && state.desk.picker == Picker.Closed
+            && state.input != InputMode.Reply && state.input != InputMode.Approval && state.input != InputMode.Ended;
         if redraw {
-            if state.graph {
+            if graph {
                 let current = compose(state.dashboard, size, "nomo", colors, true);
                 scene = Some(current);
                 std.terminal.write(terminal, utf8_encode(current.background + animate(current, tick)));
             } else {
                 std.terminal.write(terminal, utf8_encode(render(state, size, tick, colors)));
             }
-        } else if state.graph {
+        } else if graph {
             std.terminal.write(terminal, utf8_encode(animate(scene.unwrap(), tick)));
         } else if state.input == InputMode.Running || state.input == InputMode.Starting {
             std.terminal.write(terminal, utf8_encode(gui.view.live_tick(size, tick, colors)));

@@ -182,6 +182,7 @@ public flow operations<P ~ RecentProjects, L ~ ProjectLaunchControl, R ~ Project
 ] ![] {
     let output = display(renderer);
     return handler {
+        ProjectOperations.recent() => recent.load();
         ProjectOperations.remember(workspace) => remember(recent, workspace);
         ProjectOperations.show() => handle show(recent) with output;
         ProjectOperations.open(raw, workspace, arguments) => handle open(

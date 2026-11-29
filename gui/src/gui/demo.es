@@ -1,0 +1,59 @@
+module gui.demo;
+
+import gui.state.Dashboard;
+import gui.workspace.{Action, Choice, Desk, Pane, Turn, empty};
+
+flow conversation(desk: Desk, item: Choice) -> Desk {
+    let turns = match item.id {
+        "reading-1" => [
+            Turn { role = "user", text = "Where does the reader save its position?" },
+            Turn { role = "assistant", text = "Bookmarks and the last reading position live in storage. The engine restores both when a reader reopens the document." }
+        ],
+        "reading-2" => [
+            Turn { role = "user", text = "What happens if I close the reader during a save?" },
+            Turn { role = "assistant", text = "The previous bookmark stays available until the new save completes. The recovery check exercises that handoff." }
+        ],
+        "notes-1" => [
+            Turn { role = "user", text = "Show me how notes are organized." },
+            Turn { role = "assistant", text = "Each notebook has a title and an ordered list of entries. Open a notebook to review its entries." }
+        ],
+        _ => [],
+    };
+    return desk { session = item.id, title = item.title, turns, pane = Pane.Chat };
+}
+
+public flow workspace(project: string) -> Desk {
+    let base = empty();
+    let sessions = if project == "reading-room" {
+        [Choice { id = "reading-1", title = "Reading position" }, Choice { id = "reading-2", title = "Bookmark recovery" }]
+    } else {
+        [Choice { id = "notes-1", title = "Notebook layout" }]
+    };
+    return conversation(base { projects = ["reading-room", "field-notes"], sessions }, sessions.get(0).unwrap());
+}
+
+public flow apply(desk: Desk, dashboard: Dashboard, action: Action) -> (Desk, Dashboard) {
+    match action {
+        Action.Open(path) => {
+            if desk.projects.iter().any(item => item == path) {
+                return (workspace(path), dashboard { project = path });
+            }
+            return (desk { pane = Pane.Activity }, dashboard);
+        },
+        Action.Resume(id) => {
+            let item = desk.sessions.iter().find(item => item.id == id).unwrap();
+            return (conversation(desk, item), dashboard);
+        },
+        Action.NewChat => {
+            let item = Choice { id = "sample-" + std.text.from_usize(desk.sessions.len() + 1), title = "New conversation" };
+            return (conversation(desk { sessions = desk.sessions.push(item) }, item), dashboard);
+        },
+        _ => { return (desk, dashboard); },
+    }
+}
+
+public flow render(desk: Desk, dashboard: Dashboard, size: gui.view.Size, colors: gui.theme.Palette) -> string {
+    return gui.view.conversation(dashboard, desk, size,
+        ["Offline demo. Open a real project with ./gui/run PATH."], "",
+        "", "", "DEMO   ·   Tab for agent topology", 0, 0, colors);
+}

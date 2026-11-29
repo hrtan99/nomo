@@ -2,6 +2,7 @@ module gui.view;
 
 import gui.state.{Agent, Dashboard, Status, status_text};
 import gui.theme.Palette;
+import gui.workspace.{Desk, Pane, Picker, Turn, choices};
 import std.collections.Map;
 import std.text.{
     TextBuilder,
@@ -665,7 +666,7 @@ public flow compose(state: Dashboard, size: Size, selected: string, palette: Pal
         if interactive && !state.demo {
             "tab  conversation    Ctrl+C  interrupt    Ctrl+Q  quit"
         } else if interactive {
-            "↑↓ / tab  select    space  pause    ?  keys    q  quit"
+            "↑↓ / j k  select    space  pause    ?  keys    q  quit"
         } else {
             "--agent ID  select    --columns / --rows  viewport"
         },
@@ -914,7 +915,7 @@ public flow help(size: Size, palette: Palette) -> string {
     let lines = [
         "NOCTURNE / KEYBOARD",
         "",
-        "↑ ↓ / j k / tab     Select an agent",
+        "↑ ↓ / j k           Select an agent",
         "1–9 / home / end    Jump to an agent",
         "space              Pause / resume motion",
         "?                  Close this help",
@@ -929,7 +930,7 @@ public flow help(size: Size, palette: Palette) -> string {
     return painter.text.build();
 }
 
-flow wrapped(lines: Array<string>, columns: usize) -> Array<string> {
+flow wrapped(lines: Array<string>, columns: usize, prose: bool = false) -> Array<string> {
     var result: Array<string> = [];
     for raw in lines.iter().flat_map(raw => std.text.split_iter(raw, "\n")) {
         var line = TextBuilder.new();
@@ -937,9 +938,24 @@ flow wrapped(lines: Array<string>, columns: usize) -> Array<string> {
         for part in std.text.unicode.graphemes(plain(raw)) {
             let width = display_width(part).unwrap();
             if used + width > columns {
-                result = result.push(line.build());
+                let full = line.build();
                 line = TextBuilder.new();
                 used = 0;
+                if prose && part == " " {
+                    result = result.push(full);
+                    continue;
+                }
+                let at_space = if prose && !std.text.starts_with(raw, " ") {
+                    std.text.rsplit_once(full, " ")
+                } else { None() };
+                match at_space {
+                    Some((head, tail)) => {
+                        result = result.push(head);
+                        line.append(tail);
+                        used = display_width(tail).unwrap();
+                    },
+                    None() => { result = result.push(full); },
+                }
             }
             line.append(part);
             used = used + width;
@@ -949,8 +965,55 @@ flow wrapped(lines: Array<string>, columns: usize) -> Array<string> {
     return result;
 }
 
+type ChatRow = { text: string, speaker: bool, model: bool };
+
+flow transcript(desk: Desk, width: usize, needed: usize) -> Array<ChatRow> {
+    let turns = if desk.pending == "" { desk.turns } else {
+        desk.turns.push(Turn { role = "user", text = desk.pending })
+    };
+    var rows: Array<ChatRow> = [];
+    var i = turns.len();
+    while i > 0 && rows.len() < needed {
+        i = i - 1;
+        let turn = turns.get(i).unwrap();
+        let model = turn.role == "assistant";
+        let heading = ChatRow { text = if model { "Nomo" } else { "You" }, speaker = true, model };
+        let body = wrapped([turn.text], width, true).iter().map(text => ChatRow {
+            text, speaker = false, model
+        }).collect();
+        rows = [heading].extend(body).push(ChatRow { text = "", speaker = false, model }).extend(rows);
+    }
+    return rows;
+}
+
+flow picker_view(input: Painter, desk: Desk, x: usize, top: usize, width: usize, height: usize) -> Painter {
+    var painter = input;
+    let colors = input.palette;
+    let folder = desk.picker == Picker.Folder;
+    let title = if folder { "Open folder" } else if desk.picker == Picker.Projects { "Choose project" } else { "Choose session" };
+    painter.put(x, top, title, colors.ink, "49", true);
+    if folder {
+        painter.put(x, top + 2, "Folder path", colors.secondary);
+        painter.put(x, top + 3, clipped(desk.path + "▏", width), colors.ink, colors.selected);
+    } else {
+        let items = choices(desk);
+        let count = height - 4;
+        let first = if desk.cursor >= count { desk.cursor + 1 - count } else { 0 };
+        for (index, item) in items.iter().enumerate().skip(first).take(count) {
+            let selected = index == desk.cursor;
+            let surface = if selected { colors.selected } else { "49" };
+            let detail = if desk.picker == Picker.Sessions && item.id != "" { "  ·  " + item.id } else { "" };
+            let line = (if selected { "› " } else { "  " }) + item.title + detail;
+            painter.put(x, top + 2 + index - first, pad_end(clipped(line, width), width, ' '), colors.ink, surface, selected);
+        }
+    }
+    painter.put(x, top + height - 1, clipped(if folder { "Enter open   Esc cancel" } else { "↑↓ select   Enter open   Esc cancel" }, width), colors.copper);
+    return painter;
+}
+
 public flow conversation(
     state: Dashboard,
+    desk: Desk,
     size: Size,
     lines: Array<string>,
     partial: string,
@@ -964,66 +1027,73 @@ public flow conversation(
     if size.columns < 64 || size.rows < 18 {
         return compact(state, size, "nomo", palette).background;
     }
-    var painter = Painter {
-        palette,
-        text = TextBuilder.new()
-    };
+    var painter = Painter { palette, text = TextBuilder.new() };
     painter.append(escape() + "0;49m" + escape() + "2J");
-    let full = size.columns >= 100 && size.rows >= 44;
-    let x: usize = if full {
-        34
-    } else {
-        23
-    };
-    let top: usize = if full {
-        12
-    } else {
-        5
-    };
-    if full {
-        painter = header(painter, state, size);
-        painter = sidebar(painter, state, size, "nomo");
-        painter.put(x, 8, "02   CONVERSATION", palette.quiet);
-    } else {
-        painter.put(1, 1, "n o m o", palette.copper, "49", true);
-        painter.put(x, 1, clipped(state.project, size.columns - x - 1), palette.ink);
-        painter.vertical(20, 3, size.rows - 3, palette.rule);
-        painter.put(1, 4, "Nomo", palette.ink);
-        painter.put(1, 6, "native session", palette.quiet);
-        painter.put(1, 9, "tab · topology", palette.copper);
-        painter.put(1, 11, "/sessions", palette.secondary);
-        painter.put(1, 13, "/history", palette.secondary);
+    let rail: usize = if size.columns >= 100 { 28 } else { 19 };
+    let x = rail + 3;
+    let width = size.columns - x;
+    let activity = desk.pane == Pane.Activity;
+    painter.put(2, 1, "n o m o", palette.copper, "49", true);
+    painter.put(x, 1, if activity { "Run activity" } else { "Conversation" }, palette.ink, "49", true);
+    painter.put(x + 15, 1, clipped(state.project, width - 16), palette.secondary);
+    painter.horizontal(1, 2, size.columns, palette.rule);
+    painter.vertical(rail, 3, size.rows - 3, palette.rule);
+    painter.put(2, 4, "Projects  Ctrl+O", palette.copper);
+    let parts = std.text.split(state.project, "/");
+    let folder = parts.iter().last().unwrap_or(state.project);
+    painter.put(2, 5, clipped(if folder == "" { state.project } else { folder }, rail - 3), palette.ink, "49", true);
+    painter.put(2, 7, "Sessions  Ctrl+S", palette.copper);
+    painter.put(2, 8, clipped("+ New     Ctrl+N", rail - 3), palette.secondary);
+    let count = size.rows - 14;
+    let active = desk.sessions.iter().position(item => item.id == desk.session).unwrap_or(0);
+    let first_session = if active >= count { active + 1 - count } else { 0 };
+    for (index, item) in desk.sessions.iter().enumerate().skip(first_session).take(count) {
+        let chosen = item.id == desk.session;
+        let row = (if chosen { "› " } else { "  " }) + item.title;
+        painter.put(2, 10 + index - first_session, pad_end(clipped(row, rail - 3), rail - 3, ' '),
+            if chosen { palette.ink } else { palette.secondary },
+            if chosen { palette.selected } else { "49" }, chosen);
     }
-    let width = size.columns - x + 1;
-    let capacity = size.rows - top - 5;
-    let rows = wrapped(lines.push(partial), width);
-    let offset = if scroll > rows.len() {
-        rows.len()
+    painter.put(2, size.rows - 3, "Topology  Tab", palette.secondary);
+    painter.put(2, size.rows - 2, "Activity  Ctrl+L", palette.secondary);
+    let active_title = desk.title + (if desk.session == "" { "" } else { "  ·  " + desk.session });
+    painter.put(x, 3, clipped(active_title, width), palette.secondary);
+    if desk.picker != Picker.Closed {
+        painter = picker_view(painter, desk, x, 5, width, size.rows - 6);
+        return painter.text.build();
+    }
+    let top: usize = 5;
+    let capacity = size.rows - top - 4;
+    let rows = if activity {
+        wrapped(lines.push(partial), width).iter().map(text => ChatRow {
+            text, speaker = false, model = false
+        }).collect()
     } else {
-        scroll
+        transcript(desk, if width > 94 { 94 } else { width }, capacity + scroll)
     };
+    let max_scroll = if rows.len() > capacity { rows.len() - capacity } else { 0 };
+    let offset = if scroll > max_scroll { max_scroll } else { scroll };
     let end = rows.len() - offset;
     let start = if end > capacity {
         end - capacity
     } else {
         0
     };
-    for (index, line) in rows.iter().skip(start).take(end - start).enumerate() {
-        let color = if std.text.starts_with(line, "[ERROR") {
+    if rows.is_empty() && !activity {
+        painter.put(x, top + 1, clipped("What would you like to work on?", width), palette.secondary);
+    }
+    for (index, row) in rows.iter().skip(start).take(end - start).enumerate() {
+        let color = if row.speaker {
+            if row.model { palette.jade } else { palette.copper }
+        } else if activity && std.text.starts_with(row.text, "[ERROR") {
             palette.failed
-        }
-        else if std.text.starts_with(line, "[SESSION]") {
-            palette.jade
-        }
-        else if std.text.contains(line, "approve") {
-            palette.copper
         } else {
             palette.ink
         };
-        painter.put(x, top + index, line, color);
+        painter.put(x, top + index, row.text, color, "49", row.speaker);
     }
-    painter.horizontal(x, size.rows - 5, width, palette.rule);
-    painter.put(x, size.rows - 4, status, palette.copper);
+    painter.horizontal(x, size.rows - 4, width, palette.rule);
+    painter.put(x, size.rows - 3, status, palette.copper);
     let before = plain(replace(left, "\n", " ↵ "));
     let caret = display_width(before).unwrap();
     let shown = if caret >= width {
@@ -1031,12 +1101,18 @@ public flow conversation(
     } else {
         before
     };
-    let draft = shown + "▏" + replace(right, "\n", " ↵ ");
+    let draft = if state.demo {
+        "./gui/run PATH  ·  open a live workspace"
+    } else if left == "" && right == "" && status == "READY" {
+        "▏ Message Nomo…"
+    } else {
+        shown + "▏" + replace(right, "\n", " ↵ ")
+    };
     painter.put(x, size.rows - 2, pad_end(clipped(draft, width), width, ' '), palette.ink, palette.selected);
     painter.put(
         1,
         size.rows,
-        clipped("enter send   tab graph   pgup/dn history   Ctrl+C interrupt   Ctrl+Q quit", size.columns),
+        clipped(if state.demo { "Tab topology   Ctrl+O projects   Ctrl+S sessions   q quit" } else { "Enter send   Tab topology   PgUp/Dn scroll   Ctrl+Q quit" }, size.columns),
         palette.quiet
     );
     return painter.text.build() + live_tick(size, tick, palette);

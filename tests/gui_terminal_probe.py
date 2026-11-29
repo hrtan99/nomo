@@ -128,7 +128,17 @@ def demo():
     ui = Terminal('demo', 'interactive', ['--demo'])
     try:
         ui.wait(BACKGROUND_QUERY)
-        ui.wait('NOCTURNE / 01')
+        ui.wait('Where does the reader save its position?')
+        at = ui.send(b'\x13')
+        ui.wait('Choose session', at)
+        at = ui.send(b'\x1b[B\x1b[B\r')
+        ui.wait('What happens if I close the reader', at)
+        at = ui.send(b'\x0f')
+        ui.wait('Choose project', at)
+        at = ui.send(b'\x1b[B\x1b[B\r')
+        ui.wait('Show me how notes are organized.', at)
+        at = ui.send(b'\t')
+        ui.wait('NOCTURNE / 01', at)
         assert CANVAS_CLEAR in ui.data and b'\x1b[0;39;49m' in ui.data
         at = ui.send(b'\x1b]11;rgb:ffff/fafa/f0f0\x07')
         ui.wait('NOCTURNE / 01', at)
@@ -136,7 +146,7 @@ def demo():
             ui.wait(style, at)
 
         latencies = []
-        for key, marker in [(b'\x1b[B', 'Review persistence'), (b'\t', 'Compose a focused'),
+        for key, marker in [(b'\x1b[B', 'Review persistence'), (b'j', 'Compose a focused'),
                             (b'\x1b[A', 'Review persistence'), (b'1', 'Shape the reading')]:
             started = time.monotonic()
             at = ui.send(key)
@@ -201,6 +211,18 @@ def live():
         ui.wait('READY', at)
         assert len(server.requests) == 1
         assert '请只回复测试确认。' in json.dumps(server.requests, ensure_ascii=False)
+        at = ui.send(b'\x0e')
+        ui.wait('native-1', at)
+        ui.wait('What would you like to work on?', at)
+        at = ui.send(b'\x13')
+        ui.wait('Choose session', at)
+        ui.wait('Enter open', at)
+        indexed = bytes(ui.data[at:]).split(b'Choose session')[-1]
+        names = re.findall(rb'(native-[01])', indexed)
+        position = names.index(b'native-0') + 1
+        at = ui.send(b'\x1b[B' * position + b'\r')
+        ui.wait('GUI native conversation verified', at)
+        assert b'You' in ui.data[at:] and b'Nomo' in ui.data[at:]
         ui.send(b'\x11')
         record('live', ui.finish())
     finally:
@@ -208,7 +230,6 @@ def live():
     restored = Terminal('restored', 'live', ['--workspace', '/project'], environment)
     try:
         restored.wait('READY')
-        restored.command('/history')
         restored.wait('GUI native conversation verified')
         restored.wait('鹈鹕 café')
         restored.send(b'\x11')
@@ -278,7 +299,15 @@ def launcher(interrupt=False):
         if interrupt:
             ui.process.terminate()
         else:
-            at = ui.send('/open ' + str(evidence / 'second') + '\r')
+            at = ui.send(b'\x13')
+            ui.wait('Choose session', at)
+            at = ui.send(b'\x1b')
+            ui.wait('READY', at)
+            at = ui.send(b'\x0f')
+            ui.wait('Choose project', at)
+            at = ui.send(b'\r')
+            ui.wait('Folder path', at)
+            at = ui.send(str(evidence / 'second') + '\r')
             ui.wait('Type `yes` to approve:', at)
             ui.send('yes\r')
             deadline = time.monotonic() + 120

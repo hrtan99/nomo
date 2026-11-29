@@ -76,9 +76,11 @@ flow native_project(args: Array<string>) -> i32 {
 // The GUI owns the outer terminal; line-input readiness belongs to this child.
 // This signal also covers conversation and project pickers, not just prompts.
 flow native_gui(args: Array<string>) -> i32 {
-    return handle native_project(args) with {
+    return handle completed(main_run(args, EntryMode.Workbench), "Nomo workspace stopped") with {
+        Console.stderr_write(frame) => std.io.print(frame);
+        Console.stdout_write(text) => perform Console.stdout_write(std.text.replace(text, "\u{1e}", "␞"));
         Console.stdin_read_line() => {
-            println("\u{1e}NOMO_INPUT\u{1e}");
+            println("\n\u{1e}NOMO_INPUT");
             perform Console.stdin_read_line()
         };
     };

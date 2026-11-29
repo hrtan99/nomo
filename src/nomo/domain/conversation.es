@@ -173,6 +173,7 @@ public enum SessionSelection {
 
 public enum EntryMode {
     Interactive,
+    Workbench,
     Attach
 }
 
