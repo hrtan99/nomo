@@ -10,7 +10,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import fcntl, json, os, pty, re, select, signal, struct, subprocess, sys, termios, threading, time, tempfile
 
 OUT = Path('/proof')
-CLI = '/home/nomo/.cargo/etas-0264-release/install/bin/etas'
+CLI = '/home/nomo/.cargo/etas-0271-release/install/bin/etas'
+SOURCE_CLI = '/home/nomo/.cargo/etas-0264-release/install/bin/etas'
 STAGES = {}
 PROMPT = '请只回复测试确认。\n不要修改文件。'
 BACKGROUND_QUERY = '\x1b]11;?\x1b\\'
@@ -78,10 +79,13 @@ class Terminal:
                 environment.update(ETAS_HOST_MODEL_NAME=model, ETAS_HOST_MODEL_BASE_URL=url,
                                    ETAS_HOST_MODEL_API_KEY=environment.get('MINIMAX_API_KEY', 'synthetic-unused'),
                                    ETAS_HOST_MODEL_ALLOW_PRIVATE=environment.get('NOMO_MODEL_ALLOW_PRIVATE', 'false'))
-            command = [CLI, '--no-config', '--cache', 'read-write', '--cache-root', '/proof/cache',
-                       '--profile-out', '/proof/' + name + '.profile.json',
-                       'run', '/workspace', '--flow', entry, '--profile', profile,
-                       '--allow-effects', '--trace-out', '/proof/' + name + '.trace.json', '--args', *args]
+            environment.update(
+                NOMO_COMPILE_PROFILE_OUT='/proof/' + name + '.compile.profile.json',
+                NOMO_EXEC_PROFILE_OUT='/proof/' + name + '.profile.json',
+                NOMO_NATIVE_EVIDENCE='/proof/' + name + '-build')
+            command = ['/bin/bash', '/workspace/scripts/nomo-application', '--flow', entry,
+                       '--profile', profile, '--allow-effects',
+                       '--trace-out', '/proof/' + name + '.trace.json', '--args', *args]
         self.started = time.monotonic()
         self.process = subprocess.Popen(command, stdin=self.slave, stdout=self.slave, stderr=self.slave,
                                         cwd=cwd, env=dict(os.environ, TERM='xterm-256color', **(environment or {})))
@@ -485,7 +489,7 @@ def smoke():
 
 def inside(mode):
     try:
-        {'demo': demo, 'live': live, 'recovery': recovery, 'models': models, 'smoke': smoke, 'tool': tool}[mode]()
+        {'demo': demo, 'live': live, 'recovery': recovery, 'models': models, 'smoke': smoke, 'tool': tool, 'startup': startup_inside}[mode]()
     finally:
         record('resources', {name: (Path('/sys/fs/cgroup') / name).read_text()
                             for name in ['memory.max', 'memory.peak', 'memory.events']})
@@ -503,6 +507,11 @@ def host(mode):
     for name in ['project', 'state', 'control', 'proof', 'cache']:
         (evidence / name).mkdir()
     (evidence / 'project/note.txt').write_text('unicode-file: 鹈鹕 café\n')
+    return container(mode, evidence)
+
+
+def container(mode, evidence):
+    root = Path(__file__).resolve().parents[1]
     uid, gid = os.getuid(), os.getgid()
     command = ['docker', 'run', '--rm', '--network', 'none', '--init',
                '--cpus', '8', '--memory', '4g', '--memory-swap', '4g', '--pids-limit', '256',
@@ -512,38 +521,39 @@ def host(mode):
     for cache in ['/workspace/.etas']:
         command += ['--tmpfs', f'{cache}:rw,nosuid,nodev,noexec,size=16m,uid={uid},gid={gid},mode=0700']
     mounts = [(root, '/workspace', True), (evidence / 'project', '/project', False),
-              (evidence / 'cache', '/native-code-cache', False),
+              (Path(os.environ.get('NOMO_TEST_APP_CACHE', evidence / 'cache')), '/native-code-cache', False),
               (evidence / 'state', '/native-state', False), (evidence / 'control', '/native-launch', False),
               (evidence / 'proof', '/proof', False), (evidence / 'proof', '/native-evidence', False)]
     for source, target, readonly in mounts:
         command += ['--mount', f'type=bind,source={source},target={target}' + (',readonly' if readonly else '')]
     command += ['--mount', 'type=volume,source=nomo-cargo-0230-20261126-f904fa0,target=/home/nomo/.cargo,readonly',
-                '-e', 'HOME=/home/nomo', '-e', 'CARGO_HOME=/home/nomo/.cargo', '-w', '/workspace',
+                '-e', 'HOME=/home/nomo', '-e', 'CARGO_HOME=/home/nomo/.cargo',
+                '-e', 'NOMO_TEST_WORKSPACE=' + str((evidence / 'project').resolve()), '-w', '/workspace',
                 'nomo-dev:ubuntu-26.04-arm64', 'python3', '/workspace/tests/gui_terminal_probe.py', '--inside', mode]
     print(f'Evidence: {evidence}', flush=True)
     return subprocess.call(command)
 
 
-def startup():
-    global OUT
-    root = Path(__file__).resolve().parents[1]
-    OUT = evidence = Path(tempfile.mkdtemp(prefix='nomo-gui-startup-'))
-    for name in ['project', 'state', 'cache']:
-        (evidence / name).mkdir()
-    packet = {'format': 'nomo-native-conversation-1',
-              'session': {'id': 'source', 'workspace': 'synthetic', 'title': 'Small saved conversation', 'metadata': '{}'},
-              'events': [{'id': '0', 'role': 'user', 'name': '', 'text': 'Keep my short request.'},
-                         {'id': '1', 'role': 'assistant', 'name': '', 'text': 'Two saved messages · 鹈鹕 café.'}]}
-    (evidence / 'project/history.json').write_text(json.dumps(packet, ensure_ascii=False))
-    print(f'Evidence: {evidence}', flush=True)
-    for name, mode, args in [('uncached', 'off', ['--import', 'history.json']),
-                             ('cold', 'read-write', ['--latest']), ('warm', 'read-write', ['--latest'])]:
-        ui = Terminal(name, 'live', [], environment={
-            'MINIMAX_API_KEY': 'synthetic-unused', 'NOMO_MODEL_API_KEY_FILE': '', 'NOMO_MODEL_API_KEY': '',
-            'NOMO_MODEL_BASE_URL': 'http://127.0.0.1:1/v1', 'NOMO_MODEL_ALLOW_PRIVATE': 'true',
-            'NOMO_GUI_CACHE_DIR': str(evidence / 'cache'), 'NOMO_GUI_COMPILE_CACHE': mode,
-            'NOMO_NATIVE_STATE': str(evidence / 'state'), 'NOMO_GUI_TRACE': '1'},
-            command=[str(root / 'gui/run'), str(evidence / 'project'), *args], cwd=root)
+def startup_inside():
+    workspace = os.environ['NOMO_TEST_WORKSPACE']
+    environment = {'NOMO_MODEL_BASE_URL': 'http://127.0.0.1:1/v1',
+                   'NOMO_MODEL_ALLOW_PRIVATE': 'true', 'MINIMAX_API_KEY': 'synthetic-unused'}
+    cases = [('cold_artifact', ['--import', 'history.json']),
+             ('source_0264', ['--latest']), ('warm_artifact', ['--latest'])]
+    for name, args in cases:
+        if name == 'source_0264':
+            command = [SOURCE_CLI, '--no-config', '--cache', 'read-write',
+                       '--cache-root', '/proof/source-cache',
+                       '--profile-out', '/proof/' + name + '.profile.json',
+                       'run', '/workspace', '--flow', 'native_tui', '--profile', 'nomo-tui',
+                       '--allow-effects', '--trace-out', '/proof/' + name + '.trace.json',
+                       '--args', '--workspace', workspace, *args]
+            native = dict(environment, ETAS_HOST_MODEL_API_KEY='synthetic-unused',
+                          ETAS_HOST_MODEL_BASE_URL=environment['NOMO_MODEL_BASE_URL'],
+                          ETAS_HOST_MODEL_ALLOW_PRIVATE='true')
+            ui = Terminal(name, 'live', [], native, command=command)
+        else:
+            ui = Terminal(name, 'live', ['--workspace', workspace, *args], environment)
         try:
             ui.wait('n o m o')
             frame = time.monotonic() - ui.started
@@ -551,27 +561,75 @@ def startup():
             ready = time.monotonic() - ui.started
             ui.wait('Two saved messages · 鹈鹕 café.')
             ui.send(b'\x11')
-            deadline = time.monotonic() + 60
-            while ui.process.poll() is None and time.monotonic() < deadline: ui.pump()
-            assert ui.process.wait(timeout=5) == 0
-            ui.pump(0)
-            assert termios.tcgetattr(ui.slave) == ui.before
-            assert b'\x1b[?1049l' in ui.data
-            record(name, {'first_frame_s': round(frame, 3), 'ready_s': round(ready, 3),
-                          'engine_after_frame_s': round(ready - frame, 3), 'restored_messages': 2})
+            result = ui.finish()
+            profile = json.loads((OUT / (name + '.profile.json')).read_text())
+            frontend = sum(s['duration_ns'] for s in profile['spans'] if s['name'] == 'frontend.check') / 1e9
+            result.update(first_frame_s=round(frame, 3), ready_s=round(ready, 3),
+                          frontend_check_s=round(frontend, 3), restored_messages=2)
+            compile_path = OUT / (name + '.compile.profile.json')
+            if compile_path.exists():
+                build = json.loads(compile_path.read_text())
+                result['compile_s'] = round(build['total_duration_ns'] / 1e9, 3)
+                result['artifact_hit'] = next(c['value'] for c in build['counters'] if c['name'] == 'compile.artifact_hit')
+                result['exec_load_s'] = round(sum(s['duration_ns'] for s in profile['spans']
+                    if s['name'] == 'exec.load_artifact') / 1e9, 3)
+                assert not frontend, 'exec entered frontend.check'
+            record(name, result)
         finally:
             ui.close()
-    runs = list((evidence / 'state/traces').glob('run-*'))
-    for run in runs:
-        for name in ['trace.json']:
-            trace = json.loads((run / name).read_text())
-            assert trace['outcome']['kind'] == 'completed', trace['outcome']
-            assert not any(event.get('request_kind') == 'model' for event in trace['events'])
-    record('requests', {'external_provider': 0, 'model': 0})
-    record('cache', {'bytes': sum(p.stat().st_size for p in (evidence / 'cache').rglob('*') if p.is_file())})
-    record('architecture', {'entry': 'native_tui', 'programs_per_launch': 1,
-                            'note': 'One compilation before the first frame; agent entry caching remains upstream-limited.'})
+    assert STAGES['warm_artifact']['artifact_hit'] == 1
+    assert STAGES['warm_artifact']['first_frame_s'] < STAGES['source_0264']['first_frame_s']
+    record('requests', {'model': 0, 'external_provider': 0})
+    record('artifact', {'bytes': Path('/native-code-cache/artifacts/native_tui.artifact').stat().st_size})
+
+
+def startup():
+    global OUT
+    root = Path(__file__).resolve().parents[1]
+    OUT = evidence = Path(tempfile.mkdtemp(prefix='nomo-0271-startup-'))
+    for name in ['project', 'state', 'cache', 'control', 'proof']:
+        (evidence / name).mkdir()
+    packet = {'format': 'nomo-native-conversation-1',
+              'session': {'id': 'source', 'workspace': 'synthetic', 'title': 'Small saved conversation', 'metadata': '{}'},
+              'events': [{'id': '0', 'role': 'user', 'name': '', 'text': 'Keep my short request.'},
+                         {'id': '1', 'role': 'assistant', 'name': '', 'text': 'Two saved messages · 鹈鹕 café.'}]}
+    (evidence / 'project/history.json').write_text(json.dumps(packet, ensure_ascii=False))
+    print(f'Evidence: {evidence}', flush=True)
+    status = container('startup', evidence)
+    if status:
+        return status
+    return startup_launcher(evidence)
+
+
+def startup_launcher(evidence):
+    global OUT
+    root = Path(__file__).resolve().parents[1]
+    OUT = evidence
+    STAGES.update(json.loads((evidence / 'proof/result.json').read_text()))
+    previous_runs = set((evidence / 'state/traces').glob('run-*'))
+    ui = Terminal('launcher_warm', 'live', [], environment={
+        'MINIMAX_API_KEY': 'synthetic-unused', 'NOMO_MODEL_API_KEY_FILE': '', 'NOMO_MODEL_API_KEY': '',
+        'NOMO_MODEL_BASE_URL': 'http://127.0.0.1:1/v1', 'NOMO_MODEL_ALLOW_PRIVATE': 'true',
+        'NOMO_APPLICATION_CACHE_DIR': str(evidence / 'cache'), 'NOMO_NATIVE_STATE': str(evidence / 'state')},
+        command=[str(root / 'gui/run'), str(evidence / 'project'), '--latest'], cwd=root)
+    try:
+        ui.wait('n o m o')
+        frame = time.monotonic() - ui.started
+        ui.wait('READY')
+        ready = time.monotonic() - ui.started
+        ui.wait('Two saved messages · 鹈鹕 café.')
+        ui.send(b'\x11')
+        result = finish_launcher(ui, evidence)
+        run, = set((evidence / 'state/traces').glob('run-*')) - previous_runs
+        build = json.loads((run / 'compile.profile.json').read_text())
+        execution = json.loads((run / 'exec.profile.json').read_text())
+        assert next(c['value'] for c in build['counters'] if c['name'] == 'compile.artifact_hit') == 1
+        assert not any(s['name'] == 'frontend.check' for s in execution['spans'])
+        record('launcher_warm', dict(result, first_frame_s=round(frame, 3), ready_s=round(ready, 3), artifact_hit=1))
+    finally:
+        ui.close()
     return 0
+
 
 
 def finish_launcher(ui, evidence):

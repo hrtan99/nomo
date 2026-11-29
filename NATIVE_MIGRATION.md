@@ -1,4 +1,40 @@
-# SDK 0.26.4 and managed terminals — 2026-11-29
+# SDK 0.27.1 and compiled application entries — 2026-11-29
+
+The CLI, live TUI and demos select official CLI 0.27.1 / std 0.12.2.
+`config/etas-0271-official.json` and its Cargo lock pin the unmodified official
+CLI, frontend, interpreter and core graph. The SDK is installed separately at
+`/home/nomo/.cargo/etas-0271-release/install`; 0.26.4 remains installed.
+Building the CLI with eight Cargo jobs and 8 CPU / 10 GiB took 215.436 s,
+with no OOM. Isolated application measurements use 8 CPU / 4 GiB; the actual
+CLI/TUI launcher retains 4 CPU / 4 GiB.
+
+`scripts/nomo-application` runs `etas compile /workspace --flow FLOW`, then
+`etas exec` with the current runtime profile, arguments, roots and credentials.
+The source/dependency/SDK fingerprint controls image reuse. The persistent
+application cache holds images and local SDK trust receipts; runtime configuration
+and conversation data remain separate. TUI and core still share one Host and one
+execution trace. CLI resident-terminal transport continues to use the same entry.
+
+With two saved messages, inside the same container, source-based 0.26.4 took
+25.516 s to first frame and 26.517 s to ready. A matching 0.27.1 image took
+1.207 s and 2.202 s. Actual `gui/run`, including Docker launch, took 1.515 s and
+2.453 s. First application compilation still took 25.923 s. These are single
+observations, not repeated benchmark averages. Runtime profiles confirm no
+`frontend.check` during `exec`.
+
+The actual CLI also opens and exits through `exec` (1.991 s to its prompt).
+The frontend cache defaults off: preparing a second entry with the shared cache
+failed with an internal handler-identity error, whereas the same source compiled
+with cache off. Application-image reuse still works. This scoped observation is
+reported in [frontend #109](https://github.com/etas-project/etas-frontend/issues/109).
+
+The compiled live entry also passed two local synthetic model requests, one
+native command approval, command-result feedback, input while awaiting the model
+and terminal restoration. No real provider request or production state was used.
+[Startup evidence](gui/startup-0271.json) · [SDK identity](gui/sdk.json)
+· [GUI verification](gui/verification.json).
+
+# Historical SDK 0.26.4 and managed terminals — 2026-11-29
 
 The GUI and application select the unmodified official CLI 0.26.4 / std 0.12.2.
 `config/etas-0264-official.json` pins the complete official source graph;

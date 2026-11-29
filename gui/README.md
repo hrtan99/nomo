@@ -5,16 +5,39 @@ Host run both the interface and the core. It opens projects and conversations,
 sends prompts and displays saved replies. Conversation state remains in the
 existing native SQLite store.
 
-Startup retains Etas compilation artifacts across launches, project switches and
-model switches. Both the frontend cache and the SDK's checked-run cache live in
-`${XDG_CACHE_HOME:-~/.cache}/nomo/etas-0.26.4`; set `NOMO_GUI_CACHE_DIR` to relocate
-them. The SDK validates source and toolchain identities before reuse. The unified
-program is prepared before the first frame. Etas 0.26.4 excludes
-reachable frozen agent calls from its full run-entry cache, so the application
-still repeats compiler preparation; this is separate from reading history.
-This remaining limitation is tracked in [etas-frontend#107](https://github.com/etas-project/etas-frontend/issues/107).
-These artifacts are separate from conversation state. For diagnostics,
-`NOMO_GUI_COMPILE_CACHE=off` disables reuse.
+CLI, live TUI and demo entries use `scripts/nomo-application`: `etas compile`
+validates the source, dependency and SDK fingerprint, then `etas exec` loads the
+compiled image without frontend checking. Unchanged launches, project switches
+and model switches reuse that image. Source or SDK changes rebuild it.
+
+Images, compiler caches and the SDK's local trust receipts live in
+`${XDG_CACHE_HOME:-~/.cache}/nomo/etas-0.27.1`. Set `NOMO_APPLICATION_CACHE_DIR`
+to relocate this directory; `NOMO_GUI_CACHE_DIR` remains accepted. Runtime model
+credentials, project bindings and approval settings are supplied to `exec`,
+separately from the image. Conversation state stays in its existing directory.
+Each live launch saves `compile.json`, `compile.profile.json`,
+`exec.profile.json` and `trace.json` under the native trace directory.
+Frontend caching defaults to `off`: 0.27.1's shared frontend cache failed when
+preparing the CLI after the TUI, while a source check passed. Matching application
+images still reuse without a frontend check; remove an entry's
+`artifacts/FLOW.artifact` to rebuild it. `NOMO_GUI_COMPILE_CACHE` can override the
+frontend cache setting for compiler diagnostics. The observation is reported in
+[frontend #109](https://github.com/etas-project/etas-frontend/issues/109).
+
+On the local ARM64 Docker setup, with the same two saved messages (isolated
+container: 8 CPU / 4 GiB; actual launcher: 4 CPU / 4 GiB):
+
+| Launch | First frame | Ready for input |
+| --- | ---: | ---: |
+| 0.26.4 source entry, inside container | 25.516 s | 26.517 s |
+| 0.27.1 first compile + exec, inside container | 26.558 s | 30.162 s |
+| 0.27.1 matching image, inside container | 1.207 s | 2.202 s |
+| Actual `gui/run`, matching image, including Docker launch | 1.515 s | 2.453 s |
+
+These are individual observations, not averages. Initial compilation took
+25.923 s; the matching-image check took 0.604 s and image loading took 0.219 s.
+Neither `exec` run entered `frontend.check`. See [startup-0271.json](startup-0271.json)
+for the retained evidence and exact scope. The image is about 16.65 MiB.
 
 ![Nomo project and session workbench](workspace-preview.png)
 
@@ -220,9 +243,9 @@ terminal read timeouts. `std.resource.scope` owns terminal cleanup, and task sco
 settle local work before exit. Old conversation and tool PTY schema identities
 remain unchanged.
 
-The entry uses official **Etas 0.26.4 / std 0.12.2**. Exact SDK provenance is in
+The entry uses official **Etas 0.27.1 / std 0.12.2**. Exact SDK provenance is in
 [sdk.json](sdk.json). The installed binary is
-`/home/nomo/.cargo/etas-0264-release/install/bin/etas`.
+`/home/nomo/.cargo/etas-0271-release/install/bin/etas`.
 `gui/run` and `scripts/nomo` launch and configure it. Credentials remain in the
 Host environment, outside Etas values and argv. Each launch produces one native
 trace; model/project switches start a new trace after the previous Host exits.
@@ -238,7 +261,7 @@ python3 tests/gui_terminal_probe.py live
 python3 tests/gui_terminal_probe.py tool      # asynchronous input and native model-tool approval
 python3 tests/gui_terminal_probe.py recovery  # provider HTTP 402 and explicit recovery
 python3 tests/gui_terminal_probe.py models    # model switching and readable text envelopes
-python3 tests/gui_terminal_probe.py startup   # uncached/cold/warm launch with two saved messages
+python3 tests/gui_terminal_probe.py startup   # old source, cold image, warm image and actual launcher
 python3 tests/gui_terminal_probe.py launcher   # /open approval and folder handoff
 python3 tests/gui_terminal_probe.py interrupt  # launcher termination cleanup
 ```

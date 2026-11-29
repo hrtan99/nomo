@@ -1,9 +1,9 @@
 {
   "date": "2026-11-29",
-  "status": "single-process-application-handlers-passed",
+  "status": "compiled-0271-entries-startup-and-model-tool-passed",
   "sdk": {
-    "gui": "0.26.4 / std 0.12.2",
-    "application": "0.26.4 / std 0.12.2",
+    "gui": "0.27.1 / std 0.12.2",
+    "application": "0.27.1 / std 0.12.2",
     "provenance": "sdk.json"
   },
   "native_demo": {
@@ -1099,5 +1099,17 @@
       "src/nomo/bootstrap/main.es": "d061b774823be5a552aac88493320fd03a8be51d7ea0f6c0873f59faf47a4bf0"
     },
     "scope": "Positive synthetic workflows during this refactor. Final model-tool workflow and project draft round trip use the delivered application composition. Original user databases and credentials were not used."
+  },
+  "compiled_application_0271": {
+    "receipt": "startup-0271.json",
+    "scope": "Only the startup/source comparison, actual CLI open/quit, compiled model-tool workflow and listed static checks were rerun on 0.27.1. Other results retain their original SDK scope.",
+    "architecture": {
+      "modules": 122,
+      "imports": 3002,
+      "exit": 0
+    },
+    "shell_syntax_exit": 0,
+    "python_syntax_exit": 0,
+    "git_diff_check_exit": 0
   }
 }

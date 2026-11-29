@@ -1,0 +1,53 @@
+{
+  "date": "2026-11-29",
+  "version": "0.27.1",
+  "failed_flow": "native_project",
+  "prior_successful_flow": "native_tui",
+  "failed_cache_mode": "read-write",
+  "diagnostic": "frontend session failed: Pipeline(\"checked definition projection failed: Invalid(\\\"handler action has no checked effect identity\\\")\")",
+  "cache_off_same_source": "compiled successfully; compiled image executed successfully through actual CLI",
+  "profile": {
+    "status": "error",
+    "total_duration_ns": 13912216173,
+    "counters": [
+      {
+        "name": "package.dependencies",
+        "value": 0
+      },
+      {
+        "name": "frontend.loaded_source_files",
+        "value": 120
+      },
+      {
+        "name": "compile.artifact_hit",
+        "value": 0
+      },
+      {
+        "name": "run.entry_cache_hit",
+        "value": 0
+      },
+      {
+        "name": "frontend.total_source_files",
+        "value": 120
+      },
+      {
+        "name": "std.loaded_public_behaviors",
+        "value": 356
+      },
+      {
+        "name": "std.installed.source_parse_count",
+        "value": 0
+      },
+      {
+        "name": "std.installed.bind.duration_ns",
+        "value": 17464750
+      },
+      {
+        "name": "std.consumer.link_cache_hit",
+        "value": 0
+      }
+    ]
+  },
+  "scope": "Full consumer observation, not a minimal isolated reproduction. No model HTTP requests.",
+  "upstream": "https://github.com/etas-project/etas-frontend/issues/109"
+}

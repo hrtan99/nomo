@@ -10,11 +10,12 @@ The [Etas Nocturne TUI](gui/README.md) opens real project conversations:
 with its saved user and assistant turns. Ctrl+O opens projects, Ctrl+S opens
 sessions, Ctrl+N starts a chat and Tab opens the agent topology.
 `./gui/run --demo` previews the same workbench with sample conversations.
-The GUI and application use the same official Etas 0.26.4 / std 0.12.2 SDK.
+The GUI and application use the same official Etas 0.27.1 / std 0.12.2 SDK.
+Both compile an application image once and use `etas exec` on subsequent launches.
 
 ## Start a project
 
-Use the existing Docker image and installed official **Etas 0.26.4 / std 0.12.2**.
+Use the existing Docker image and installed official **Etas 0.27.1 / std 0.12.2**.
 After upgrading, `/quit` any old resident Host before starting the updated
 application; detaching keeps its old code and SDK alive. Earlier SDKs remain
 installed. Managed PTY commands are part of the ordinary entry; the SDK fixes
@@ -196,9 +197,9 @@ removed. Etas owns current history persistence and recovery. Historical format p
 
 ```sh
 ./scripts/container-build.sh
-./scripts/etas-0264-official-container.sh prepare
-./scripts/etas-0264-official-container.sh build
-./scripts/etas-0264-official-container.sh verify
+./scripts/etas-0271-official-container.sh prepare
+./scripts/etas-0271-official-container.sh build
+./scripts/etas-0271-official-container.sh verify
 python3 -B scripts/check-architecture.py
 python3 -B tests/file_consolidation_probe.py
 python3 -B tests/native_worker_probe.py
@@ -207,6 +208,7 @@ python3 -B tests/native_worker_probe.py
 `scripts/` keeps the current entry and tooling:
 
 - `nomo`, `nomo-native`: the single application entry and its alias.
+- `nomo-application`: shared `compile` / `exec` launcher for CLI, TUI and previews.
 - `container-{build,shell,smoke}.sh`, `nomo-native-tools.sh`: environment setup.
 - `etas-*official*`: current SDK preparation/verification and retained migration SDKs.
 - `nomo-migrate-native`, `nomo_migration.py`: explicit saved-state migration.

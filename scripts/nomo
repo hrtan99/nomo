@@ -98,11 +98,9 @@ task_traces="${NOMO_NATIVE_TRACE_ROOT:-$NOMO_NATIVE_STATE/traces}"
 mkdir -p -- "$task_traces"
 task_traces="$(cd -- "$task_traces" && pwd -P)"
 export NOMO_NATIVE_UID="$(id -u)" NOMO_NATIVE_GID="$(id -g)"
-if [[ "$task_gui" == true ]]; then
-  task_cache="${NOMO_GUI_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/nomo/etas-0.26.4}"
-  mkdir -p -- "$task_cache"
-  export NOMO_GUI_CACHE_DIR="$(cd -- "$task_cache" && pwd -P)"
-fi
+task_cache="${NOMO_APPLICATION_CACHE_DIR:-${NOMO_GUI_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/nomo/etas-0.27.1}}"
+mkdir -p -- "$task_cache"
+export NOMO_APPLICATION_CACHE_DIR="$(cd -- "$task_cache" && pwd -P)"
 while true; do
   task_arguments=()
   while [[ $# -gt 0 ]]; do
@@ -121,13 +119,13 @@ while true; do
   set +e
   task_command=(docker compose --project-name nomo-native --env-file /dev/null \
     --file "$task_root/compose.yaml" \
-    --file "$task_root/config/etas-0264-official-compose.yaml" \
+    --file "$task_root/config/etas-0271-official-compose.yaml" \
     --file "$task_root/config/local-tryout-compose.yaml" \
     --file "$task_root/config/nomo-native-launch-compose.yaml" \
     --file "$task_root/config/nomo-native-compose.yaml" \
+    --file "$task_root/config/nomo-application-compose.yaml" \
     run --rm --no-deps --pull never --tty=true dev \
-    /home/nomo/.cargo/etas-0264-release/install/bin/etas run /workspace \
-    --flow native_project --profile nomo-native --allow-effects \
+    /bin/bash /workspace/scripts/nomo-application --flow native_project --profile nomo-native --allow-effects \
     --max-tool-rounds "${NOMO_NATIVE_MAX_TOOL_ROUNDS:-256}" \
     --trace-out /native-evidence/trace.json \
     --args --workspace "$NOMO_NATIVE_WORKSPACE" "$@")
@@ -152,15 +150,13 @@ while true; do
     # TUI and core share one Host, one policy profile and one execution trace.
     task_command=(docker --config "$task_docker_config" compose --project-name nomo-gui --env-file /dev/null \
       --file "$task_root/compose.yaml" \
-      --file "$task_root/config/etas-0264-official-compose.yaml" \
+      --file "$task_root/config/etas-0271-official-compose.yaml" \
       --file "$task_root/config/local-tryout-compose.yaml" \
       --file "$task_root/config/nomo-native-launch-compose.yaml" \
       --file "$task_root/config/nomo-native-compose.yaml" \
-      --file "$task_root/config/nomo-gui-compose.yaml" \
+      --file "$task_root/config/nomo-application-compose.yaml" \
       run --rm --name "$task_gui_container" --no-deps --pull never --tty=true dev \
-      /home/nomo/.cargo/etas-0264-release/install/bin/etas --no-config \
-      --cache "${NOMO_GUI_COMPILE_CACHE:-read-write}" --cache-root /native-code-cache/application \
-      run /workspace --flow native_tui --profile nomo-tui --allow-effects \
+      /bin/bash /workspace/scripts/nomo-application --flow native_tui --profile nomo-tui --allow-effects \
       --max-tool-rounds "${NOMO_NATIVE_MAX_TOOL_ROUNDS:-256}" \
       --trace-out /native-evidence/trace.json \
       --args --workspace "$NOMO_NATIVE_WORKSPACE" "$@" \

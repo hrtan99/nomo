@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Build orchestration only. Runtime behavior and configuration belong to Etas.
+set -euo pipefail
+umask 077
+
+application_flow="$2"
+shift 2
+application_cli=/home/nomo/.cargo/etas-0271-release/install/bin/etas
+application_cache=/native-code-cache
+application_image="$application_cache/artifacts/$application_flow.artifact"
+application_diagnostics="${NOMO_NATIVE_EVIDENCE:-$application_cache/profiles/$application_flow}"
+export XDG_CACHE_HOME="$application_cache/host"
+export XDG_STATE_HOME="$application_cache/state"
+mkdir -p -- "$application_cache/artifacts" "$application_diagnostics"
+
+if [[ ! -f "$application_image" ]]; then
+    printf '[BUILD  ] Preparing Nomo application (%s)…\n' "$application_flow" >&2
+fi
+# compile checks source/dependency/SDK fingerprints and reuses a matching image.
+# Runtime arguments, project contents and credentials do not enter this build.
+# Image reuse handles warm starts; frontend cache defaults off for frontend #109.
+"$application_cli" --no-config --format json \
+    --cache "${NOMO_GUI_COMPILE_CACHE:-off}" --cache-root "$application_cache/compiler" \
+    --profile-out "${NOMO_COMPILE_PROFILE_OUT:-$application_diagnostics/compile.profile.json}" \
+    compile /workspace --flow "$application_flow" -o "$application_image" \
+    > "$application_diagnostics/compile.json"
+
+exec "$application_cli" --no-config \
+    --profile-out "${NOMO_EXEC_PROFILE_OUT:-$application_diagnostics/exec.profile.json}" \
+    exec "$application_image" "$@"

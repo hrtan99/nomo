@@ -31,7 +31,7 @@ fi
 
 # Reuse the repository's installed official SDK without touching its cache.
 gui_project="$(cd -- "$gui_root/.." && pwd)"
-gui_cache="${NOMO_GUI_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/nomo/etas-0.26.4}"
+gui_cache="${NOMO_APPLICATION_CACHE_DIR:-${NOMO_GUI_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/nomo/etas-0.27.1}}"
 mkdir -p -- "$gui_cache"
 gui_cache="$(cd -- "$gui_cache" && pwd -P)"
 docker run --rm --detach-keys 'ctrl-]' ${gui_tty[@]+"${gui_tty[@]}"} --network none --cpus 8 --memory 4g --pids-limit 256 \
@@ -40,9 +40,7 @@ docker run --rm --detach-keys 'ctrl-]' ${gui_tty[@]+"${gui_tty[@]}"} --network n
     --mount "type=bind,source=$gui_project,target=/workspace,readonly" \
     --mount "type=bind,source=$gui_cache,target=/native-code-cache" \
     --mount type=volume,source=nomo-cargo-0230-20261126-f904fa0,target=/home/nomo/.cargo,readonly \
-    -e HOME=/tmp -e CARGO_HOME=/home/nomo/.cargo -e XDG_CACHE_HOME=/native-code-cache/host -w /workspace \
+    -e HOME=/tmp -e CARGO_HOME=/home/nomo/.cargo -e NOMO_GUI_COMPILE_CACHE="${NOMO_GUI_COMPILE_CACHE:-off}" -w /workspace \
     nomo-dev:ubuntu-26.04-arm64 \
-    /home/nomo/.cargo/etas-0264-release/install/bin/etas \
-    --no-config --cache "${NOMO_GUI_COMPILE_CACHE:-read-write}" --cache-root /native-code-cache/gui \
-    run /workspace --flow "$gui_flow" \
+    /bin/bash /workspace/scripts/nomo-application --flow "$gui_flow" \
     --profile nomo-tui-preview --allow-effects --args "${gui_arguments[@]}"
