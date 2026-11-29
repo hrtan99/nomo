@@ -1,0 +1,11 @@
+version = 1
+manifest_fingerprint = "etas-lock-input:v1|package=text-builder-0260|version=0.1.0|edition=2026|dependency:std:version=>=0.12"
+
+[[package]]
+name = "std"
+version = "0.12.0"
+source = "builtin"
+checksum = "builtin:std:artifact:0.12.0:blake3:707d7e517f7661b297e7aa627a47f37c7270644e7e65c720f83cca68423f4321"
+dependencies = []
+import_root = "std"
+metadata_fingerprint = "builtin:std:artifact:0.12.0:blake3:707d7e517f7661b297e7aa627a47f37c7270644e7e65c720f83cca68423f4321"

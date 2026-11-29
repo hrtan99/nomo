@@ -280,6 +280,7 @@ public flow interactive(args: Array<string>) -> i32 {
                     millis = 80
                 }));
                 var redraw = false;
+                var relayout = false;
                 var frame = false;
                 match event {
                     None() => {
@@ -294,6 +295,7 @@ public flow interactive(args: Array<string>) -> i32 {
                             rows = value.rows
                         };
                         redraw = true;
+                        relayout = true;
                     },
                     Some(TerminalEvent.Focus(value)) => {
                         focused = value;
@@ -359,7 +361,13 @@ public flow interactive(args: Array<string>) -> i32 {
                     _ => (),
                 }
                 if redraw {
-                    scene = compose(dashboard, size, dashboard.agents.get(selected).unwrap().id, true);
+                    let id = dashboard.agents.get(selected).unwrap().id;
+                    scene = if relayout {
+                        compose(dashboard, size, id, true)
+                    }
+                    else {
+                        gui.view.select(scene, dashboard, size, id)
+                    };
                     std.terminal.write(terminal, utf8_encode(scene.background + animate(scene, tick)));
                     if help {
                         std.terminal.write(terminal, utf8_encode(gui.view.help(size)));

@@ -103,7 +103,9 @@ complete nodes stay still. Motion never changes task facts or invents progress.
 The renderer uses std 0.12 Unicode display-width and grapheme APIs. Animation ticks
 come from `Terminal.read_event` timeouts, so no separate Clock handler is needed.
 Input bursts are drained before rendering; the conversation view does not compute
-an unused topology. PTY reads are never raced against timer cancellation.
+an unused topology. Demo selection reuses a neutral canvas and routed graph;
+`select(scene, state, size, id)` is for selection-only updates, while changed data
+or window size requires `compose`. PTY reads are never raced against timer cancellation.
 `resource.scope` owns terminal/PTY cleanup; normal exit drains the collector.
 
 The GUI runs the official **Etas 0.26.0 / std 0.12.0** SDK. Its Nomo child retains
@@ -146,3 +148,20 @@ Python is test tooling, not a GUI runtime dependency.
 
 See [the API integration status](UPSTREAM_TERMINAL_API.md) for the separate
 application-managed PTY bounded-wait limitation.
+
+### Rendering performance
+
+The original demo took 3.88–3.91 seconds to switch agents. In std 0.12,
+`TextBuilder.build()` decodes every fragment into scalar values and reconstructs
+the entire string; that accounted for about 2.81 seconds of one frame. A minimal
+positive comparison produced identical 15,616-byte output in 2,019.50 ms with the
+builder versus 1.28 ms with the runtime's string `+` operation. These are local
+single-run evaluation timings, excluding compilation.
+
+Frames now use the existing native string concatenation path, and selection
+reuses graph layout. Through the actual `gui/run --demo` launcher, arrow/Tab/number
+selection measured 74–87 ms. The 132×48 terminal cells, colors and emphasis remain
+identical; resize, pause and terminal restoration pass. No mouse navigation was
+added in this change. The standard-library performance-contract issue is tracked
+in [etas-core #72](https://github.com/etas-project/etas-core/issues/72); the existing
+builder API can retain its signature and use the runtime's efficient assembly.

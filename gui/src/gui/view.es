@@ -59,6 +59,9 @@ public type Scene = {
     background: string,
     private trails: Array<Trail>,
     private pulses: Array<Pulse>,
+    private canvas: string,
+    private visible: Array<Card>,
+    private selected: string,
 };
 
 flow escape() -> string {
@@ -154,15 +157,13 @@ flow key(at: Point) -> string {
 }
 
 type Painter = {
-    text: TextBuilder
+    text: string
 };
 
 impl Painter {
     flow append(var self, value: string) -> unit {
-        var text = self.text;
-        text.append(value);
         self = self {
-            text
+            text = self.text + value
         };
     }
 
@@ -450,6 +451,29 @@ flow header(input: Painter, state: Dashboard, size: Size) -> Painter {
     return painter;
 }
 
+flow sidebar_agent(input: Painter, item: Agent, index: usize, chosen: bool) -> Painter {
+    var painter = input;
+    let y = 21 + index * 3;
+    let surface = if chosen {
+        selected_surface()
+    } else {
+        base()
+    };
+    if chosen {
+        painter.fill(3, y - 1, 27, 3, surface);
+        painter.put(3, y, "▎", copper(), surface);
+    }
+    painter.put(5, y, number(index + 1), quiet(), surface);
+    painter.put(9, y, clipped(item.label, 17), if chosen {
+        ink()
+    } else {
+        secondary()
+    }, surface, chosen);
+    painter.put(28, y, status_glyph(item.status), status_color(item.status), surface);
+    painter.put(9, y + 1, status_text(item.status), status_color(item.status), surface);
+    return painter;
+}
+
 flow sidebar(input: Painter, state: Dashboard, size: Size, selected: string) -> Painter {
     var painter = input;
     painter.put(4, 10, "01   MISSION", quiet());
@@ -460,25 +484,7 @@ flow sidebar(input: Painter, state: Dashboard, size: Size, selected: string) -> 
     let activity_y = size.rows - 9;
     let capacity = (activity_y - 20) / 3;
     for (index, item) in state.agents.iter().take(capacity).enumerate() {
-        let y = 21 + index * 3;
-        let chosen = item.id == selected;
-        let surface = if chosen {
-            selected_surface()
-        } else {
-            base()
-        };
-        if chosen {
-            painter.fill(3, y - 1, 27, 3, surface);
-            painter.put(3, y, "▎", copper(), surface);
-        }
-        painter.put(5, y, number(index + 1), quiet(), surface);
-        painter.put(9, y, clipped(item.label, 17), if chosen {
-            ink()
-        } else {
-            secondary()
-        }, surface, chosen);
-        painter.put(28, y, status_glyph(item.status), status_color(item.status), surface);
-        painter.put(9, y + 1, status_text(item.status), status_color(item.status), surface);
+        painter = sidebar_agent(painter, item, index, item.id == selected);
     }
     painter.put(4, activity_y, "LAST SIGNALS", quiet());
     let skip = if state.activity.len() > 2 {
@@ -603,11 +609,11 @@ public flow compose(state: Dashboard, size: Size, selected: string, interactive:
         return compact(state, size, selected);
     }
     var painter = Painter {
-        text = TextBuilder.new()
+        text = ""
     };
     painter.append(escape() + "48;2;" + base() + "m" + escape() + "2J");
     painter = header(painter, state, size);
-    painter = sidebar(painter, state, size, selected);
+    painter = sidebar(painter, state, size, "");
     painter.put(37, 10, "02   CONSTELLATION", quiet());
     let active = state.agents.retain(item => match item.status {
         Status.Working => true,
@@ -660,28 +666,8 @@ public flow compose(state: Dashboard, size: Size, selected: string, interactive:
             };
         }
     ).collect();
-    var pulses: Array<Pulse> = [];
     for card in visible {
-        painter = draw_card(painter, card, selected);
-        match card.value.status {
-            Status.Working => {
-                pulses = pulses.push(
-                    Pulse {
-                        at = Point {
-                            x = card.at.x + 2,
-                            y = card.at.y + 3
-                        },
-                        surface = if card.value.id == selected {
-                            selected_surface()
-                        } else {
-                            panel()
-                        },
-                        phase = card.ordinal * 3,
-                    }
-                );
-            },
-            _ => (),
-        }
+        painter = draw_card(painter, card, "");
     }
     painter.put(37, detail_y - 2, "◇ complete   ● working   ○ waiting", quiet());
     if visible.len() < state.agents.len() {
@@ -692,7 +678,6 @@ public flow compose(state: Dashboard, size: Size, selected: string, interactive:
             secondary()
         );
     }
-    painter = dossier(painter, state, size, selected);
     painter.horizontal(4, size.rows - 2, size.columns - 7, rule());
     painter.put(4, size.rows - 1, if interactive {
         "LIVE"
@@ -712,10 +697,72 @@ public flow compose(state: Dashboard, size: Size, selected: string, interactive:
         quiet()
     );
     painter.put(size.columns - 18, size.rows - 1, "NOCTURNE / 01", secondary());
-    return Scene {
-        background = painter.text.build(),
-        trails,
-        pulses
+    return focus(
+        Scene {
+            background = "",
+            canvas = painter.text,
+            visible,
+            trails,
+            selected = "",
+            pulses = [],
+        },
+        state,
+        size,
+        selected
+    );
+}
+
+// Selection changes reuse the neutral canvas and routed edges. Re-layout only
+// when a requested card is outside the current viewport or the terminal resized.
+public flow select(scene: Scene, state: Dashboard, size: Size, selected: string) -> Scene {
+    if scene.selected == selected {
+        return scene;
+    }
+    if !scene.visible.iter().any(card => card.value.id == selected) {
+        return compose(state, size, selected, true);
+    }
+    return focus(scene, state, size, selected);
+}
+
+flow focus(scene: Scene, state: Dashboard, size: Size, selected: string) -> Scene {
+    var painter = Painter {
+        text = scene.canvas
+    };
+    match scene.visible.iter().find(card => card.value.id == selected) {
+        Some(card) => {
+            painter = draw_card(painter, card, selected);
+            if card.ordinal - 1 < (size.rows - 29) / 3 {
+                painter = sidebar_agent(painter, card.value, card.ordinal - 1, true);
+            }
+        },
+        None() => (),
+    }
+    painter = dossier(painter, state, size, selected);
+    let pulses = scene.visible.iter().filter_map(
+        card => {
+            if card.value.status != Status.Working {
+                return None();
+            }
+            return Some(
+                Pulse {
+                    at = Point {
+                        x = card.at.x + 2,
+                        y = card.at.y + 3
+                    },
+                    surface = if card.value.id == selected {
+                        selected_surface()
+                    } else {
+                        panel()
+                    },
+                    phase = card.ordinal * 3,
+                }
+            );
+        }
+    ).collect();
+    return scene {
+        background = painter.text,
+        pulses,
+        selected
     };
 }
 
@@ -725,7 +772,7 @@ flow head(trail: Trail, tick: usize) -> usize {
 
 public flow animate(scene: Scene, tick: usize) -> string {
     var painter = Painter {
-        text = TextBuilder.new()
+        text = ""
     };
     // Restore all trails before painting any new particles, including crossings.
     if tick > 0 {
@@ -784,21 +831,24 @@ public flow animate(scene: Scene, tick: usize) -> string {
         };
         painter.put(pulse.at.x, pulse.at.y, "●", breath.get(level).unwrap(), pulse.surface);
     }
-    return painter.text.build();
+    return painter.text;
 }
 
 flow compact(state: Dashboard, size: Size, selected: string) -> Scene {
     var painter = Painter {
-        text = TextBuilder.new()
+        text = ""
     };
     painter.append(escape() + "48;2;" + base() + "m" + escape() + "2J");
     var pulses: Array<Pulse> = [];
     if size.columns < 64 || size.rows < 18 {
         painter.put(1, 1, clipped("NOMO · enlarge terminal to 64 × 18", size.columns), copper());
         return Scene {
-            background = painter.text.build(),
+            background = painter.text,
+            canvas = "",
+            visible = [],
             trails = [],
-            pulses
+            pulses,
+            selected,
         };
     }
     painter.put(3, 2, "n o m o", copper(), base(), true);
@@ -868,9 +918,12 @@ flow compact(state: Dashboard, size: Size, selected: string) -> Scene {
         quiet()
     );
     return Scene {
-        background = painter.text.build(),
+        background = painter.text,
+        canvas = "",
+        visible = [],
         trails = [],
-        pulses
+        pulses,
+        selected,
     };
 }
 
@@ -879,7 +932,7 @@ public flow help(size: Size) -> string {
         return "";
     }
     var painter = Painter {
-        text = TextBuilder.new()
+        text = ""
     };
     let width = if size.columns > 70 {
         62
@@ -902,7 +955,7 @@ public flow help(size: Size) -> string {
     for (index, line) in lines.iter().enumerate() {
         painter.put(5, 4 + index, clipped(line, width - 4), ink(), selected_surface());
     }
-    return painter.text.build();
+    return painter.text;
 }
 
 flow wrapped(lines: Array<string>, columns: usize) -> Array<string> {
@@ -940,7 +993,7 @@ public flow conversation(
         return compact(state, size, "nomo").background;
     }
     var painter = Painter {
-        text = TextBuilder.new()
+        text = ""
     };
     painter.append(escape() + "48;2;" + base() + "m" + escape() + "2J");
     let full = size.columns >= 100 && size.rows >= 44;
@@ -1013,7 +1066,7 @@ public flow conversation(
         clipped("enter send   tab graph   pgup/dn history   Ctrl+C interrupt   Ctrl+Q quit", size.columns - 5),
         quiet()
     );
-    return painter.text.build() + live_tick(size, tick);
+    return painter.text + live_tick(size, tick);
 }
 
 public flow live_tick(size: Size, tick: usize) -> string {
@@ -1021,9 +1074,9 @@ public flow live_tick(size: Size, tick: usize) -> string {
         return "";
     }
     var painter = Painter {
-        text = TextBuilder.new()
+        text = ""
     };
     let symbols = ["·", "•", "●", "•"];
     painter.put(size.columns - 4, 2, symbols.get(tick / 3 % 4).unwrap(), copper());
-    return painter.text.build();
+    return painter.text;
 }

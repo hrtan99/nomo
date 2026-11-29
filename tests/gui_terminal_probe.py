@@ -112,6 +112,14 @@ def demo():
     ui = Terminal('demo', 'interactive', ['--demo'])
     try:
         ui.wait('NOCTURNE / 01')
+        latencies = []
+        for key, marker in [(b'\x1b[B', 'Review persistence'), (b'\t', 'Compose a focused'),
+                            (b'\x1b[A', 'Review persistence'), (b'1', 'Shape the reading')]:
+            started = time.monotonic()
+            at = ui.send(key)
+            ui.wait(marker, at)
+            latencies.append(round((time.monotonic() - started) * 1000, 3))
+        assert max(latencies) < 500, f'selection latency regressed: {latencies} ms'
         at = ui.send('5')
         ui.wait('Waiting for engine', at)
         ui.send(' ')
@@ -124,7 +132,7 @@ def demo():
         os.kill(ui.process.pid, signal.SIGWINCH)
         ui.wait('select   space pause', before)
         ui.send('q')
-        record('demo', ui.finish())
+        record('demo', dict(ui.finish(), selection_ms=latencies))
     finally: ui.close()
 
 

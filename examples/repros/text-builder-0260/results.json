@@ -1,0 +1,98 @@
+{
+  "builder": {
+    "bytes": 15616,
+    "sha256": "df72f91516f79d851d4819f1846c45953c52580dd165d44137eaef59bb12368e",
+    "eval_ms": 2019.502501
+  },
+  "concat": {
+    "bytes": 15616,
+    "sha256": "df72f91516f79d851d4819f1846c45953c52580dd165d44137eaef59bb12368e",
+    "eval_ms": 1.279958
+  },
+  "sdk": {
+    "cli": {
+      "repository": "etas",
+      "revision": "cc995789effe6032ebb606d070f50cd911b04027",
+      "tree": "3b58090c140531ee8cdea022979434ea79bdcdad"
+    },
+    "core": {
+      "repository": "etas-core",
+      "revision": "2fafc69297be052ea88543d760d9fab04e25fec7",
+      "tree": "2d0d879ca50e96cb2835ea1a42ec7e9d9c1edbf6"
+    },
+    "frontend": {
+      "repository": "etas-frontend",
+      "revision": "c4294b900698970cc40d4e698dafdad82d52803a",
+      "tree": "e3c45068f7882d1eb306e7325ce0599f9209daa8"
+    },
+    "interpreter": {
+      "repository": "etas-interpreter",
+      "revision": "168c9dc7bfec655f358f5b860b231d6d6d9100a6",
+      "tree": "722c1a5dc4b92d6da44f3993e555a3ef5dde36f5"
+    }
+  },
+  "method": "one interpreter.eval span per equivalent positive flow; compilation excluded",
+  "profile_sha256": {
+    "builder": "ed87530f26a322d4ae87fde08751bfb2ebf1fb6cb2f22d381afeb386a1c57d7f",
+    "concat": "fc9c88dc999d3c7e18f3f12291763cf0750f56464b54cf47d548a65eaed70d20"
+  },
+  "frame_stages": [
+    {
+      "stage": "PROFILE compose begin",
+      "seconds": 1.42511
+    },
+    {
+      "stage": "PROFILE header done",
+      "seconds": 0.022103
+    },
+    {
+      "stage": "PROFILE decoration done",
+      "seconds": 0.089758
+    },
+    {
+      "stage": "PROFILE cards done",
+      "seconds": 0.153218
+    },
+    {
+      "stage": "PROFILE route_grid done",
+      "seconds": 0.230617
+    },
+    {
+      "stage": "PROFILE wire_draw done",
+      "seconds": 0.086178
+    },
+    {
+      "stage": "PROFILE trails done",
+      "seconds": 0.033526
+    },
+    {
+      "stage": "PROFILE cards_draw done",
+      "seconds": 0.057629
+    },
+    {
+      "stage": "PROFILE legend done",
+      "seconds": 0.00078
+    },
+    {
+      "stage": "PROFILE dossier done",
+      "seconds": 0.036811
+    },
+    {
+      "stage": "PROFILE footer done",
+      "seconds": 0.009698
+    },
+    {
+      "stage": "PROFILE compose returned",
+      "seconds": 2.807827
+    },
+    {
+      "stage": "PROFILE animation done",
+      "seconds": 0.017674
+    },
+    {
+      "stage": "PROFILE output done",
+      "seconds": 0.00063
+    }
+  ],
+  "issue": "https://github.com/etas-project/etas-core/issues/72"
+}

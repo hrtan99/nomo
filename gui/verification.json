@@ -14,16 +14,22 @@
   },
   "native_demo": {
     "command": "python3 tests/gui_terminal_probe.py demo",
-    "evidence": "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-qpd3_c04",
+    "evidence": "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-bv8thzex",
     "result": {
       "demo": {
         "exit": 0,
         "terminal_modes_restored": true,
-        "local_work_settled": true
+        "local_work_settled": true,
+        "selection_ms": [
+          77.436,
+          68.139,
+          75.358,
+          66.146
+        ]
       },
       "resources": {
         "memory.max": "4294967296\n",
-        "memory.peak": "744554496\n",
+        "memory.peak": "766541824\n",
         "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n"
       }
     },
@@ -33,7 +39,8 @@
       "pause/resume",
       "132x48 to 80x24 resize",
       "exact termios restoration",
-      "alternate screen restoration"
+      "alternate screen restoration",
+      "four selection events below 500 ms"
     ]
   },
   "live": {
@@ -153,7 +160,9 @@
     "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-qpd3_c04/proof/demo.ansi": "b06a5c05da1233c7c133056b08a22e12a99015bc3c7481af273ca81f3efa1acc",
     "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-launcher-d4a5w3wf/launcher.ansi": "6091cc9ce8711e0742f661b75c3e3e55f4351a5cb7370472f9f798ce7fc629a8",
     "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-launcher-d4a5w3wf/result.json": "5a75929aaae83c863e2dcfe98709cf8d5f344002d543b94920435d9fb73a9032",
-    "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-launcher-0yswx3d7/result.json": "5af9bfc480efb39aa86ce031c1f1a089795e9330bd7798e123d1eb25b61c0f56"
+    "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-launcher-0yswx3d7/result.json": "5af9bfc480efb39aa86ce031c1f1a089795e9330bd7798e123d1eb25b61c0f56",
+    "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-bv8thzex/proof/demo.trace.json": "de61d711093740dc81efe2d39b8a86bdb8716a75ce939854ade75cc04a07a922",
+    "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-bv8thzex/proof/demo.ansi": "cc97df017c031fc46d69bccad268010efe0e618c65f10207a2a44576e4849fb1"
   },
   "source_sha256": {
     "README.md": "c914972132ba332267af9ac10a3b2dd204f0ba36a77edea2dcf568741a95fe45",
@@ -166,10 +175,40 @@
     "src/nomo/main.es": "c029fa501852442befb0926baef6fd200c34121fe2dba98d9cab033550335fb4",
     "src/nomo/adapters/cli/input.es": "af7ce4ad3eea8d7f284cb07999b96a91cef97b3c2b9aa1984cd0282b9c472e83",
     "src/nomo/application/conversation/interactive.es": "bb192c0b7500a89ab23a5d571151c986faddba847f6021bbb81539fa740ead78",
-    "tests/gui_terminal_probe.py": "7ed50931209dff790ff123ca6c19fc1327bef545ddc6dc191befd8fbdb7bb7e6",
-    "gui/src/gui/main.es": "a78184fb299cce671682e04b9fe529e15f58d9abfd3d6ca04e0d061620eff5b2",
+    "tests/gui_terminal_probe.py": "8aaa771606cc923a063663dc231214961135ac21f3b35fe31a0a287bf97327fe",
+    "gui/src/gui/main.es": "d99c4f470326f4894bfaa75aefd632621a54feb4867eb6675e592e9152595c68",
     "gui/src/gui/state.es": "c75eda87b26fff6cb661a9f3a94edebc7c48aa9a4cd4e72ad737e053f489d22b",
-    "gui/src/gui/view.es": "b072e977629a2653b10fcc650ff58bd748c67ccebefe27c66f93d69e3c7ccc85",
+    "gui/src/gui/view.es": "aa056cdf4b30a7cc898accd7968617ccb0dedad265cf285dbbca7f93ca4b60d5",
     "gui/src/gui/live.es": "73112a6eb062276506ef7236aff00dccc627df2c2ea14e2df831c566a20a3b5c"
+  },
+  "performance": {
+    "actual_launcher_before_ms": [
+      3894,
+      3889,
+      3910,
+      3878
+    ],
+    "actual_launcher_after_ms": [
+      77,
+      77,
+      87,
+      74
+    ],
+    "scope": "same ./gui/run --demo launcher, 132x48 native PTY; one sample for each of Down, Tab, Up, 1",
+    "stdlib_comparison": {
+      "builder": {
+        "bytes": 15616,
+        "sha256": "df72f91516f79d851d4819f1846c45953c52580dd165d44137eaef59bb12368e",
+        "eval_ms": 2019.502501
+      },
+      "concat": {
+        "bytes": 15616,
+        "sha256": "df72f91516f79d851d4819f1846c45953c52580dd165d44137eaef59bb12368e",
+        "eval_ms": 1.279958
+      }
+    },
+    "api_assessment": "Existing Terminal API is sufficient. TextBuilder append/build interface can stay; its scalar-rebuilding implementation misses the efficient string-concatenation path. concat/join delegate to that builder.",
+    "visual_cells_equal": true,
+    "upstream": "https://github.com/etas-project/etas-core/issues/72"
   }
 }
