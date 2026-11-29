@@ -186,6 +186,20 @@ The earlier capacity workaround is recorded in [mouse-0273.json](mouse-0273.json
 current default-capacity delivery and latency evidence is in
 [backpressure-0275.json](backpressure-0275.json).
 
+The live Task owner also needed a separate Handler boundary correction. The
+previous outer Inbox Handler could become unhandled during idle polling, closing
+the UI while the task scope remained waiting. Inbox is now installed inside the
+Task callback: the UI handles its mailbox locally, and the worker inherits it.
+This preserves the single-Host design and the default input queue capacity.
+The runtime observation is reported in
+[interpreter #128](https://github.com/etas-project/etas-interpreter/issues/128);
+the application boundary change mitigates the reproduced failure without an SDK
+patch. Earlier short input tests did not establish sustained session switching.
+Current actual-launcher evidence covers distinct stored sessions, rapid sidebar
+clicks, repeated background replies, 400 wheel reports, idle waiting and typing
+afterward; see [session-handler-0275.json](session-handler-0275.json).
+The synthetic regression is `python3 tests/gui_session_switch_probe.py`.
+
 Raw Ctrl+C is an application key event. Nomo currently maps it to application quit,
 like Ctrl+Q; it does not currently offer a separate cancel-turn-and-stay-open action.
 External SIGINT/SIGTERM requests process-level cooperative shutdown and returns

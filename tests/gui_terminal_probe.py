@@ -327,6 +327,38 @@ def live():
     record('requests', {'local_provider': len(server.requests), 'external_provider': 0})
 
 
+def busy():
+    class WaitingModel(Model):
+        def do_POST(self):
+            self.server.requests.append(json.loads(self.rfile.read(int(self.headers['Content-Length']))))
+            self.server.gate.wait()
+
+    server = ThreadingHTTPServer(('127.0.0.1', 0), WaitingModel)
+    server.requests = []
+    server.gate = threading.Event()
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    environment = {'NOMO_MODEL_BASE_URL': f'http://127.0.0.1:{server.server_port}/v1',
+                   'NOMO_MODEL_ALLOW_PRIVATE': 'true', 'MINIMAX_API_KEY': 'synthetic-unused'}
+    ui = Terminal('busy', 'live', ['--workspace', '/project'], environment)
+    try:
+        ui.wait('READY')
+        at = ui.send('Wait for the synthetic provider.\r')
+        ui.wait('Thinking…', at)
+        deadline = time.monotonic() + 30
+        while not server.requests and time.monotonic() < deadline:
+            ui.pump()
+        assert len(server.requests) == 1
+        assert not server.gate.is_set()
+        ui.send(b'\x11')
+        result = ui.finish()
+        assert b'"host_request_started"' not in ui.data[ui.data.rfind(b'\x1b[?1049l'):]
+        record('busy', dict(result, model_requests=1, quit_while_provider_waiting=True))
+    finally:
+        ui.close()
+        server.gate.set()
+        server.shutdown()
+
+
 def tool():
     server = ThreadingHTTPServer(('127.0.0.1', 0), Model)
     server.requests = []
@@ -534,7 +566,7 @@ def smoke():
 
 def inside(mode):
     try:
-        {'demo': demo, 'live': live, 'recovery': recovery, 'models': models, 'smoke': smoke, 'tool': tool, 'startup': startup_inside}[mode]()
+        {'demo': demo, 'live': live, 'recovery': recovery, 'models': models, 'smoke': smoke, 'tool': tool, 'busy': busy, 'startup': startup_inside}[mode]()
     finally:
         record('resources', {name: (Path('/sys/fs/cgroup') / name).read_text()
                             for name in ['memory.max', 'memory.peak', 'memory.events']})

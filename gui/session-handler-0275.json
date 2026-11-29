@@ -1,0 +1,121 @@
+{
+  "date": "2026-11-29",
+  "sdk": "official Etas 0.27.5 / std 0.12.2",
+  "status": "reproduced Inbox failure mitigated by local owner-task Handler",
+  "upstream": "https://github.com/etas-project/etas-interpreter/issues/128",
+  "failure": {
+    "baseline_commit": "69668dd",
+    "first_fault": "Analysis(UnhandledEffectAction): unhandled effect action Inbox.requested_handoff escaped the checked-HIR interpreter entry",
+    "observed_symptom": "UI terminal closed while outer task owner remained waiting; forced cancellation obscured original failure",
+    "triggers_observed": [
+      "alternating sidebar clicks",
+      "terminal background reply without clicks",
+      "idle with neither clicks nor terminal background replies"
+    ],
+    "diagnostic_method": "Separate binary from pinned sources with one scheduler failure print. Not installed or shipped. Official binary and source graph verified afterward.",
+    "underlying_interpreter_cause": "not isolated; inherited Handler routing/restoration is an investigation lead"
+  },
+  "change": {
+    "file": "src/nomo/adapters/tui/controller.es",
+    "handler_boundary": "Inbox installed inside std.task.run callback; UI resolves locally and worker inherits it",
+    "host_processes": 1,
+    "host_pending_event_capacity": 256,
+    "external_finish_boundary": "InterfaceLifetime.close still finishes the Task owner on UI exit"
+  },
+  "acceptance": {
+    "private_copy": {
+      "evidence": "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-session-switch-acceptance-rtlzh_lb",
+      "result": {
+        "exit": 0,
+        "completed_session_switches": 7,
+        "rapid_sidebar_clicks": 20,
+        "wheel_events": 20,
+        "idle_seconds": 20.0,
+        "background_replies": 5,
+        "typing_after_idle": true,
+        "terminal_restored": true,
+        "local_work_settled": true,
+        "state_kind": "private local backup",
+        "model_requests": 0,
+        "internal_event_json_after_exit": false
+      }
+    },
+    "synthetic": {
+      "evidence": "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-session-switch-acceptance-md5iac7i",
+      "result": {
+        "exit": 0,
+        "completed_session_switches": 7,
+        "rapid_sidebar_clicks": 20,
+        "wheel_events": 400,
+        "idle_seconds": 20.0,
+        "background_replies": 5,
+        "typing_after_idle": true,
+        "terminal_restored": true,
+        "local_work_settled": true,
+        "state_kind": "synthetic imported histories",
+        "model_requests": 0,
+        "internal_event_json_after_exit": false
+      }
+    },
+    "tool": {
+      "evidence": "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-rp0u4ggj/proof",
+      "result": {
+        "tool": {
+          "exit": 0,
+          "terminal_modes_restored": true,
+          "local_work_settled": true,
+          "capability_queries": 0,
+          "screen_clears_confined_to_alternate": true,
+          "model_requests": 2,
+          "native_approvals": 1,
+          "input_while_model_waiting": true,
+          "draft_not_submitted": true,
+          "thinking_timer": true,
+          "completed_duration": true,
+          "mouse_wheel": true,
+          "drag_scroll": true,
+          "mouse_model_picker": true,
+          "mouse_activity": true,
+          "mouse_session_picker": true
+        },
+        "resources": {
+          "memory.max": "4294967296\n",
+          "memory.peak": "862228480\n",
+          "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n"
+        }
+      }
+    },
+    "busy": {
+      "evidence": "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-pmgq7giu/proof",
+      "result": {
+        "busy": {
+          "exit": 0,
+          "terminal_modes_restored": true,
+          "local_work_settled": true,
+          "capability_queries": 0,
+          "screen_clears_confined_to_alternate": true,
+          "model_requests": 1,
+          "quit_while_provider_waiting": true
+        },
+        "resources": {
+          "memory.max": "4294967296\n",
+          "memory.peak": "856129536\n",
+          "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n"
+        }
+      }
+    }
+  },
+  "official_sdk_verified": true,
+  "architecture": {
+    "modules": 123,
+    "imports": 3006,
+    "result": "passed"
+  },
+  "primed_images": {
+    "native_tui": "blake3:767a3068e0ba98490d295e336eaa4e3a63660dfd799dc17d222a84703d7e3ec3",
+    "native_project": "blake3:60971597afad75a7203680bdcb1e740025140cf28a7ba19ccc9e71fade81b2ac",
+    "tui_demo": "blake3:7617195806e5d98bfe53222edbb978aba813413cecad73bbdb9b83e263594eda",
+    "tui_preview": "blake3:237014e0d9249056fce055eabcbc5bc57879adc9dfbc71a686c56284386cb01e"
+  },
+  "scope": "Real launcher in a pseudo terminal, 49x256 cells, repeated light OSC 11 replies; not a physical iTerm2 trackpad test. Original conversation database untouched; only an authorized local backup used. No real provider requests."
+}

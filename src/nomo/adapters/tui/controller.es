@@ -797,22 +797,24 @@ public flow run<S ~ DraftStore>(args: Array<string>, body: WorkerTask, drafts: S
             };
             Inbox.acknowledged_handoff() => acknowledged;
         };
-        // A controlled source exit closes the task owner before its outer
-        // Handler returns. This is the same lifetime pattern as core PTY jobs.
+        // The UI resolves its mailbox locally; only the worker relays requests
+        // to it. InterfaceLifetime still closes the task owner on UI exit.
         let state = handle {
             task_run((scheduler: SchedulerHandle) => {
-                let work: WorkerTask = () => {
-                    let status = body();
-                    perform Inbox.publish(Event.Completed(status));
-                    return status;
-                };
-                let worker = task_start(work);
-                let state = interact(initial(args, draft));
-                return perform InterfaceLifetime.close(state);
+                return handle {
+                    let work: WorkerTask = () => {
+                        let status = body();
+                        perform Inbox.publish(Event.Completed(status));
+                        return status;
+                    };
+                    let worker = task_start(work);
+                    let state = interact(initial(args, draft));
+                    perform InterfaceLifetime.close(state)
+                } with inbox;
             })
         } with {
             InterfaceLifetime.close(state) => finish state;
-        } with inbox;
+        };
         match state.restart {
             Some(model) => {
                 drafts.save(project, state.draft);
