@@ -458,5 +458,102 @@
       "tests/gui_terminal_probe.py": "7c8aa12431b4972c18f82b2df423918c4cb965c85abbdd7542c014062093f646"
     },
     "policy": "Both entries use VT. Test peers send no mode or keyboard replies. Shared SDK volume is external. GUI Compose project is nomo-gui."
+  },
+  "input_latency_update": {
+    "date": "2026-11-29",
+    "baseline_revision": "cb89540",
+    "baseline_launcher": {
+      "columns": 80,
+      "rows": 24,
+      "key_ms": [
+        150.56,
+        144.003,
+        144.818,
+        146.75,
+        157.921,
+        150.71,
+        154.655,
+        147.126
+      ],
+      "output_bytes": 12653,
+      "screen_clears": 8
+    },
+    "launcher": {
+      "exit": 0,
+      "host_terminal_restored": true,
+      "containers_removed": true,
+      "project_handoff": true,
+      "external_requests": 0,
+      "capability_queries": 0,
+      "compose_warnings": 0,
+      "typing": {
+        "key_ms": [
+          13.421,
+          14.4,
+          14.46,
+          15.971,
+          17.827,
+          16.822,
+          17.366,
+          18.197
+        ],
+        "output_bytes": 640,
+        "screen_clears": 0
+      }
+    },
+    "long_draft": {
+      "characters": 1205,
+      "key_ms": 109.621,
+      "source": "typing_long_draft printed by python3 tests/gui_terminal_probe.py launcher"
+    },
+    "live": {
+      "typing_with_history": {
+        "key_ms": [
+          11.76,
+          11.821,
+          14.0,
+          14.095,
+          14.812,
+          15.482,
+          16.197,
+          16.769
+        ],
+        "output_bytes": 1168,
+        "screen_clears": 0
+      },
+      "live": {
+        "exit": 0,
+        "terminal_modes_restored": true,
+        "local_work_settled": true,
+        "capability_queries": 0,
+        "screen_clears_confined_to_alternate": true
+      },
+      "restored": {
+        "exit": 0,
+        "terminal_modes_restored": true,
+        "local_work_settled": true,
+        "capability_queries": 0,
+        "screen_clears_confined_to_alternate": true
+      },
+      "requests": {
+        "local_provider": 1,
+        "external_provider": 0
+      },
+      "resources": {
+        "memory.max": "4294967296\n",
+        "memory.peak": "2261864448\n",
+        "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n"
+      }
+    },
+    "evidence": [
+      "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-launcher-mieody4o",
+      "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-_fi3_3zk"
+    ],
+    "source_sha256": {
+      "gui/src/gui/live.es": "820a229dfd7b986424dc3eb5c77c004fcb34b0495a515e5bd1866127734dfd43",
+      "gui/src/gui/view.es": "d073fef86f0882da495e87bd566f9cc98b3e2bbbd917238c47db8d977394476f",
+      "tests/gui_terminal_probe.py": "3b73cdf3ecc030bcc2ff3a902808e1c7c3b87a89530b80c423c203090e49a940"
+    },
+    "scope": "Incremental composer and folder-path edits, cursor/deletion/Unicode checks, long saved transcript, native project handoff and new-process restore. Local PTY timing; no direct iTerm2 emulator measurement."
   }
 }

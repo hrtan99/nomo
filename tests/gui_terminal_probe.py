@@ -18,6 +18,7 @@ CANVAS_CLEAR = b'\x1b[0;49m\x1b[2J'
 LIGHT_INK = '38;2;37;43;47'
 DARK_INK = '38;2;228;225;214'
 ANSWER = 'GUI native conversation verified · 鹈鹕 café'
+LONG_ANSWER = 'Retained conversation text with Unicode 鹈鹕 café. ' * 256 + '\n' + ANSWER
 
 
 def record(name, value):
@@ -34,7 +35,7 @@ class Model(BaseHTTPRequestHandler):
         (OUT / 'model-request.json').write_text(json.dumps(value, ensure_ascii=False, indent=2))
         body = json.dumps({'choices': [{'message': {'role': 'assistant', 'content': None,
             'tool_calls': [{'id': 'gui-output', 'type': 'function', 'function': {
-                'name': 'etas_emit_output', 'arguments': json.dumps({'text': ANSWER})}}]},
+                'name': 'etas_emit_output', 'arguments': json.dumps({'text': LONG_ANSWER})}}]},
             'finish_reason': 'tool_calls'}], 'usage': {'prompt_tokens': 100, 'completion_tokens': 30, 'total_tokens': 130}}).encode()
         self.send_response(200); self.send_header('Content-Type', 'application/json')
         self.send_header('Content-Length', str(len(body))); self.end_headers(); self.wfile.write(body)
@@ -166,6 +167,43 @@ def demo():
     finally: ui.close()
 
 
+def typing(ui):
+    latencies = []
+    draft = ''
+    start = len(ui.data)
+    for character in 'typing42':
+        draft += character
+        before = time.monotonic()
+        at = ui.send(character)
+        ui.wait(draft + '▏', at)
+        latencies.append(round((time.monotonic() - before) * 1000, 3))
+    size = len(ui.data) - start
+    clears = ui.data[start:].count(b'\x1b[2J')
+    assert clears == 0, 'typing repainted the entire conversation'
+    assert max(latencies) < 250, f'typing latency regressed: {latencies} ms'
+    for keys, marker in [(b'\x1b[D', 'typing4▏2'), (b'\x7f', 'typing▏2'),
+                         (b'\x1b[3~', 'typing▏'), (b'\x1b[H', '▏typing'),
+                         (b'\x1b[F', 'typing▏'), ('鹈鹕e\u0301', 'typing鹈鹕e\u0301▏'),
+                         (b'\x7f', 'typing鹈鹕▏')]:
+        at = ui.send(keys)
+        ui.wait(marker, at)
+    at = ui.send(b'\x15')
+    ui.wait('▏', at)
+    return {'key_ms': latencies, 'output_bytes': size, 'screen_clears': clears}
+
+
+def long_draft(ui):
+    at = ui.send('\x1b[200~' + 'draft ' * 200 + 'tail' + '\x1b[201~')
+    ui.wait('tail▏', at)
+    before = time.monotonic()
+    at = ui.send('x')
+    ui.wait('tailx▏', at)
+    elapsed = round((time.monotonic() - before) * 1000, 3)
+    at = ui.send(b'\x15')
+    ui.wait('▏', at)
+    return {'characters': 1205, 'key_ms': elapsed}
+
+
 def live():
     server = ThreadingHTTPServer(('127.0.0.1', 0), Model); server.requests = []
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -198,8 +236,10 @@ def live():
         at = ui.send('\x1b[200~' + PROMPT + '\x1b[201~')
         ui.wait('请只回复测试确认。', at)
         at = ui.send(b'\r')
+        ui.wait('You', at)
         ui.wait('GUI native conversation verified', at)
         ui.wait('READY', at)
+        record('typing_with_history', typing(ui))
         assert len(server.requests) == 1
         assert '请只回复测试确认。' in json.dumps(server.requests, ensure_ascii=False)
         at = ui.send(b'\x0e')
@@ -213,7 +253,7 @@ def live():
         position = names.index(b'native-0') + 1
         at = ui.send(b'\x1b[B' * position + b'\r')
         ui.wait('GUI native conversation verified', at)
-        assert b'You' in ui.data[at:] and b'Nomo' in ui.data[at:]
+        ui.wait('鹈鹕 café', at)
         ui.send(b'\x11')
         record('live', ui.finish())
     finally:
@@ -286,6 +326,8 @@ def launcher(interrupt=False):
                  NOMO_NATIVE_STATE=str(evidence / 'state'), NOMO_GUI_TRACE='1'))
     try:
         ui.wait('READY')
+        record('typing_launcher', typing(ui))
+        record('typing_long_draft', long_draft(ui))
         if interrupt:
             ui.process.terminate()
         else:
@@ -332,7 +374,8 @@ def launcher(interrupt=False):
                     assert report['termination']['local_work_settled']
         result = {'exit': ui.process.returncode, 'host_terminal_restored': True,
                   'containers_removed': True, 'project_handoff': not interrupt, 'external_requests': 0,
-                  'capability_queries': ui.queries + ui.keyboard_queries, 'compose_warnings': 0}
+                  'capability_queries': ui.queries + ui.keyboard_queries, 'compose_warnings': 0,
+                  'typing': STAGES['typing_launcher'], 'long_draft': STAGES['typing_long_draft']}
         (evidence / 'result.json').write_text(json.dumps(result, indent=2))
         print(result, flush=True)
         return 0

@@ -344,6 +344,7 @@ flow interact(terminal: TerminalSession, child: PtyHandle, initial: Session, dim
         if state.exit == Some(0) || (quitting && state.exit != None()) {
             return state.exit.unwrap();
         }
+        let before = state;
         var event = std.terminal.read_event(terminal, Some(Duration {
             millis = 80
         }));
@@ -358,6 +359,7 @@ flow interact(terminal: TerminalSession, child: PtyHandle, initial: Session, dim
         if input.is_empty() {
             theme = theme.timeout(terminal);
         }
+        var edit = false;
         for event in input {
             match event {
                 TerminalEvent.Unknown(data) => {
@@ -370,6 +372,7 @@ flow interact(terminal: TerminalSession, child: PtyHandle, initial: Session, dim
                     continue;
                 },
                 TerminalEvent.Resize(value) => {
+                    redraw = true;
                     size = Size {
                         columns = value.cols,
                         rows = value.rows
@@ -427,7 +430,7 @@ flow interact(terminal: TerminalSession, child: PtyHandle, initial: Session, dim
                                     draft = Draft { left = "", right = "" }, scroll = 0
                                 }, InputMode.Running);
                             }
-                            redraw = true;
+                            edit = true;
                             continue;
                         }
                         if ctrl && key.code == KeyCode.Char('u') {
@@ -536,8 +539,11 @@ flow interact(terminal: TerminalSession, child: PtyHandle, initial: Session, dim
                 },
                 _ => (),
             }
-            redraw = true;
+            edit = true;
         }
+        redraw = redraw || state.input != before.input || state.scroll != before.scroll
+            || state.desk.pane != before.desk.pane || state.desk.picker != before.desk.picker
+            || state.desk.cursor != before.desk.cursor;
         let graph = state.desk.pane == Pane.Graph && state.desk.picker == Picker.Closed
             && state.input != InputMode.Reply && state.input != InputMode.Approval && state.input != InputMode.Ended;
         if redraw {
@@ -550,6 +556,10 @@ flow interact(terminal: TerminalSession, child: PtyHandle, initial: Session, dim
             }
         } else if graph {
             std.terminal.write(terminal, utf8_encode(animate(scene.unwrap(), tick)));
+        } else if edit {
+            std.terminal.write(terminal, utf8_encode(gui.view.editor(
+                state.desk, size, state.draft.left, state.draft.right, label(state.input), colors
+            )));
         } else if state.input == InputMode.Running || state.input == InputMode.Starting {
             std.terminal.write(terminal, utf8_encode(gui.view.live_tick(size, tick, colors)));
         }

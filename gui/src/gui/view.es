@@ -104,8 +104,14 @@ flow plain(text: string) -> string {
 }
 
 public flow clipped(text: string, columns: usize) -> string {
-    let value = plain(text);
-    if display_width(value).unwrap() <= columns {
+    let (value, width) = match display_width(text) {
+        Ok(width) => (text, width),
+        Err(_) => {
+            let clean = plain(text);
+            (clean, display_width(clean).unwrap())
+        },
+    };
+    if width <= columns {
         return value;
     }
     return if columns == 0 {
@@ -994,7 +1000,7 @@ flow picker_view(input: Painter, desk: Desk, x: usize, top: usize, width: usize,
     painter.put(x, top, title, colors.ink, "49", true);
     if folder {
         painter.put(x, top + 2, "Folder path", colors.secondary);
-        painter.put(x, top + 3, clipped(desk.path + "▏", width), colors.ink, colors.selected);
+        painter = folder_editor(painter, desk.path, x, top + 3, width);
     } else {
         let items = choices(desk);
         let count = height - 4;
@@ -1094,21 +1100,7 @@ public flow conversation(
     }
     painter.horizontal(x, size.rows - 4, width, palette.rule);
     painter.put(x, size.rows - 3, status, palette.copper);
-    let before = plain(replace(left, "\n", " ↵ "));
-    let caret = display_width(before).unwrap();
-    let shown = if caret >= width {
-        "…" + slice_columns(before, caret - width + 3, caret).unwrap()
-    } else {
-        before
-    };
-    let draft = if state.demo {
-        "./gui/run PATH  ·  open a live workspace"
-    } else if left == "" && right == "" && status == "READY" {
-        "▏ Message Nomo…"
-    } else {
-        shown + "▏" + replace(right, "\n", " ↵ ")
-    };
-    painter.put(x, size.rows - 2, pad_end(clipped(draft, width), width, ' '), palette.ink, palette.selected);
+    painter = composer(painter, size, left, right, status, state.demo);
     painter.put(
         1,
         size.rows,
@@ -1116,6 +1108,60 @@ public flow conversation(
         palette.quiet
     );
     return painter.text.build() + live_tick(size, tick, palette);
+}
+
+flow composer(
+    input: Painter, size: Size, left: string, right: string, status: string, demo: bool
+) -> Painter {
+    var painter = input;
+    let palette = input.palette;
+    let x: usize = if size.columns >= 100 { 31 } else { 22 };
+    let width = size.columns - x;
+    let text = replace(left, "\n", " ↵ ");
+    let (before, caret) = match display_width(text) {
+        Ok(width) => (text, width),
+        Err(_) => {
+            let clean = plain(text);
+            (clean, display_width(clean).unwrap())
+        },
+    };
+    let shown = if caret >= width {
+        "…" + slice_columns(before, caret - width + 3, caret).unwrap()
+    } else {
+        before
+    };
+    let draft = if demo {
+        "./gui/run PATH  ·  open a live workspace"
+    } else if left == "" && right == "" && status == "READY" {
+        "▏ Message Nomo…"
+    } else {
+        shown + "▏" + replace(right, "\n", " ↵ ")
+    };
+    painter.put(x, size.rows - 2, pad_end(clipped(draft, width), width, ' '), palette.ink, palette.selected);
+    return painter;
+}
+
+public flow editor(
+    desk: Desk, size: Size, left: string, right: string, status: string, palette: Palette
+) -> string {
+    if size.columns < 64 || size.rows < 18 {
+        return "";
+    }
+    var painter = Painter { palette, text = TextBuilder.new() };
+    if desk.picker == Picker.Folder {
+        let x: usize = if size.columns >= 100 { 31 } else { 22 };
+        painter = folder_editor(painter, desk.path, x, 8, size.columns - x);
+    } else if desk.picker == Picker.Closed {
+        painter = composer(painter, size, left, right, status, false);
+    }
+    return painter.text.build();
+}
+
+flow folder_editor(input: Painter, path: string, x: usize, y: usize, width: usize) -> Painter {
+    var painter = input;
+    painter.put(x, y, pad_end(clipped(path + "▏", width), width, ' '),
+        input.palette.ink, input.palette.selected);
+    return painter;
 }
 
 public flow live_tick(size: Size, tick: usize, palette: Palette) -> string {

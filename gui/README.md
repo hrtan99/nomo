@@ -132,7 +132,9 @@ complete nodes stay still. Motion never changes task facts or invents progress.
 The renderer uses std 0.12 Unicode display-width and grapheme APIs. Animation ticks
 come from `Terminal.read_event` timeouts, so no separate Clock handler is needed.
 Input bursts are drained before rendering; the conversation view does not compute
-an unused topology. Demo selection reuses a neutral canvas and routed graph;
+an unused topology. Typing, caret movement, deletion and folder-path editing
+repaint their input line. Conversation output, navigation, resizing and theme
+changes repaint the relevant view. Demo selection reuses a neutral canvas and routed graph;
 `select(scene, state, size, id)` is for selection-only updates, while changed data
 or window size requires `compose`. PTY reads are never raced against timer cancellation.
 `resource.scope` owns terminal/PTY cleanup; normal exit drains the collector.
@@ -185,6 +187,16 @@ See [the API integration status](UPSTREAM_TERMINAL_API.md) for terminal capabili
 negotiation and the retained managed-PTY evidence.
 
 ### Rendering performance
+
+Live input previously redrew the full conversation after every key. In the same
+80 × 24 launcher workflow, eight keys took 144–158 ms each and caused eight
+screen clears. Updating only the input line reduced latency to 13–19 ms, with
+zero screen clears. The bytes written for those keys fell from 12,653 to 640.
+With about 12,000 characters of saved conversation at 132 × 48, typing measured
+12–17 ms per key. A 1,205-character draft measured 110 ms for an additional key.
+These are local PTY measurements through the launcher and
+installed Etas runtime. The typing check also exercises cursor movement,
+deletion and Unicode grapheme boundaries.
 
 The original demo took 3.88–3.91 seconds to switch agents. In std 0.12,
 `TextBuilder.build()` decodes every fragment into scalar values and reconstructs
