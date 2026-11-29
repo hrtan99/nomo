@@ -11,7 +11,7 @@ compiled image without frontend checking. Unchanged launches, project switches
 and model switches reuse that image. Source or SDK changes rebuild it.
 
 Images, compiler caches and the SDK's local trust receipts live in
-`${XDG_CACHE_HOME:-~/.cache}/nomo/etas-0.27.3`. Set `NOMO_APPLICATION_CACHE_DIR`
+`${XDG_CACHE_HOME:-~/.cache}/nomo/etas-0.27.5`. Set `NOMO_APPLICATION_CACHE_DIR`
 to relocate this directory; `NOMO_GUI_CACHE_DIR` remains accepted. Runtime model
 credentials, project bindings and approval settings are supplied to `exec`,
 separately from the image. Conversation state stays in its existing directory.
@@ -34,7 +34,7 @@ container: 8 CPU / 4 GiB; actual launcher: 4 CPU / 4 GiB):
 | 0.27.1 matching image, inside container | 1.207 s | 2.202 s |
 | Actual `gui/run`, matching image, including Docker launch | 1.515 s | 2.453 s |
 
-These are historical 0.27.1 observations, not measurements of 0.27.3 or averages. Initial compilation took
+These are historical 0.27.1 observations, not measurements of the current SDK or averages. Initial compilation took
 25.923 s; the matching-image check took 0.604 s and image loading took 0.219 s.
 Neither `exec` run entered `frontend.check`. See [startup-0271.json](startup-0271.json)
 for the retained evidence and exact scope. The image is about 16.65 MiB.
@@ -169,17 +169,27 @@ Repeated interrupts do not interrupt that cleanup. Terminal close flushes mouse
 disable sequences before restoring the ordinary screen. The supported starting state is a normal shell
 terminal with mouse reporting off. Etas 0.27.3 fixes the imported named variant
 pattern from [frontend #110](https://github.com/etas-project/etas-frontend/issues/110);
-`terminal.es` now matches `MouseKind.Scroll` directly. Its queue capacity is 4096,
-matching the Host's maximum input read, so one trackpad burst cannot overflow the
-default 256-event queue. [core #74](https://github.com/etas-project/etas-core/issues/74)
-contains the isolated default/fixed-capacity reproduction.
+`terminal.es` matches `MouseKind.Scroll` directly. On 0.27.5 the adapter uses the
+standard **256 pending events**. The Host pauses decoding at capacity, retaining
+unconsumed input bytes until the application takes events. Live and demo process
+at most 256 events before a frame update. The live loop processes events directly,
+retaining only the current event and one next event.
+[core #74 acceptance](https://github.com/etas-project/etas-core/issues/74#issuecomment-7256803342)
+records the backpressure fix. Queue capacity is not a cancellation policy.
 
-Continuous demo input is drained before painting, so a trackpad gesture produces
-one update for a batch of queued events instead of one full repaint per event.
+Input is processed in bounded batches before painting; a long trackpad gesture
+can span multiple frames rather than delaying every frame until input stops.
 The live interface caches wrapped conversation rows by message content, pending
 text and column width. Menu clicks reuse that layout; new replies and resized
 columns invalidate it. A body click starts dragging without rebuilding history.
-Current click, queue and shutdown evidence is in [mouse-0273.json](mouse-0273.json).
+The earlier capacity workaround is recorded in [mouse-0273.json](mouse-0273.json);
+current default-capacity delivery and latency evidence is in
+[backpressure-0275.json](backpressure-0275.json).
+
+Raw Ctrl+C is an application key event. Nomo currently maps it to application quit,
+like Ctrl+Q; it does not currently offer a separate cancel-turn-and-stay-open action.
+External SIGINT/SIGTERM requests process-level cooperative shutdown and returns
+130/143. Acceptance records identify key events and external signals separately.
 
 Runtime stderr is retained privately in `runtime.stderr.log`. Native approvals and
 ordinary errors remain visible immediately. Forced cancellation keeps its full
@@ -286,9 +296,9 @@ terminal read timeouts. `std.resource.scope` owns terminal cleanup, and task sco
 settle local work before exit. Old conversation and tool PTY schema identities
 remain unchanged.
 
-The entry uses official **Etas 0.27.3 / std 0.12.2**. Exact SDK provenance is in
+The entry uses official **Etas 0.27.5 / std 0.12.2**. Exact SDK provenance is in
 [sdk.json](sdk.json). The installed binary is
-`/home/nomo/.cargo/etas-0273-release/install/bin/etas`.
+`/home/nomo/.cargo/etas-0275-release/install/bin/etas`.
 `gui/run` and `scripts/nomo` launch and configure it. Credentials remain in the
 Host environment, outside Etas values and argv. Each launch produces one native
 trace; model/project switches start a new trace after the previous Host exits.

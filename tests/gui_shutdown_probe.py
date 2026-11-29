@@ -101,7 +101,7 @@ profile = "test"
     subprocess.run(command, check=True)
 
 
-def gui_exit(evidence, demo):
+def gui_exit(evidence, demo, *, stop_kind='signal'):
     import gui_terminal_probe as gui
     gui.OUT = evidence
     (evidence / 'project').mkdir()
@@ -110,14 +110,27 @@ def gui_exit(evidence, demo):
         'MINIMAX_API_KEY': 'synthetic-unused', 'NOMO_MODEL_API_KEY': '', 'NOMO_MODEL_API_KEY_FILE': '',
         'NOMO_MODEL_BASE_URL': 'http://127.0.0.1:1/v1', 'NOMO_MODEL_ALLOW_PRIVATE': 'true',
         'NOMO_NATIVE_STATE': str(evidence / 'state'),
-        'NOMO_APPLICATION_CACHE_DIR': str(Path.home() / '.cache/nomo/etas-0.27.3'),
+        'NOMO_APPLICATION_CACHE_DIR': str(Path.home() / '.cache/nomo/etas-0.27.5'),
     }, command=[str(ROOT / 'gui/run'), *(['--demo'] if demo else [str(evidence / 'project')])], cwd=ROOT)
     fcntl.ioctl(ui.slave, termios.TIOCSWINSZ, struct.pack('HHHH', 49, 256, 0, 0))
     try:
         ui.wait('Where does the reader save' if demo else 'READY')
-        # More than one native 4096-byte read. The former 61-event case
-        # never reached the default 256-slot decoder overflow.
+        started = time.monotonic()
+        if demo:
+            at = ui.send(b'\x10')
+            ui.wait('Choose model', at, timeout=8)
+            quiet_ms = round((time.monotonic() - started) * 1000, 3)
+            at = ui.send(b'\x1b')
+            ui.wait('Where does the reader save', at, timeout=8)
+        else:
+            at = ui.send('ready')
+            ui.wait('ready▏', at, timeout=8)
+            quiet_ms = round((time.monotonic() - started) * 1000, 3)
+            ui.send(b'\x15')
+        # Cross the default 256-event queue and application batch boundary.
+        # Backpressure must preserve the input that follows the first batch.
         burst = b'\x1b[<65;49;20M' * 300 + b'\x1b[<64;49;20M' * 100
+        started = time.monotonic()
         at = ui.send(burst)
         if demo:
             at = ui.send(b'\x10')
@@ -125,8 +138,13 @@ def gui_exit(evidence, demo):
         else:
             ui.send('wheel survived')
             ui.wait('wheel survived▏', at, timeout=8)
+        burst_ms = round((time.monotonic() - started) * 1000, 3)
+        click_ms = None
+        if not demo:
+            started = time.monotonic()
             at = ui.send(b'\x1b[<0;5;43M\x1b[<0;5;43m')
             ui.wait('Choose model', at, timeout=8)
+            click_ms = round((time.monotonic() - started) * 1000, 3)
             at = ui.send(b'\x1b[<0;40;11M\x1b[<0;40;11m')
             ui.wait('wheel survived▏', at, timeout=8)
             ui.send(b'\x1b[<0;49;20M\x1b[<0;49;20m')
@@ -134,27 +152,56 @@ def gui_exit(evidence, demo):
             ui.wait('wheel survived click survived▏', at, timeout=8)
         at = len(ui.data)
         stop = signal.SIGTERM if demo else signal.SIGINT
-        ui.process.send_signal(stop)
+        started = time.monotonic()
+        if stop_kind == 'key':
+            ui.send(b'\x03')
+        else:
+            ui.process.send_signal(stop)
         ui.wait('\x1b[?1006l', at, timeout=2)
-        if ui.process.poll() is None:
+        if stop_kind == 'signal' and ui.process.poll() is None:
             ui.process.send_signal(stop)
         deadline = time.monotonic() + 15
         while ui.process.poll() is None and time.monotonic() < deadline:
             ui.pump()
-        assert ui.process.wait(timeout=5) == (143 if demo else 130)
+        expected = 0 if stop_kind == 'key' else (143 if demo else 130)
+        assert ui.process.wait(timeout=5) == expected
+        stop_ms = round((time.monotonic() - started) * 1000, 3)
         ui.pump(0)
         assert termios.tcgetattr(ui.slave) == ui.before
         assert b'host_request_started' not in ui.data and b'"events"' not in ui.data
         for mode in [1000, 1002, 1003, 1006]:
             assert ui.data.rfind(f'\x1b[?{mode}l'.encode()) > ui.data.rfind(f'\x1b[?{mode}h'.encode())
         prefix = f'nomo-demo-{ui.process.pid}-' if demo else 'nomo-gui-run-'
+        maximum_reads = None
         if demo:
             assert not subprocess.check_output(['docker', 'ps', '-aq', '--filter', 'name=' + prefix]).strip()
         else:
             for run in (evidence / 'state/traces').glob('run-*'):
                 assert not subprocess.check_output(['docker', 'ps', '-aq', '--filter', 'name=nomo-gui-' + run.name]).strip()
+                if stop_kind == 'key':
+                    report = json.loads((run / 'trace.json').read_text())
+                    assert report['outcome']['kind'] == 'completed'
+                    # A native read may return None, so this bound includes
+                    # that final poll as well as delivered input events.
+                    reads = maximum = 0
+                    for event in report['events']:
+                        if event.get('kind') == 'host_request_started':
+                            if event.get('qualified_action') == 'Terminal.read_event':
+                                reads += 1
+                            elif event.get('qualified_action') == 'Terminal.flush':
+                                maximum = max(maximum, reads)
+                                reads = 0
+                    assert maximum <= 256, maximum
+                    maximum_reads = maximum
         result = {'continuous_wheel_alive': True, 'wheel_events': 400,
-                  'mouse_click_after_wheel': not demo, 'repeated_interrupt': True,
+                  'mouse_click_after_wheel': not demo,
+                  'stop_kind': 'Ctrl+C key' if stop_kind == 'key' else signal.Signals(stop).name,
+                  'signal_target': 'Nomo key handler' if stop_kind == 'key' else 'host launcher',
+                  'exit': expected, 'repeated_interrupt': stop_kind == 'signal',
+                  'quiet_response_ms': quiet_ms, 'burst_then_key_ms': burst_ms,
+                  'click_ms': click_ms, 'stop_ms': stop_ms,
+                  'configured_queue_slots': 256, 'application_batch_limit': 256,
+                  'max_native_reads_between_flushes': maximum_reads,
                   'mouse_modes_released': [1000, 1002, 1003, 1006], 'terminal_restored': True,
                   'containers_removed': True, 'internal_json_on_screen': False, 'model_requests': 0}
         (evidence / 'result.json').write_text(json.dumps(result, indent=2) + '\n')

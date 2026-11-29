@@ -452,6 +452,8 @@ flow interact(initial: Session) -> Session {
         rows = dimensions.rows
     };
     var tick: usize = 0;
+    let terminal_defaults = std.terminal.DefaultTerminalOptions;
+    let input_batch_limit = terminal_defaults.max_pending_events;
     var transcript_cache = TranscriptCache.empty().project(state.desk, size, state.scroll);
     std.terminal.write(terminal, utf8_encode(render(state, size, tick, colors, transcript_cache)));
     var scene: Option<Scene> = None();
@@ -483,20 +485,21 @@ flow interact(initial: Session) -> Session {
         var event = std.terminal.read_event(terminal, Some(Duration {
             millis = 80
         }));
-        var input: Array<TerminalEvent> = [];
-        while event != None() {
-            input = input.push(event.unwrap());
-            event = std.terminal.read_event(terminal, Some(Duration {
-                millis = 0
-            }));
-        }
         tick = tick + 1;
-        if input.is_empty() {
+        if event == None() {
             theme = theme.timeout(terminal);
         }
         var edit = false;
-        for event in input {
-            match event {
+        var input_count: usize = 0;
+        while event != None() {
+            let current = event.unwrap();
+            input_count = input_count + 1;
+            // Keep one next event, not a growing array. Stop fetching at the
+            // frame boundary; the Host retains further input under backpressure.
+            event = if input_count < input_batch_limit {
+                std.terminal.read_event(terminal, Some(Duration { millis = 0 }))
+            } else { None() };
+            match current {
                 TerminalEvent.Unknown(data) => {
                     let next = theme.observe(data);
                     if next.appearance != theme.appearance {

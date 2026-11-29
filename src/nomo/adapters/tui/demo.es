@@ -291,6 +291,9 @@ public flow interactive(args: Array<string>) -> i32 {
             var scroll: usize = 0;
             var drag: Option<usize> = None();
             var queued: Option<TerminalEvent> = None();
+            var batch_events: usize = 0;
+            let terminal_defaults = std.terminal.DefaultTerminalOptions;
+            let input_batch_limit = terminal_defaults.max_pending_events;
             var redraw = false;
             var relayout = false;
             var frame = false;
@@ -465,8 +468,11 @@ public flow interactive(args: Array<string>) -> i32 {
                     _ => (),
                 }
                 if event != None() {
-                    queued = std.terminal.read_event(terminal, Some(Duration { millis = 0 }));
-                    if queued != None() { continue; }
+                    batch_events = batch_events + 1;
+                    if batch_events < input_batch_limit {
+                        queued = std.terminal.read_event(terminal, Some(Duration { millis = 0 }));
+                        if queued != None() { continue; }
+                    }
                 }
                 let graph = desk.pane == Pane.Graph && desk.picker == Picker.Closed;
                 if redraw && !graph {
@@ -496,6 +502,7 @@ public flow interactive(args: Array<string>) -> i32 {
                 redraw = false;
                 relayout = false;
                 frame = false;
+                batch_events = 0;
             }
             nomo.adapters.tui.terminal.close(terminal);
             0

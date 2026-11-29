@@ -1,9 +1,9 @@
 {
   "date": "2026-11-29",
-  "status": "real-state-clicks-and-400-event-bursts-passed",
+  "status": "default-256-backpressure-and-streamed-input-passed",
   "sdk": {
-    "gui": "0.27.3 / std 0.12.2",
-    "application": "0.27.3 / std 0.12.2",
+    "gui": "0.27.5 / std 0.12.2",
+    "application": "0.27.5 / std 0.12.2",
     "provenance": "sdk.json"
   },
   "native_demo": {
@@ -1127,5 +1127,13 @@
     "click_navigation": true,
     "model_requests_with_real_state": 0,
     "upstream": "https://github.com/etas-project/etas-core/issues/74"
+  },
+  "backpressure_0275": {
+    "receipt": "backpressure-0275.json",
+    "default_queue_slots": 256,
+    "streamed_application_input": true,
+    "ordered_400_then_click_key": true,
+    "raw_ctrl_c_and_direct_cli_sigint_separate": true,
+    "external_model_requests": 0
   }
 }

@@ -1,4 +1,20 @@
-# SDK 0.27.3 and mouse input recovery — 2026-11-29
+# SDK 0.27.5 and bounded input backpressure — 2026-11-29
+
+The CLI, live TUI and demo select unmodified official Etas 0.27.5 / std 0.12.2.
+The graph is pinned in `config/etas-0275-official.json`; installation and application
+cache directories use `0275` and `0.27.5`. Conversation storage remains unchanged.
+
+The 4096-slot workaround for core #74 is removed. Host backpressure preserves input
+with the default 256 decoded-event slots. Live and demo work per frame is bounded to 256 events, fetching further events
+after the frame. Live processes input directly with one next event, avoiding the
+intermediate event array.
+
+Ctrl+C remains Nomo's application quit key. It is distinct from an externally sent
+SIGINT/SIGTERM; those request whole-process cooperative shutdown with 130/143 exit
+status. See [current evidence](gui/backpressure-0275.json) and
+[upstream acceptance](https://github.com/etas-project/etas-core/issues/74#issuecomment-7256803342).
+
+# Historical SDK 0.27.3 and mouse input recovery — 2026-11-29
 
 The CLI, live TUI and demo select official Etas 0.27.3 / std 0.12.2, pinned in
 `config/etas-0273-official.json`. The unmodified SDK is installed separately at

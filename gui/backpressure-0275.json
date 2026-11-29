@@ -1,0 +1,236 @@
+{
+  "date": "2026-11-29",
+  "sdk": "0.27.5 / std 0.12.2",
+  "status": "default-256-backpressure-and-streamed-input-passed",
+  "upstream_acceptance": "https://github.com/etas-project/etas-core/issues/74#issuecomment-7256803342",
+  "configuration": {
+    "host_pending_event_slots": 256,
+    "capacity_kind": "SDK default, configured limit, not an observed high-water mark",
+    "application_frame_event_limit": 256,
+    "application_input_storage": "current event plus one next event; no intermediate event array",
+    "wheel_coalescing": false
+  },
+  "native_ordered_delivery": {
+    "evidence": "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-native-input-0275-95yvd7tk/ordered/etas-terminal-queue-6efz6xpb",
+    "result": {
+      "exit": 0,
+      "outcome": {
+        "kind": "completed"
+      },
+      "evidence": "/proof/etas-terminal-queue-6efz6xpb",
+      "wheel_events": 400,
+      "stop_kind": "completed input",
+      "signal_target": null,
+      "stop_ms": null,
+      "terminal_modes_restored": true,
+      "local_work_settled": true,
+      "delivery_and_exit_ms": 906.493,
+      "failed_host_requests": 0,
+      "ordered_input_pattern": true,
+      "ordered_delivery_complete": true
+    }
+  },
+  "native_cli_sigint": {
+    "evidence": "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-native-input-0275-95yvd7tk/sigint/etas-terminal-queue-3gzcwtdq",
+    "result": {
+      "exit": 130,
+      "outcome": {
+        "kind": "cancelled",
+        "origin_scope": 0,
+        "reason": "Interrupt"
+      },
+      "evidence": "/proof/etas-terminal-queue-3gzcwtdq",
+      "wheel_events": 400,
+      "stop_kind": "SIGINT",
+      "signal_target": "Etas CLI process",
+      "stop_ms": 136.822,
+      "terminal_modes_restored": true,
+      "local_work_settled": true,
+      "delivery_and_exit_ms": 402.864,
+      "failed_host_requests": 1,
+      "ordered_input_pattern": true,
+      "ordered_delivery_complete": false
+    },
+    "scope": "Driver sent SIGINT directly to the Etas CLI after the source paused on its first wheel event; 399 wheel reports and the later click/key were intentionally not consumed.",
+    "expected_cancelled_host_request": {
+      "action": "Clock.sleep",
+      "code": "Cancelled"
+    },
+    "unexpected_host_failures": 0
+  },
+  "live_raw_ctrl_c": {
+    "evidence": "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-streamed-0275-10uov69t/live-key",
+    "signal_target": "Nomo application key handler",
+    "result": {
+      "continuous_wheel_alive": true,
+      "wheel_events": 400,
+      "mouse_click_after_wheel": true,
+      "stop_kind": "Ctrl+C key",
+      "exit": 0,
+      "repeated_interrupt": false,
+      "quiet_response_ms": 33.37,
+      "burst_then_key_ms": 886.558,
+      "click_ms": 113.953,
+      "stop_ms": 402.631,
+      "configured_queue_slots": 256,
+      "application_batch_limit": 256,
+      "max_native_reads_between_flushes": 256,
+      "mouse_modes_released": [
+        1000,
+        1002,
+        1003,
+        1006
+      ],
+      "terminal_restored": true,
+      "containers_removed": true,
+      "internal_json_on_screen": false,
+      "model_requests": 0
+    }
+  },
+  "live_launcher_sigint": {
+    "evidence": "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-streamed-0275-10uov69t/live-signal",
+    "signal_target": "host launcher; separate from the direct CLI SIGINT case",
+    "result": {
+      "continuous_wheel_alive": true,
+      "wheel_events": 400,
+      "mouse_click_after_wheel": true,
+      "stop_kind": "SIGINT",
+      "exit": 130,
+      "repeated_interrupt": true,
+      "quiet_response_ms": 21.795,
+      "burst_then_key_ms": 823.944,
+      "click_ms": 110.815,
+      "stop_ms": 352.523,
+      "configured_queue_slots": 256,
+      "application_batch_limit": 256,
+      "max_native_reads_between_flushes": null,
+      "mouse_modes_released": [
+        1000,
+        1002,
+        1003,
+        1006
+      ],
+      "terminal_restored": true,
+      "containers_removed": true,
+      "internal_json_on_screen": false,
+      "model_requests": 0
+    }
+  },
+  "demo_launcher_sigterm": {
+    "evidence": "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-backpressure-final-0275-f90v1bqh/demo-signal",
+    "signal_target": "host launcher",
+    "result": {
+      "continuous_wheel_alive": true,
+      "wheel_events": 400,
+      "mouse_click_after_wheel": false,
+      "stop_kind": "SIGTERM",
+      "exit": 143,
+      "repeated_interrupt": true,
+      "quiet_response_ms": 74.572,
+      "burst_then_key_ms": 1063.498,
+      "click_ms": null,
+      "stop_ms": 230.564,
+      "configured_queue_slots": 256,
+      "application_batch_limit": 256,
+      "max_native_reads_between_flushes": null,
+      "mouse_modes_released": [
+        1000,
+        1002,
+        1003,
+        1006
+      ],
+      "terminal_restored": true,
+      "containers_removed": true,
+      "internal_json_on_screen": false,
+      "model_requests": 0
+    }
+  },
+  "latency_before_streaming": {
+    "evidence": "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-backpressure-final-0275-f90v1bqh/live-key",
+    "result": {
+      "continuous_wheel_alive": true,
+      "wheel_events": 400,
+      "mouse_click_after_wheel": true,
+      "stop_kind": "Ctrl+C key",
+      "exit": 0,
+      "repeated_interrupt": false,
+      "quiet_response_ms": 37.425,
+      "burst_then_key_ms": 2630.336,
+      "click_ms": 123.245,
+      "stop_ms": 520.004,
+      "configured_queue_slots": 256,
+      "application_batch_limit": 256,
+      "max_native_reads_between_flushes": 256,
+      "mouse_modes_released": [
+        1000,
+        1002,
+        1003,
+        1006
+      ],
+      "terminal_restored": true,
+      "containers_removed": true,
+      "internal_json_on_screen": false,
+      "model_requests": 0
+    },
+    "capacity": 256
+  },
+  "latency_scope": {
+    "comparison": "Both buffered baseline and streamed live cases use official 0.27.5 and default 256. Capacity was not increased during the improvement.",
+    "observation": "Single local ARM64 Docker observations with a small synthetic conversation, not averages or guarantees for all projects. The 400-event burst is sent at once.",
+    "native_fixture": "Native delivery+exit measurement includes the intentional 250ms consumer pause.",
+    "capacity_decision": "Keep the SDK default; these observations provide no reason to increase the pending-event capacity."
+  },
+  "conversation_regression": {
+    "evidence": "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-cxf7sbqa/proof",
+    "result": {
+      "tool": {
+        "exit": 0,
+        "terminal_modes_restored": true,
+        "local_work_settled": true,
+        "capability_queries": 0,
+        "screen_clears_confined_to_alternate": true,
+        "model_requests": 2,
+        "native_approvals": 1,
+        "input_while_model_waiting": true,
+        "draft_not_submitted": true,
+        "thinking_timer": true,
+        "completed_duration": true,
+        "mouse_wheel": true,
+        "drag_scroll": true,
+        "mouse_model_picker": true,
+        "mouse_activity": true,
+        "mouse_session_picker": true
+      },
+      "resources": {
+        "memory.max": "4294967296\n",
+        "memory.peak": "860880896\n",
+        "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n"
+      }
+    },
+    "provider": "container-local synthetic HTTP server; no real provider or credentials"
+  },
+  "scope": {
+    "raw_key_policy": "Nomo still maps Ctrl+C to application quit, like Ctrl+Q. Per-turn cancellation while keeping the interface open is not introduced here.",
+    "signals": "The native fixture targets the Etas CLI directly. GUI launcher signal cases are labelled separately. Cancellation after one delivery does not claim complete delivery of that input burst.",
+    "data": "No real conversation database or project content was used. No external model requests.",
+    "result_normalization": "Native fixture ordered flag denotes the sent input pattern. Complete delivery is derived only for the successful ordered case; the interrupt case is separate.",
+    "test_execution": "After replacing the live input array, only live interaction/signal cases and the existing local model/approval regression were rerun. Demo code was unchanged from its successful bounded-batch case."
+  },
+  "source_sha256": {
+    "src/nomo/adapters/tui/terminal.es": "be757cf7c9ef86db0b17bb7351ff4beb67202cec90ade359f4d8470745af6945",
+    "src/nomo/adapters/tui/controller.es": "2a8b022f4d4ac2a1f2a206eda0030488b0c313127131f11a94114714b55c8a15",
+    "src/nomo/adapters/tui/demo.es": "8d99d4f0497536a286e8980ece81227e77d2b530610bf3ed2a1a125fc152980a",
+    "scripts/nomo": "64f6117afdf522a03db2289c0057b63f6738c943c8a4eb6de1e95b705e15fd32",
+    "scripts/nomo-application": "465678c36e7fae6121c2a069cde6ef8db4cda6c8b75c68896ec5970bd98ad629",
+    "gui/run": "2a761374e7dd54bc4bc48a5e3d31c76de0b1514f94ef363a64922984e86ee5fa",
+    "tests/gui_shutdown_probe.py": "9c8507e7dd1e200ee0dc4d3a2346602c5e89026ad624364b8c9efdefc7eb964e",
+    "examples/repros/terminal-input-queue-0271/src/main.es": "d2b4bd6741a1a78bf470a824deea7511549fc0c13ac401f04154ac532f3d3b63",
+    "examples/repros/terminal-input-queue-0271/reproduce.py": "ba184d497773eba9733076f2eba7af313d5b0e931217a276d2b1164439168e2f"
+  },
+  "compiled_images": {
+    "native_tui": "7fde9ed99151d98f6d37f156bab2c99eb64df4e43484eccca62709038d4a0043",
+    "native_project": "04a4590b6de5d2002cd0606b2b5b12ab741a2c28cb945955d47ebcbadf5072a7",
+    "tui_preview": "6b935afcbdc7f3c3c618bd0f52920ca0cbd06706a531102e4ccad60cb5098555",
+    "tui_demo": "24fb37dad6d5c0c35161c940c836fb4bb9809a58f53a500d08ea98bb3c6bfaaa"
+  }
+}

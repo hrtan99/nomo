@@ -1,13 +1,29 @@
-# Terminal input queue overflow
+# Terminal input queue backpressure
 
-Run `python3 reproduce.py /path/to/etas` on Linux with an installed Etas SDK.
-The default queue fails with `QueueFull`; add `--batch-sized` for the identical
-400-event input with a queue sized to the Host read batch.
+This is the historical default-queue overflow reproducer. On official CLI 0.27.1
+and 0.27.3 the default 256 slots fail with `QueueFull`; `--batch-sized` applies the
+former 4096-slot workaround. On CLI 0.27.5 the default completes all 400 reports
+using bounded decoding/backpressure.
 
-Confirmed on official CLI 0.27.1 and 0.27.3 / std 0.12.2. The fixture uses a
-private PTY and synthetic wheel input; it never opens a model or conversation.
-It pauses reading for 250ms after readiness to make input backlog reproducible.
+Run on Linux with an installed SDK:
 
-See [UPSTREAM_ISSUE.md](UPSTREAM_ISSUE.md) for the source-level cause and evidence.
+```sh
+python3 reproduce.py /path/to/etas
+python3 reproduce.py /path/to/etas --ordered
+python3 reproduce.py /path/to/etas --ordered --interrupt-after-first
+```
 
-Upstream report: https://github.com/etas-project/etas-core/issues/74
+`--ordered` sends 400 distinguishable wheel reports followed by a click and key,
+and checks their order. `--interrupt-after-first` pauses the consumer after its
+first wheel event; the Python driver sends SIGINT directly to the Etas CLI process
+while input remains queued, expecting cancellation, exit 130 and terminal restoration.
+The complete-delivery and interruption scenarios are separate. All modes pause
+reading for 250ms before consumption.
+The fixture uses a private PTY, no model, project content or conversation state.
+
+[Original report](UPSTREAM_ISSUE.md) ·
+[0.27.5 upstream acceptance](https://github.com/etas-project/etas-core/issues/74#issuecomment-7256803342).
+
+On a case-sensitive filesystem, provide the lowercase `etas.toml` alias for
+`Etas.toml` if required by your installed CLI
+(`ln -s Etas.toml etas.toml`).
