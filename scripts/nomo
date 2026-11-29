@@ -115,7 +115,7 @@ task_traces="${NOMO_NATIVE_TRACE_ROOT:-$NOMO_NATIVE_STATE/traces}"
 mkdir -p -- "$task_traces"
 task_traces="$(cd -- "$task_traces" && pwd -P)"
 export NOMO_NATIVE_UID="$(id -u)" NOMO_NATIVE_GID="$(id -g)"
-task_cache="${NOMO_APPLICATION_CACHE_DIR:-${NOMO_GUI_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/nomo/etas-0.27.3}}"
+task_cache="${NOMO_APPLICATION_CACHE_DIR:-${NOMO_GUI_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/nomo/etas-0.27.5}}"
 mkdir -p -- "$task_cache"
 export NOMO_APPLICATION_CACHE_DIR="$(cd -- "$task_cache" && pwd -P)"
 while true; do
@@ -136,7 +136,7 @@ while true; do
   set +e
   task_command=(docker compose --project-name nomo-native --env-file /dev/null \
     --file "$task_root/compose.yaml" \
-    --file "$task_root/config/etas-0273-official-compose.yaml" \
+    --file "$task_root/config/etas-0275-official-compose.yaml" \
     --file "$task_root/config/local-tryout-compose.yaml" \
     --file "$task_root/config/nomo-native-launch-compose.yaml" \
     --file "$task_root/config/nomo-native-compose.yaml" \
@@ -167,7 +167,7 @@ while true; do
     # TUI and core share one Host, one policy profile and one execution trace.
     task_command=(docker --config "$task_docker_config" compose --project-name nomo-gui --env-file /dev/null \
       --file "$task_root/compose.yaml" \
-      --file "$task_root/config/etas-0273-official-compose.yaml" \
+      --file "$task_root/config/etas-0275-official-compose.yaml" \
       --file "$task_root/config/local-tryout-compose.yaml" \
       --file "$task_root/config/nomo-native-launch-compose.yaml" \
       --file "$task_root/config/nomo-native-compose.yaml" \

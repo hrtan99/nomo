@@ -12,12 +12,12 @@ sessions, Ctrl+N starts a chat and Tab opens the agent topology. Mouse clicks se
 projects, sessions and models; the wheel and dragging scroll replies. A Thinking
 indicator and elapsed duration show progress while a turn runs.
 `./gui/run --demo` previews the same workbench with sample conversations.
-The GUI and application use the same official Etas 0.27.3 / std 0.12.2 SDK.
+The GUI and application use the same official Etas 0.27.5 / std 0.12.2 SDK.
 Both compile an application image once and use `etas exec` on subsequent launches.
 
 ## Start a project
 
-Use the existing Docker image and installed official **Etas 0.27.3 / std 0.12.2**.
+Use the existing Docker image and installed official **Etas 0.27.5 / std 0.12.2**.
 After upgrading, `/quit` any old resident Host before starting the updated
 application; detaching keeps its old code and SDK alive. Earlier SDKs remain
 installed. Managed PTY commands are part of the ordinary entry; the SDK fixes
@@ -199,9 +199,9 @@ removed. Etas owns current history persistence and recovery. Historical format p
 
 ```sh
 ./scripts/container-build.sh
-./scripts/etas-0273-official-container.sh prepare
-./scripts/etas-0273-official-container.sh build
-./scripts/etas-0273-official-container.sh verify
+./scripts/etas-0275-official-container.sh prepare
+./scripts/etas-0275-official-container.sh build
+./scripts/etas-0275-official-container.sh verify
 python3 -B scripts/check-architecture.py
 python3 -B tests/file_consolidation_probe.py
 python3 -B tests/native_worker_probe.py
