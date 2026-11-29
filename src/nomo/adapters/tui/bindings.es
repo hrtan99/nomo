@@ -1,7 +1,7 @@
 module nomo.adapters.tui.bindings;
 
 import nomo.adapters.cli.console.show;
-import nomo.adapters.tui.controller.{ApplicationTask, Event, Inbox, handoff, next_answer, next_request};
+import nomo.adapters.tui.controller.{ApplicationTask, Event, WorkerInbox, handoff, next_answer, next_request};
 import nomo.application.conversation.ports.{ApplicationEvent, ApplicationEvents, ApplicationRequests};
 import nomo.application.scope.NativeInteraction;
 import nomo.application.resources.{LaunchRoot, ProjectRoot};
@@ -10,7 +10,7 @@ import std.task.Async;
 
 
 public flow run(body: ApplicationTask) -> i32 ![
-    Inbox,
+    WorkerInbox,
     Command,
     Async,
     Clock,
@@ -33,21 +33,21 @@ public flow run(body: ApplicationTask) -> i32 ![
     Error<IndexError>,
     Error<BudgetExceeded>
 ] {
-    let output: ![ApplicationEvents => Console, Inbox, Error<std.io.IOError>] = handler {
+    let output: ![ApplicationEvents => Console, WorkerInbox, Error<std.io.IOError>] = handler {
         ApplicationEvents.show(event) => match event {
-            ApplicationEvent.Workbench(frame) => perform Inbox.publish(Event.Workspace(frame)),
+            ApplicationEvent.Workbench(frame) => perform WorkerInbox.publish(Event.Workspace(frame)),
             _ => show(event),
         };
     };
-    let input: ![ApplicationRequests => Inbox, Clock, Error<std.runtime.time.TimeError>] = handler {
+    let input: ![ApplicationRequests => WorkerInbox, Clock, Error<std.runtime.time.TimeError>] = handler {
         ApplicationRequests.next() => next_request();
     };
-    let console: ![Console => Inbox, Clock, Error<std.runtime.time.TimeError>] = handler {
-        Console.stdout_write(text) => perform Inbox.publish(Event.Output(text));
-        Console.stderr_write(text) => perform Inbox.publish(Event.Output(text));
+    let console: ![Console => WorkerInbox, Clock, Error<std.runtime.time.TimeError>] = handler {
+        Console.stdout_write(text) => perform WorkerInbox.publish(Event.Output(text));
+        Console.stderr_write(text) => perform WorkerInbox.publish(Event.Output(text));
         Console.stdin_read_line() => next_answer();
     };
-    let interaction: ![NativeInteraction => Inbox, Clock, Error<std.runtime.time.TimeError>] = handler {
+    let interaction: ![NativeInteraction => WorkerInbox, Clock, Error<std.runtime.time.TimeError>] = handler {
         NativeInteraction.begin() => handoff(true);
         NativeInteraction.end() => handoff(false);
     };

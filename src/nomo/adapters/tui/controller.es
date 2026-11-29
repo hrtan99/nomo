@@ -46,7 +46,7 @@ public alias ApplicationTask = () -> i32 ![
     Error<BudgetExceeded>
 ];
 public alias WorkerTask = () -> i32 ![
-    Inbox,
+    WorkerInbox,
     Command,
     Async,
     Clock,
@@ -92,32 +92,35 @@ public enum Event {
     Completed(i32),
 }
 
-public effect Inbox {
+public effect WorkerInbox {
     action publish(event: Event) -> unit;
-    action drain() -> Array<Event>;
-    action submit(request: Request) -> unit;
     action take() -> Option<Request>;
-    action answer(text: string) -> unit;
     action take_answer() -> Option<string>;
     action handoff(paused: bool) -> unit;
+    action acknowledged_handoff() -> bool;
+}
+
+effect InterfaceInbox {
+    action drain() -> Array<Event>;
+    action submit(request: Request) -> unit;
+    action answer(text: string) -> unit;
     action requested_handoff() -> bool;
     action acknowledge(paused: bool) -> unit;
-    action acknowledged_handoff() -> bool;
 }
 
 // Only the UI owns the terminal. The worker waits until it has been handed
 // back to the native Host before performing an operation requiring approval.
-public flow handoff(paused: bool) -> unit ![Inbox, Clock, Error<std.runtime.time.TimeError>] {
-    perform Inbox.handoff(paused);
-    while perform Inbox.acknowledged_handoff() != paused {
+public flow handoff(paused: bool) -> unit ![WorkerInbox, Clock, Error<std.runtime.time.TimeError>] {
+    perform WorkerInbox.handoff(paused);
+    while perform WorkerInbox.acknowledged_handoff() != paused {
         sleep(Duration.from_millis(10));
     }
 }
 
 public flow next_request() -> Option<Request> {
-    perform Inbox.publish(Event.Ready);
+    perform WorkerInbox.publish(Event.Ready);
     while true {
-        match perform Inbox.take() {
+        match perform WorkerInbox.take() {
             Some(value) => { return Some(value); },
             None() => sleep(Duration.from_millis(10)),
         }
@@ -126,9 +129,9 @@ public flow next_request() -> Option<Request> {
 }
 
 public flow next_answer() -> string {
-    perform Inbox.publish(Event.Reply);
+    perform WorkerInbox.publish(Event.Reply);
     while true {
-        match perform Inbox.take_answer() {
+        match perform WorkerInbox.take_answer() {
             Some(value) => { return value + "\n"; },
             None() => sleep(Duration.from_millis(10)),
         }
@@ -358,9 +361,9 @@ flow send(state: Session) -> Session {
         return state { desk = state.desk { picker = Picker.Recovery, cursor = 0 } };
     }
     if state.input == InputMode.Reply {
-        perform Inbox.answer(text);
+        perform InterfaceInbox.answer(text);
     } else {
-        perform Inbox.submit(if prompt { Request.Ask(text) } else { parse_command(text) });
+        perform InterfaceInbox.submit(if prompt { Request.Ask(text) } else { parse_command(text) });
     }
     let agent = state.dashboard.agents.get(0).unwrap();
     return observed(
@@ -398,7 +401,7 @@ flow dispatch(state: Session, desk: Desk, action: Action) -> Session {
     let next = state { desk, scroll = if desk.pane != state.desk.pane { 0 } else { state.scroll } };
     return match request {
         Some(value) => {
-            perform Inbox.submit(value);
+            perform InterfaceInbox.submit(value);
             observed(next {
                 desk = desk { pane = Pane.Chat },
                 restart = match action { Action.Model(name) => Some(name), _ => state.restart },
@@ -458,11 +461,11 @@ flow interact(initial: Session) -> Session {
     std.terminal.write(terminal, utf8_encode(render(state, size, tick, colors, transcript_cache)));
     var scene: Option<Scene> = None();
     while true {
-        let incoming = perform Inbox.drain();
+        let incoming = perform InterfaceInbox.drain();
         var redraw = !incoming.is_empty();
         state = events(state, incoming);
         if state.exit != None() { break; }
-        let handoff = perform Inbox.requested_handoff();
+        let handoff = perform InterfaceInbox.requested_handoff();
         if handoff && opened {
             nomo.adapters.tui.terminal.close(terminal);
             opened = false;
@@ -470,14 +473,14 @@ flow interact(initial: Session) -> Session {
             if state.partial != "" { std.io.print(state.partial); }
             std.io.println("Nomo · native Host approval / operation. The workspace resumes afterward.");
             preview_start = state.lines.len();
-            perform Inbox.acknowledge(true);
+            perform InterfaceInbox.acknowledge(true);
         } else if !handoff && !opened {
             terminal = nomo.adapters.tui.terminal.open();
             opened = true;
             theme = AutoTheme.open(terminal);
             colors = palette(theme.appearance);
             redraw = true;
-            perform Inbox.acknowledge(false);
+            perform InterfaceInbox.acknowledge(false);
         }
         if !opened { sleep(Duration.from_millis(10)); continue; }
 
@@ -572,7 +575,7 @@ flow interact(initial: Session) -> Session {
                     let ctrl = key.modifiers.contains(KeyModifier.Ctrl);
                     if ctrl && (key.code == KeyCode.Char('q') || key.code == KeyCode.Char('c')) {
                         if state.input == InputMode.Prompt {
-                            perform Inbox.submit(Request.Quit);
+                            perform InterfaceInbox.submit(Request.Quit);
                             state = observed(state, InputMode.Running);
                         } else {
                             state = state { exit = Some(0) };
@@ -758,63 +761,63 @@ public flow run<S ~ DraftStore>(args: Array<string>, body: WorkerTask, drafts: S
         var answers: Array<string> = [];
         var handoff = false;
         var acknowledged = false;
-        let inbox: ![Inbox => []] = handler {
-            Inbox.publish(event) => {
+        // The root stays parked in task_run while serving worker publications.
+        // The synchronous UI owner accesses the same queues in its own handler.
+        let from_worker: ![WorkerInbox => []] = handler {
+            WorkerInbox.publish(event) => {
                 queue = queue.push(event);
                 ()
             };
-            Inbox.drain() => {
-                let events = queue;
-                queue = [];
-                events
-            };
-            Inbox.submit(request) => {
-                requests = requests.push(request);
-                ()
-            };
-            Inbox.take() => {
+            WorkerInbox.take() => {
                 let value = requests.get(0);
                 requests = requests.iter().skip(1).collect();
                 value
             };
-            Inbox.answer(text) => {
-                answers = answers.push(text);
-                ()
-            };
-            Inbox.take_answer() => {
+            WorkerInbox.take_answer() => {
                 let value = answers.get(0);
                 answers = answers.iter().skip(1).collect();
                 value
             };
-            Inbox.handoff(value) => {
+            WorkerInbox.handoff(value) => {
                 handoff = value;
                 ()
             };
-            Inbox.requested_handoff() => handoff;
-            Inbox.acknowledge(value) => {
+            WorkerInbox.acknowledged_handoff() => acknowledged;
+        };
+        let from_ui: ![InterfaceInbox => []] = handler {
+            InterfaceInbox.drain() => {
+                let events = queue;
+                queue = [];
+                events
+            };
+            InterfaceInbox.submit(request) => {
+                requests = requests.push(request);
+                ()
+            };
+            InterfaceInbox.answer(text) => {
+                answers = answers.push(text);
+                ()
+            };
+            InterfaceInbox.requested_handoff() => handoff;
+            InterfaceInbox.acknowledge(value) => {
                 acknowledged = value;
                 ()
             };
-            Inbox.acknowledged_handoff() => acknowledged;
         };
-        // The UI resolves its mailbox locally; only the worker relays requests
-        // to it. InterfaceLifetime still closes the task owner on UI exit.
         let state = handle {
             task_run((scheduler: SchedulerHandle) => {
-                return handle {
-                    let work: WorkerTask = () => {
-                        let status = body();
-                        perform Inbox.publish(Event.Completed(status));
-                        return status;
-                    };
-                    let worker = task_start(work);
-                    let state = interact(initial(args, draft));
-                    perform InterfaceLifetime.close(state)
-                } with inbox;
+                let work: WorkerTask = () => {
+                    let status = body();
+                    perform WorkerInbox.publish(Event.Completed(status));
+                    return status;
+                };
+                let worker = task_start(work);
+                let state = interact(initial(args, draft)) with from_ui;
+                perform InterfaceLifetime.close(state)
             })
         } with {
             InterfaceLifetime.close(state) => finish state;
-        };
+        } with from_worker;
         match state.restart {
             Some(model) => {
                 drafts.save(project, state.draft);

@@ -1,7 +1,7 @@
 {
   "date": "2026-11-29",
   "sdk": "official Etas 0.27.5 / std 0.12.2",
-  "status": "reproduced Inbox failure mitigated by local owner-task Handler",
+  "status": "Historical UI-side mitigation. The worker could still fail at startup. See worker_publish_followup.",
   "upstream": "https://github.com/etas-project/etas-interpreter/issues/128",
   "failure": {
     "baseline_commit": "69668dd",
@@ -117,5 +117,39 @@
     "tui_demo": "blake3:7617195806e5d98bfe53222edbb978aba813413cecad73bbdb9b83e263594eda",
     "tui_preview": "blake3:237014e0d9249056fce055eabcbc5bc57879adc9dfbc71a686c56284386cb01e"
   },
-  "scope": "Real launcher in a pseudo terminal, 49x256 cells, repeated light OSC 11 replies; not a physical iTerm2 trackpad test. Original conversation database untouched; only an authorized local backup used. No real provider requests."
+  "scope": "Real launcher in a pseudo terminal, 49x256 cells, repeated light OSC 11 replies; not a physical iTerm2 trackpad test. Original conversation database untouched; only an authorized local backup used. No real provider requests.",
+  "worker_publish_followup": {
+    "failed_commit": "6e3a01f",
+    "observed_action": "Inbox.publish(Event.Workspace(frame))",
+    "observed_phase": "first Workbench publication, before model dispatch",
+    "mitigation": "Handle WorkerInbox on the caller parked in task_run. Install InterfaceInbox around interact after the worker has started.",
+    "verified_launcher_digest": "blake3:ee778cd3cf74e71bb8fae59db377e5c625589fce550a3d74a664fe205a79bd68",
+    "macos_terminal": {
+      "launches": 4,
+      "saw_ready_and_sessions": true,
+      "quit_command": "/quit",
+      "all_completed_and_settled": true,
+      "runtime_stderr_bytes": 0,
+      "model_calls": 0,
+      "project_state": "isolated SQLite backup",
+      "consecutive_warm_launches": 3
+    },
+    "pseudo_terminal": {
+      "exit": 0,
+      "completed_session_switches": 7,
+      "rapid_sidebar_clicks": 20,
+      "opening_wheel_inputs": 100,
+      "launcher_image": "up to date /native-code-cache/artifacts/native_tui.artifact (blake3:ee778cd3cf74e71bb8fae59db377e5c625589fce550a3d74a664fe205a79bd68)",
+      "wheel_events": 400,
+      "idle_seconds": 15.0,
+      "background_replies": 4,
+      "typing_after_idle": true,
+      "terminal_restored": true,
+      "local_work_settled": true,
+      "state_kind": "synthetic imported histories",
+      "model_requests": 0
+    },
+    "local_tool_and_busy_quit": "passed",
+    "upstream": "https://github.com/etas-project/etas-interpreter/issues/128"
+  }
 }

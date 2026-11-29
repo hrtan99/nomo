@@ -91,6 +91,14 @@ def main():
     }, command=[str(ROOT / 'gui/run'), str(project)], cwd=ROOT)
     fcntl.ioctl(ui.slave, termios.TIOCSWINSZ, struct.pack('HHHH', 49, 256, 0, 0))
     try:
+        # Exercise the interval when the worker publishes the first workspace
+        # while the interface is already handling terminal input.
+        wait(ui, lambda: b'OPENING SESSION' in ui.data, 120)
+        opening_inputs = 0
+        while not ready(ui) and opening_inputs < 100:
+            ui.send(b'\x1b[<65;49;20M')
+            opening_inputs += 1
+            ui.pump(0.025)
         wait(ui, lambda: ready(ui), 120)
         if args.state_copy is None:
             for label in ['A', 'B']:
@@ -141,6 +149,8 @@ def main():
                  if event.get('kind') == 'host_request_started']
         assert not any(call.startswith(('Model.', 'Http.')) for call in calls)
         result = {'exit': 0, 'completed_session_switches': completed + 1, 'rapid_sidebar_clicks': 20,
+                  'opening_wheel_inputs': opening_inputs,
+                  'launcher_image': (run / 'compile.log').read_text().strip(),
                   'wheel_events': 400, 'idle_seconds': args.idle_seconds, 'background_replies': ui.replies,
                   'typing_after_idle': True, 'terminal_restored': True, 'local_work_settled': True,
                   'state_kind': 'private local backup' if args.state_copy else 'synthetic imported histories',
