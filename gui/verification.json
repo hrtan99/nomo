@@ -1,6 +1,6 @@
 {
   "date": "2026-11-29",
-  "status": "thinking-elapsed-and-mouse-positive-workflows-passed",
+  "status": "wheel-and-shutdown-recovery-passed",
   "sdk": {
     "gui": "0.27.1 / std 0.12.2",
     "application": "0.27.1 / std 0.12.2",
@@ -1115,5 +1115,9 @@
   "interaction_0271": {
     "receipt": "interaction-0271.json",
     "scope": "Live timer, wheel, drag, model/session picker and activity switching, and demo project/node selection. Other evidence retains its original compiler/source scope."
+  },
+  "shutdown_0271": {
+    "receipt": "shutdown-0271.json",
+    "scope": "Synthetic wheel bursts, repeated signals, terminal/client cleanup and real SDK forced report output. Earlier results retain their original source scope."
   }
 }

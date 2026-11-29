@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build orchestration only. Runtime behavior and configuration belong to Etas.
+# Build and diagnostic transport. Runtime behavior belongs to Etas.
 set -euo pipefail
 umask 077
 
@@ -29,6 +29,49 @@ fi
         exit "$application_status"
     }
 
-exec "$application_cli" --no-config \
+# The CLI writes native approval prompts to stderr. Keep those live, while
+# retaining its forced-shutdown trace dump in a private diagnostic file.
+# Own and drain the relay before exiting so its final output cannot be lost.
+: > "$application_diagnostics/runtime.stderr.log"
+exec 3> >(awk -W interactive -v destination="$application_diagnostics/runtime.stderr.log" '
+    {
+        print >> destination
+        fflush(destination)
+        if (/^execution stopped waiting \(/) {
+            print "[STOP   ] Interrupted. Reopen the project to inspect unfinished work. Diagnostics saved."
+            fflush()
+            shutdown = 1
+            next
+        }
+        if (shutdown) next
+        if (/^execution cancelled \(/) {
+            print "[STOP   ] Interrupted. Reopen the project to inspect unfinished work. Diagnostics saved."
+        } else {
+            print
+        }
+        fflush()
+    }
+' >&2)
+application_relay_pid=$!
+
+"$application_cli" --no-config --format human \
     --profile-out "${NOMO_EXEC_PROFILE_OUT:-$application_diagnostics/exec.profile.json}" \
-    exec "$application_image" "$@"
+    exec "$application_image" "$@" <&0 2>&3 3>&- &
+application_pid=$!
+exec 3>&-
+trap 'kill -INT "$application_pid" 2>/dev/null || true' INT
+trap 'kill -TERM "$application_pid" 2>/dev/null || true' HUP TERM
+set +e
+wait "$application_pid"
+application_status=$?
+while kill -0 "$application_pid" 2>/dev/null; do
+    wait "$application_pid"
+    application_status=$?
+done
+trap '' HUP INT TERM
+wait "$application_relay_pid"
+application_relay_status=$?
+if [[ "$application_status" -eq 0 && "$application_relay_status" -ne 0 ]]; then
+    application_status="$application_relay_status"
+fi
+exit "$application_status"

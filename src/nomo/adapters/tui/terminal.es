@@ -20,11 +20,13 @@ public flow wheel(kind: std.terminal.MouseKind) -> Option<i32> {
 // Etas still decodes every event; close and the launcher release reporting.
 public flow open() -> TerminalSession {
     let terminal = std.terminal.open();
-    std.terminal.write(terminal, utf8_encode("\u{1b}[?1002h\u{1b}[?1006h"));
+    std.terminal.write(terminal, utf8_encode("\u{1b}[?1000l\u{1b}[?1003l\u{1b}[?1002h\u{1b}[?1006h"));
+    std.terminal.flush(terminal);
     return terminal;
 }
 
 public flow close(terminal: TerminalSession) -> unit {
-    std.terminal.write(terminal, utf8_encode("\u{1b}[?1002l\u{1b}[?1006l\u{1b}[0m"));
+    std.terminal.write(terminal, utf8_encode("\u{1b}[?1000l\u{1b}[?1002l\u{1b}[?1003l\u{1b}[?1006l\u{1b}[0m"));
+    std.terminal.flush(terminal);
     std.terminal.close(terminal);
 }

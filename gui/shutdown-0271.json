@@ -1,0 +1,92 @@
+{
+  "date": "2026-11-29",
+  "sdk": "0.27.1 / std 0.12.2",
+  "status": "wheel-and-shutdown-recovery-passed",
+  "command": "python3 tests/gui_shutdown_probe.py",
+  "forced": {
+    "evidence": "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-shutdown-pojd3iy7/forced",
+    "result": {
+      "exit": 130,
+      "forced_trace_retained": true,
+      "internal_json_on_screen": false,
+      "model_requests": 0
+    }
+  },
+  "live": {
+    "evidence": "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-shutdown-pojd3iy7/live",
+    "result": {
+      "continuous_wheel_alive": true,
+      "repeated_interrupt": true,
+      "mouse_modes_released": [
+        1000,
+        1002,
+        1003,
+        1006
+      ],
+      "terminal_restored": true,
+      "containers_removed": true,
+      "internal_json_on_screen": false,
+      "model_requests": 0
+    }
+  },
+  "demo": {
+    "evidence": "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-shutdown-pojd3iy7/demo-recheck",
+    "result": {
+      "continuous_wheel_alive": true,
+      "repeated_interrupt": true,
+      "mouse_modes_released": [
+        1000,
+        1002,
+        1003,
+        1006
+      ],
+      "terminal_restored": true,
+      "containers_removed": true,
+      "internal_json_on_screen": false,
+      "model_requests": 0
+    }
+  },
+  "upstream": "https://github.com/etas-project/etas/issues/92",
+  "scope": {
+    "state": "Synthetic state only; the proposed additional real SQLite copy check was rejected by automatic review and was not executed.",
+    "original_incident": "Original live scroll-to-shell trigger not reproduced. Reproduced demo per-event repaint backlog and native full forced-report output; verified wheel bursts, repeated interrupts, mode release and client/container cleanup.",
+    "certainty": "No assertion of rollback or completion for interrupted external operations. The full native report remains in private diagnostic files.",
+    "requests": "No model calls in shutdown scenarios. Approval workflow is recorded separately.",
+    "case_execution": "Forced and live cases passed together; after fixing the reproduced demo repaint backlog, only the demo case was rerun and passed. Approval workflow passed on the final relay. No additional full matrix was run."
+  },
+  "source_sha256": {
+    "src/nomo/adapters/tui/demo.es": "908929a2146e0c6357722019b892d65c7d873534c8c1086cdc42770243449142",
+    "src/nomo/adapters/tui/terminal.es": "820970ee1356acc463b2508f9301d981d4fecaba3ffa4aa478c3e5250b782dc9",
+    "scripts/nomo": "85ef76480ba516b0ac94319a255493efb21c66dc5d76b7e1de431769b9efd9ba",
+    "scripts/nomo-application": "a07fca92f328d7df983c00d61b97a0e42b47ec0424cdc9274278508e2774cff8",
+    "gui/run": "b9964d08c1fa849ac3361e48ad8ac16469765557970abfee52087bb16b47f923"
+  },
+  "approval": {
+    "evidence": "/var/folders/65/3wmtm5jd69q9pksnh5g6qrqc0000gn/T/nomo-gui-acceptance-4nalu7tc",
+    "result": {
+      "tool": {
+        "exit": 0,
+        "terminal_modes_restored": true,
+        "local_work_settled": true,
+        "capability_queries": 0,
+        "screen_clears_confined_to_alternate": true,
+        "model_requests": 2,
+        "native_approvals": 1,
+        "input_while_model_waiting": true,
+        "draft_not_submitted": true,
+        "thinking_timer": true,
+        "completed_duration": true,
+        "mouse_wheel": true,
+        "drag_scroll": true,
+        "mouse_model_picker": true,
+        "mouse_activity": true,
+        "mouse_session_picker": true
+      },
+      "resources": {
+        "memory.max": "4294967296\n",
+        "memory.peak": "1009201152\n",
+        "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n"
+      }
+    }
+  }
+}

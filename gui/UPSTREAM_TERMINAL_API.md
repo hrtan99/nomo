@@ -77,3 +77,19 @@ to the terminal adapter, with no manual mouse-byte parser. Executed reproduction
 [frontend #110](https://github.com/etas-project/etas-frontend/issues/110).
 `monotonic` / `elapsed` drive turn-duration display; source loop ticks are not used
 as elapsed time. These durations are presentation data for the current instance.
+
+## Shutdown recovery and output, 2026-11-29
+
+Mouse writes are not tracked by the SDK's VT resource cleanup. Nomo explicitly
+flushes their disable sequence before terminal close. Both launchers clear all
+four used mouse modes before waiting for shutdown, finish container/client cleanup
+without a second signal interrupting it, then clear modes again. Demo input now
+drains queued events before rendering to avoid trackpad-driven repaint backlogs.
+
+CLI 0.27.1 always prints its full forced-shutdown JSON to stderr in human mode,
+even after saving `--trace-out`. The application launcher relays stderr through
+line-immediate mawk, retains the original privately and shows a brief cancellation
+summary. Native approval lines remain immediate, the child exit status is retained,
+and the relay is drained before exit. TUI and core still share one Etas Host.
+[etas #92](https://github.com/etas-project/etas/issues/92) requests native summary-only
+output so this transport adaptation can be removed.

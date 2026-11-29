@@ -16,7 +16,7 @@ to relocate this directory; `NOMO_GUI_CACHE_DIR` remains accepted. Runtime model
 credentials, project bindings and approval settings are supplied to `exec`,
 separately from the image. Conversation state stays in its existing directory.
 Each live launch saves `compile.log`, `compile.profile.json`,
-`exec.profile.json` and `trace.json` under the native trace directory.
+`exec.profile.json`, `runtime.stderr.log` and `trace.json` under the native trace directory.
 Frontend caching defaults to `off`: 0.27.1's shared frontend cache failed when
 preparing the CLI after the TUI, while a source check passed. Matching application
 images still reuse without a frontend check; remove an entry's
@@ -163,11 +163,27 @@ interface instance; old history does not receive invented timestamps.
 
 Mouse input uses the existing Etas `TerminalEvent.Mouse` decoder. The VT adapter
 enables SGR drag reporting directly, without capability-query delays, and releases
-it for native approvals and on close. The launchers also release reporting when
-an interrupted application exits. The supported starting state is a normal shell
+it for native approvals and on close. The launchers clear button, drag, motion and SGR modes at startup and before
+waiting for container shutdown, then reap the Docker client and clear them again.
+Repeated interrupts do not interrupt that cleanup. Terminal close flushes mouse
+disable sequences before restoring the ordinary screen. The supported starting state is a normal shell
 terminal with mouse reporting off. The named `MouseKind.Scroll` pattern issue in
 0.27.1 is isolated in `terminal.es` using a standard typed `Message.cast`;
 [frontend #110](https://github.com/etas-project/etas-frontend/issues/110) has the executed reproduction.
+
+Continuous demo input is drained before painting, so a trackpad gesture produces
+one update for a batch of queued events instead of one full repaint per event.
+
+Runtime stderr is retained privately in `runtime.stderr.log`. Native approvals and
+ordinary errors remain visible immediately. Forced cancellation keeps its full
+structured report in the diagnostic files and displays a short `[STOP]` message.
+The CLI behavior is reported in [etas #92](https://github.com/etas-project/etas/issues/92).
+If an older process left mouse reporting active in the shell, press Ctrl+C to
+clear pending input and run:
+
+```sh
+printf '\033[?1000l\033[?1002l\033[?1003l\033[?1006l'
+```
 
 A draft entered while Nomo is working stays in the input field; submit it after
 `READY` appears. A controlled quit or project switch saves the project's composer;
@@ -284,6 +300,7 @@ python3 tests/gui_terminal_probe.py models    # model switching and readable tex
 python3 tests/gui_terminal_probe.py startup   # old source, cold image, warm image and actual launcher
 python3 tests/gui_terminal_probe.py launcher   # /open approval and folder handoff
 python3 tests/gui_terminal_probe.py interrupt  # launcher termination cleanup
+python3 tests/gui_shutdown_probe.py           # wheel bursts, repeated interrupts and forced stderr reports
 ```
 
 The test driver uses real terminal handles. Both entries run without any mode

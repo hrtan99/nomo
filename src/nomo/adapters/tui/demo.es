@@ -290,16 +290,18 @@ public flow interactive(args: Array<string>) -> i32 {
             var help = false;
             var scroll: usize = 0;
             var drag: Option<usize> = None();
+            var queued: Option<TerminalEvent> = None();
+            var redraw = false;
+            var relayout = false;
+            var frame = false;
             std.terminal.write(terminal, utf8_encode(if desk.pane == Pane.Graph {
                 scene.background + animate(scene, tick)
             } else { nomo.adapters.tui.samples.render(desk, dashboard, size, palette(theme.appearance)) }));
             while !config.bounded || tick < config.frames {
-                let event = std.terminal.read_event(terminal, Some(Duration {
+                let event = if queued != None() { queued } else { std.terminal.read_event(terminal, Some(Duration {
                     millis = 80
-                }));
-                var redraw = false;
-                var relayout = false;
-                var frame = false;
+                })) };
+                queued = None();
                 match event {
                     None() => {
                         theme = theme.timeout(terminal);
@@ -310,9 +312,10 @@ public flow interactive(args: Array<string>) -> i32 {
                     },
                     Some(TerminalEvent.Unknown(data)) => {
                         let next = theme.observe(data);
-                        relayout = next.appearance != theme.appearance;
+                        let changed = next.appearance != theme.appearance;
+                        relayout = relayout || changed;
                         theme = next;
-                        redraw = relayout;
+                        redraw = redraw || changed;
                     },
                     Some(TerminalEvent.Resize(value)) => {
                         size = Size {
@@ -383,7 +386,7 @@ public flow interactive(args: Array<string>) -> i32 {
                                 _ => (desk, Action.Handled),
                             } };
                             let (changed, project) = nomo.adapters.tui.samples.apply(next, dashboard, action);
-                            relayout = project.project != dashboard.project;
+                            relayout = relayout || project.project != dashboard.project;
                             dashboard = project;
                             desk = changed;
                             scroll = if action != Action.Pass && action != Action.Handled { 0 }
@@ -402,7 +405,7 @@ public flow interactive(args: Array<string>) -> i32 {
                         let (next, action) = navigate(desk, key.code, ctrl, true);
                         if action != Action.Pass {
                             let (changed, project) = nomo.adapters.tui.samples.apply(next, dashboard, action);
-                            relayout = project.project != dashboard.project;
+                            relayout = relayout || project.project != dashboard.project;
                             dashboard = project;
                             desk = changed;
                             redraw = true;
@@ -462,6 +465,10 @@ public flow interactive(args: Array<string>) -> i32 {
                     },
                     _ => (),
                 }
+                if event != None() {
+                    queued = std.terminal.read_event(terminal, Some(Duration { millis = 0 }));
+                    if queued != None() { continue; }
+                }
                 let graph = desk.pane == Pane.Graph && desk.picker == Picker.Closed;
                 if redraw && !graph {
                     std.terminal.write(terminal, utf8_encode(nomo.adapters.tui.samples.render(desk, dashboard, size, palette(theme.appearance), scroll)));
@@ -484,6 +491,9 @@ public flow interactive(args: Array<string>) -> i32 {
                     std.terminal.write(terminal, utf8_encode(animate(scene, tick)));
                 }
                 std.terminal.flush(terminal);
+                redraw = false;
+                relayout = false;
+                frame = false;
             }
             nomo.adapters.tui.terminal.close(terminal);
             0

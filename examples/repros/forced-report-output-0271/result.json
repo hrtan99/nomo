@@ -1,0 +1,11 @@
+{
+  "exit": 130,
+  "forced_trace_retained": true,
+  "internal_json_on_screen": false,
+  "model_requests": 0,
+  "schema": "etas.cli.interpreter-report.v3",
+  "trigger": "second_signal",
+  "incomplete": true,
+  "stdout_not_drained": true,
+  "upstream": "https://github.com/etas-project/etas/issues/92"
+}

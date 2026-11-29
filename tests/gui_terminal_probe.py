@@ -524,7 +524,8 @@ def smoke():
         ui.wait('READY', at)
         etas = [p.name for p in Path('/proc').iterdir() if p.name.isdigit()
                 and (p / 'cmdline').exists() and (p / 'cmdline').read_bytes().split(b'\0')[0].endswith(b'/etas')]
-        assert etas == [str(ui.process.pid)], etas
+        assert len(etas) == 1, etas
+        assert (Path('/proc') / etas[0] / 'status').read_text().split('PPid:\t', 1)[1].splitlines()[0] == str(ui.process.pid)
         ui.send(b'\x11')
         record('smoke', dict(ui.finish(), etas_processes=1))
     finally:
