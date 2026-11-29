@@ -1,6 +1,7 @@
 module gui.view;
 
 import gui.state.{Agent, Dashboard, Status, status_text};
+import gui.theme.Palette;
 import std.collections.Map;
 import std.text.{
     TextBuilder,
@@ -57,6 +58,7 @@ type Pulse = {
 
 public type Scene = {
     background: string,
+    private palette: Palette,
     private trails: Array<Trail>,
     private pulses: Array<Pulse>,
     private canvas: string,
@@ -68,49 +70,13 @@ flow escape() -> string {
     return "\u{1b}[";
 }
 
-flow base() -> string {
-    return "15;20;24";
-}
-
-flow panel() -> string {
-    return "20;26;30";
-}
-
-flow selected_surface() -> string {
-    return "36;32;29";
-}
-
-flow ink() -> string {
-    return "228;225;214";
-}
-
-flow secondary() -> string {
-    return "147;162;170";
-}
-
-flow quiet() -> string {
-    return "102;121;131";
-}
-
-flow rule() -> string {
-    return "49;66;74";
-}
-
-flow copper() -> string {
-    return "227;172;130";
-}
-
-flow jade() -> string {
-    return "139;193;174";
-}
-
-flow status_color(status: Status) -> string {
+flow status_color(palette: Palette, status: Status) -> string {
     return match status {
-        Status.Working => copper(),
-        Status.Complete => jade(),
-        Status.Blocked => "223;191;113",
-        Status.Failed => "224;140;146",
-        Status.Waiting => quiet(),
+        Status.Working => palette.copper,
+        Status.Complete => palette.jade,
+        Status.Blocked => palette.blocked,
+        Status.Failed => palette.failed,
+        Status.Waiting => palette.quiet,
     };
 }
 
@@ -157,6 +123,7 @@ flow key(at: Point) -> string {
 }
 
 type Painter = {
+    palette: Palette,
     text: TextBuilder
 };
 
@@ -175,12 +142,12 @@ impl Painter {
         y: usize,
         text: string,
         color: string,
-        surface: string = base(),
+        surface: string = "49",
         bold: bool = false
     ) -> unit {
         self.append(
             escape() + from_usize(y) + ";" + from_usize(x) + "H"
-                + escape() + "0;38;2;" + color + ";48;2;" + surface + "m"
+                + escape() + "0;" + color + ";" + surface + "m"
                 + (if bold {
                 escape() + "1m"
             } else {
@@ -193,7 +160,7 @@ impl Painter {
         let line = pad_end("", width, ' ');
         var row: usize = 0;
         while row < height {
-            self.put(x, y + row, line, ink(), surface);
+            self.put(x, y + row, line, self.palette.ink, surface);
             row = row + 1;
         }
     }
@@ -437,58 +404,61 @@ flow add_route(grid: Map<string, Wire>, points: Array<Point>) -> Map<string, Wir
 
 flow header(input: Painter, state: Dashboard, size: Size) -> Painter {
     var painter = input;
-    painter.put(1, 1, "▛▀▜", copper());
-    painter.put(1, 2, "▙ ▟", copper());
-    painter.put(7, 1, "n o m o", ink(), base(), true);
-    painter.put(7, 3, "N O C T U R N E", quiet());
-    painter.put(34, 1, clipped(state.project, size.columns - 58), ink());
-    painter.put(34, 3, clipped(state.title, size.columns - 52), secondary());
+    let palette = input.palette;
+    painter.put(1, 1, "▛▀▜", palette.copper);
+    painter.put(1, 2, "▙ ▟", palette.copper);
+    painter.put(7, 1, "n o m o", palette.ink, "49", true);
+    painter.put(7, 3, "N O C T U R N E", palette.quiet);
+    painter.put(34, 1, clipped(state.project, size.columns - 58), palette.ink);
+    painter.put(34, 3, clipped(state.title, size.columns - 52), palette.secondary);
     painter.put(size.columns - 14, 1, if state.demo {
         "◇  DEMO SESSION"
     } else {
         "◇  LIVE SESSION"
-    }, copper());
-    painter.put(size.columns - 14, 3, "AGENT WORKSPACE", quiet());
-    painter.horizontal(1, 5, size.columns, rule());
+    }, palette.copper);
+    painter.put(size.columns - 14, 3, "AGENT WORKSPACE", palette.quiet);
+    painter.horizontal(1, 5, size.columns, palette.rule);
     return painter;
 }
 
 flow sidebar_agent(input: Painter, item: Agent, index: usize, chosen: bool) -> Painter {
     var painter = input;
+    let palette = input.palette;
     let y = 19 + index * 3;
     let surface = if chosen {
-        selected_surface()
+        palette.selected
     } else {
-        base()
+        "49"
     };
     if chosen {
         painter.fill(1, y - 1, 26, 3, surface);
-        painter.put(1, y, "▎", copper(), surface);
+        painter.put(1, y, "▎", palette.copper, surface);
     }
-    painter.put(2, y, number(index + 1), quiet(), surface);
+    painter.put(2, y, number(index + 1), palette.quiet, surface);
     painter.put(6, y, clipped(item.label, 17), if chosen {
-        ink()
+        palette.ink
     } else {
-        secondary()
+        palette.secondary
     }, surface, chosen);
-    painter.put(25, y, status_glyph(item.status), status_color(item.status), surface);
-    painter.put(6, y + 1, status_text(item.status), status_color(item.status), surface);
+    painter.put(25, y, status_glyph(item.status), status_color(palette, item.status), surface);
+    painter.put(6, y + 1, status_text(item.status), status_color(palette, item.status), surface);
     return painter;
 }
 
 flow sidebar(input: Painter, state: Dashboard, size: Size, selected: string) -> Painter {
     var painter = input;
-    painter.put(2, 8, "01   MISSION", quiet());
-    painter.put(2, 10, clipped(state.project, 25), ink());
-    painter.put(2, 12, clipped(state.title, 25), secondary());
-    painter.put(2, 16, "ENSEMBLE", quiet());
-    painter.put(24, 16, number(state.agents.len()), copper());
+    let palette = input.palette;
+    painter.put(2, 8, "01   MISSION", palette.quiet);
+    painter.put(2, 10, clipped(state.project, 25), palette.ink);
+    painter.put(2, 12, clipped(state.title, 25), palette.secondary);
+    painter.put(2, 16, "ENSEMBLE", palette.quiet);
+    painter.put(24, 16, number(state.agents.len()), palette.copper);
     let activity_y = size.rows - 8;
     let capacity = (activity_y - 18) / 3;
     for (index, item) in state.agents.iter().take(capacity).enumerate() {
         painter = sidebar_agent(painter, item, index, item.id == selected);
     }
-    painter.put(2, activity_y, "LAST SIGNALS", quiet());
+    painter.put(2, activity_y, "LAST SIGNALS", palette.quiet);
     let skip = if state.activity.len() > 2 {
         state.activity.len() - 2
     } else {
@@ -496,43 +466,44 @@ flow sidebar(input: Painter, state: Dashboard, size: Size, selected: string) -> 
     };
     for (index, item) in state.activity.iter().skip(skip).enumerate() {
         let y = activity_y + 2 + index * 2;
-        painter.put(2, y, clipped(item.time, 5), quiet());
-        painter.put(8, y, clipped(item.text, 19), secondary());
+        painter.put(2, y, clipped(item.time, 5), palette.quiet);
+        painter.put(8, y, clipped(item.text, 19), palette.secondary);
     }
-    painter.vertical(29, 8, size.rows - 11, rule());
+    painter.vertical(29, 8, size.rows - 11, palette.rule);
     return painter;
 }
 
 flow draw_card(input: Painter, card: Card, selected: string) -> Painter {
     var painter = input;
+    let palette = input.palette;
     let chosen = card.value.id == selected;
     let surface = if chosen {
-        selected_surface()
+        palette.selected
     } else {
-        panel()
+        palette.panel
     };
     let accent = if chosen {
-        copper()
+        palette.copper
     } else {
-        rule()
+        palette.rule
     };
     painter.fill(card.at.x, card.at.y, card.width, 6, surface);
     painter.put(card.at.x, card.at.y, "╶──", accent, surface);
-    painter.put(card.at.x + card.width - 3, card.at.y, number(card.ordinal), quiet(), surface);
+    painter.put(card.at.x + card.width - 3, card.at.y, number(card.ordinal), palette.quiet, surface);
     painter.put(
         card.at.x + 2,
         card.at.y + 1,
         clipped(card.value.label, card.width - 4),
-        ink(),
+        palette.ink,
         surface,
         chosen
     );
-    painter.put(card.at.x + 2, card.at.y + 2, clipped(card.value.model, card.width - 4), quiet(), surface);
+    painter.put(card.at.x + 2, card.at.y + 2, clipped(card.value.model, card.width - 4), palette.quiet, surface);
     painter.put(
         card.at.x + 2,
         card.at.y + 3,
         status_glyph(card.value.status),
-        status_color(card.value.status),
+        status_color(palette, card.value.status),
         surface
     );
     painter.put(
@@ -540,23 +511,23 @@ flow draw_card(input: Painter, card: Card, selected: string) -> Painter {
         card.at.y
             + 3,
         clipped(status_text(card.value.status), card.width - 5),
-        status_color(card.value.status),
+        status_color(palette, card.value.status),
         surface
     );
     match card.value.context_percent {
         Some(value) => {
             let maximum = card.width - 14;
             let filled = maximum * value / 100;
-            painter.put(card.at.x + 2, card.at.y + 4, "ctx", quiet(), surface);
-            painter.put(card.at.x + 6, card.at.y + 4, pad_end("", maximum, '━'), rule(), surface);
+            painter.put(card.at.x + 2, card.at.y + 4, "ctx", palette.quiet, surface);
+            painter.put(card.at.x + 6, card.at.y + 4, pad_end("", maximum, '━'), palette.rule, surface);
             painter.put(
                 card.at.x + 6,
                 card.at.y + 4,
                 pad_end("", filled, '━'),
                 if chosen {
-                    copper()
+                    palette.copper
                 } else {
-                    jade()
+                    palette.jade
                 },
                 surface
             );
@@ -564,12 +535,12 @@ flow draw_card(input: Painter, card: Card, selected: string) -> Painter {
                 card.at.x + card.width - 6,
                 card.at.y + 4,
                 from_usize(value) + "%",
-                secondary(),
+                palette.secondary,
                 surface
             );
         },
         None() => {
-            painter.put(card.at.x + 2, card.at.y + 4, "context  —", quiet(), surface);
+            painter.put(card.at.x + 2, card.at.y + 4, "context  —", palette.quiet, surface);
         },
     }
     return painter;
@@ -577,57 +548,59 @@ flow draw_card(input: Painter, card: Card, selected: string) -> Painter {
 
 flow dossier(input: Painter, state: Dashboard, size: Size, selected: string) -> Painter {
     var painter = input;
+    let palette = input.palette;
     let top = size.rows - 11;
     let split = 34 + (size.columns - 33) / 2;
     let left_width = split - 37;
-    painter.horizontal(34, top - 1, size.columns - 33, rule());
-    painter.put(34, top + 1, "03   IN FOCUS", quiet());
-    painter.put(split + 3, top + 1, "RECENT OUTPUT", quiet());
-    painter.vertical(split, top + 3, 6, rule());
+    painter.horizontal(34, top - 1, size.columns - 33, palette.rule);
+    painter.put(34, top + 1, "03   IN FOCUS", palette.quiet);
+    painter.put(split + 3, top + 1, "RECENT OUTPUT", palette.quiet);
+    painter.vertical(split, top + 3, 6, palette.rule);
     match state.agents.iter().find(item => item.id == selected) {
         Some(item) => {
-            painter.put(34, top + 3, clipped(item.label, left_width), ink(), base(), true);
-            painter.put(34, top + 5, clipped(item.task, left_width), secondary());
-            painter.put(34, top + 7, clipped(item.branch, left_width), copper());
+            painter.put(34, top + 3, clipped(item.label, left_width), palette.ink, "49", true);
+            painter.put(34, top + 5, clipped(item.task, left_width), palette.secondary);
+            painter.put(34, top + 7, clipped(item.branch, left_width), palette.copper);
             for (index, line) in item.output.iter().take(3).enumerate() {
-                painter.put(split + 3, top + 3 + index * 2, "›", copper());
+                painter.put(split + 3, top + 3 + index * 2, "›", palette.copper);
                 painter.put(
                     split + 5,
                     top + 3 + index * 2,
                     clipped(line, size.columns - split - 4),
-                    secondary()
+                    palette.secondary
                 );
             }
         },
         None() => {
-            painter.put(34, top + 4, "Select an agent to inspect its work.", secondary());
+            painter.put(34, top + 4, "Select an agent to inspect its work.", palette.secondary);
         },
     }
     return painter;
 }
 
-public flow compose(state: Dashboard, size: Size, selected: string, interactive: bool = false) -> Scene {
+public flow compose(state: Dashboard, size: Size, selected: string, palette: Palette, interactive: bool = false) -> Scene {
     if size.columns < 100 || size.rows < 44 {
-        return compact(state, size, selected);
+        return compact(state, size, selected, palette);
     }
     var painter = Painter {
+        palette,
         text = TextBuilder.new()
     };
-    painter.append(escape() + "48;2;" + base() + "m" + escape() + "2J");
+    painter.append(escape() + "0;49m" + escape() + "2J");
     painter = header(painter, state, size);
     painter = sidebar(painter, state, size, "");
-    painter.put(34, 8, "02   CONSTELLATION", quiet());
+    painter.put(34, 8, "02   CONSTELLATION", palette.quiet);
     let active = state.agents.retain(item => match item.status {
         Status.Working => true,
         _ => false
     }).len();
-    painter.put(size.columns - 14, 8, number(active) + " WORKING / " + number(state.agents.len()), copper());
+    painter.put(size.columns - 14, 8, number(active) + " WORKING / " + number(state.agents.len()), palette.copper);
     let detail_y = size.rows - 11;
     var y: usize = 11;
     while y < detail_y - 3 {
         var x: usize = 35;
         while x <= size.columns {
-            painter.put(x, y, "·", "31;44;50");
+            painter.put(x, y, "·", palette.grid);
             x = x + 6;
         }
         y = y + 2;
@@ -654,7 +627,7 @@ public flow compose(state: Dashboard, size: Size, selected: string, interactive:
         }
     }
     for wire in grid.values() {
-        painter.put(wire.at.x, wire.at.y, wire_glyph(wire), rule());
+        painter.put(wire.at.x, wire.at.y, wire_glyph(wire), palette.rule);
     }
     let trails = moving.iter().enumerate().map(
         pair => {
@@ -671,21 +644,21 @@ public flow compose(state: Dashboard, size: Size, selected: string, interactive:
     for card in visible {
         painter = draw_card(painter, card, "");
     }
-    painter.put(34, detail_y - 2, "◇ complete   ● working   ○ waiting", quiet());
+    painter.put(34, detail_y - 2, "◇ complete   ● working   ○ waiting", palette.quiet);
     if visible.len() < state.agents.len() {
         painter.put(
             size.columns - 20,
             detail_y - 2,
             "+" + from_usize(state.agents.len() - visible.len()) + " outside viewport",
-            secondary()
+            palette.secondary
         );
     }
-    painter.horizontal(1, size.rows - 1, size.columns, rule());
+    painter.horizontal(1, size.rows - 1, size.columns, palette.rule);
     painter.put(1, size.rows, if interactive {
         "LIVE"
     } else {
         "PREVIEW"
-    }, copper());
+    }, palette.copper);
     painter.put(
         13,
         size.rows,
@@ -696,11 +669,12 @@ public flow compose(state: Dashboard, size: Size, selected: string, interactive:
         } else {
             "--agent ID  select    --columns / --rows  viewport"
         },
-        quiet()
+        palette.quiet
     );
-    painter.put(size.columns - 12, size.rows, "NOCTURNE / 01", secondary());
+    painter.put(size.columns - 12, size.rows, "NOCTURNE / 01", palette.secondary);
     return focus(
         Scene {
+            palette,
             background = "",
             canvas = painter.text.build(),
             visible,
@@ -721,13 +695,15 @@ public flow select(scene: Scene, state: Dashboard, size: Size, selected: string)
         return scene;
     }
     if !scene.visible.iter().any(card => card.value.id == selected) {
-        return compose(state, size, selected, true);
+        return compose(state, size, selected, scene.palette, true);
     }
     return focus(scene, state, size, selected);
 }
 
 flow focus(scene: Scene, state: Dashboard, size: Size, selected: string) -> Scene {
+    let palette = scene.palette;
     var painter = Painter {
+        palette,
         text = TextBuilder.new()
     };
     painter.append(scene.canvas);
@@ -753,9 +729,9 @@ flow focus(scene: Scene, state: Dashboard, size: Size, selected: string) -> Scen
                         y = card.at.y + 3
                     },
                     surface = if card.value.id == selected {
-                        selected_surface()
+                        palette.selected
                     } else {
-                        panel()
+                        palette.panel
                     },
                     phase = card.ordinal * 3,
                 }
@@ -774,7 +750,9 @@ flow head(trail: Trail, tick: usize) -> usize {
 }
 
 public flow animate(scene: Scene, tick: usize) -> string {
+    let palette = scene.palette;
     var painter = Painter {
+        palette,
         text = TextBuilder.new()
     };
     // Restore all trails before painting any new particles, including crossings.
@@ -785,7 +763,7 @@ public flow animate(scene: Scene, tick: usize) -> string {
                 if previous >= offset {
                     match trail.cells.get(previous - offset) {
                         Some(cell) => {
-                            painter.put(cell.at.x, cell.at.y, cell.glyph, rule());
+                            painter.put(cell.at.x, cell.at.y, cell.glyph, palette.rule);
                         },
                         None() => (),
                     }
@@ -799,11 +777,7 @@ public flow animate(scene: Scene, tick: usize) -> string {
             if current >= offset {
                 match trail.cells.get(current - offset) {
                     Some(cell) => {
-                        let color = match offset {
-                            0 => "242;207;165",
-                            1 => "174;136;102",
-                            _ => "101;91;76"
-                        };
+                        let color = palette.trail.get(offset).unwrap();
                         painter.put(cell.at.x, cell.at.y, if offset == 0 {
                             "•"
                         } else {
@@ -815,16 +789,6 @@ public flow animate(scene: Scene, tick: usize) -> string {
             }
         }
     }
-    let breath = [
-        "113;100;80",
-        "133;113;87",
-        "155;128;95",
-        "179;146;106",
-        "202;162;118",
-        "224;180;137",
-        "239;199;157",
-        "245;211;177"
-    ];
     for pulse in scene.pulses {
         let phase = (tick + pulse.phase) % 32;
         let level = if phase < 16 {
@@ -832,20 +796,22 @@ public flow animate(scene: Scene, tick: usize) -> string {
         } else {
             (31 - phase) / 2
         };
-        painter.put(pulse.at.x, pulse.at.y, "●", breath.get(level).unwrap(), pulse.surface);
+        painter.put(pulse.at.x, pulse.at.y, "●", palette.breath.get(level).unwrap(), pulse.surface);
     }
     return painter.text.build();
 }
 
-flow compact(state: Dashboard, size: Size, selected: string) -> Scene {
+flow compact(state: Dashboard, size: Size, selected: string, palette: Palette) -> Scene {
     var painter = Painter {
+        palette,
         text = TextBuilder.new()
     };
-    painter.append(escape() + "48;2;" + base() + "m" + escape() + "2J");
+    painter.append(escape() + "0;49m" + escape() + "2J");
     var pulses: Array<Pulse> = [];
     if size.columns < 64 || size.rows < 18 {
-        painter.put(1, 1, clipped("NOMO · enlarge terminal to 64 × 18", size.columns), copper());
+        painter.put(1, 1, clipped("NOMO · enlarge terminal to 64 × 18", size.columns), palette.copper);
         return Scene {
+            palette,
             background = painter.text.build(),
             canvas = "",
             visible = [],
@@ -854,9 +820,9 @@ flow compact(state: Dashboard, size: Size, selected: string) -> Scene {
             selected,
         };
     }
-    painter.put(1, 1, "n o m o", copper(), base(), true);
-    painter.put(23, 1, clipped(state.project, size.columns - 25), ink());
-    painter.vertical(20, 3, size.rows - 3, rule());
+    painter.put(1, 1, "n o m o", palette.copper, "49", true);
+    painter.put(23, 1, clipped(state.project, size.columns - 25), palette.ink);
+    painter.vertical(20, 3, size.rows - 3, palette.rule);
     let capacity = (size.rows - 4) / 2;
     let focus = state.agents.iter().position(item => item.id == selected).unwrap_or(0);
     let first = if focus >= capacity {
@@ -866,25 +832,25 @@ flow compact(state: Dashboard, size: Size, selected: string) -> Scene {
     };
     for (index, item) in state.agents.iter().enumerate().skip(first).take(capacity) {
         let y = 4 + (index - first) * 2;
-        painter.put(1, y, status_glyph(item.status), status_color(item.status));
+        painter.put(1, y, status_glyph(item.status), status_color(palette, item.status));
         painter.put(4, y, clipped(item.label, 15), if item.id == selected {
-            copper()
+            palette.copper
         } else {
-            secondary()
+            palette.secondary
         });
     }
     match state.agents.iter().find(item => item.id == selected) {
         Some(item) => {
-            painter.put(23, 4, status_glyph(item.status), status_color(item.status));
+            painter.put(23, 4, status_glyph(item.status), status_color(palette, item.status));
             painter.put(
                 26,
                 4,
                 clipped(item.label + " / " + status_text(item.status), size.columns - 25),
-                ink()
+                palette.ink
             );
-            painter.put(23, 6, clipped(item.task, size.columns - 22), secondary());
-            painter.put(23, 8, clipped(item.model, size.columns - 22), quiet());
-            painter.horizontal(23, 10, size.columns - 22, rule());
+            painter.put(23, 6, clipped(item.task, size.columns - 22), palette.secondary);
+            painter.put(23, 8, clipped(item.model, size.columns - 22), palette.quiet);
+            painter.horizontal(23, 10, size.columns - 22, palette.rule);
             let shown = size.rows - 12;
             let skip = if item.output.len() > shown {
                 item.output.len() - shown
@@ -892,7 +858,7 @@ flow compact(state: Dashboard, size: Size, selected: string) -> Scene {
                 0
             };
             for (index, line) in item.output.iter().skip(skip).enumerate() {
-                painter.put(23, 12 + index, clipped(line, size.columns - 22), secondary());
+                painter.put(23, 12 + index, clipped(line, size.columns - 22), palette.secondary);
             }
             if item.status == Status.Working {
                 pulses = [Pulse {
@@ -900,7 +866,7 @@ flow compact(state: Dashboard, size: Size, selected: string) -> Scene {
                         x = 23,
                         y = 4
                     },
-                    surface = base(),
+                    surface = "49",
                     phase = 0
                 }];
             }
@@ -918,9 +884,10 @@ flow compact(state: Dashboard, size: Size, selected: string) -> Scene {
             },
             size.columns
         ),
-        quiet()
+        palette.quiet
     );
     return Scene {
+        palette,
         background = painter.text.build(),
         canvas = "",
         visible = [],
@@ -930,11 +897,12 @@ flow compact(state: Dashboard, size: Size, selected: string) -> Scene {
     };
 }
 
-public flow help(size: Size) -> string {
+public flow help(size: Size, palette: Palette) -> string {
     if size.columns < 64 || size.rows < 18 {
         return "";
     }
     var painter = Painter {
+        palette,
         text = TextBuilder.new()
     };
     let width = if size.columns > 70 {
@@ -942,7 +910,7 @@ public flow help(size: Size) -> string {
     } else {
         size.columns - 4
     };
-    painter.fill(3, 3, width, 12, selected_surface());
+    painter.fill(3, 3, width, 12, palette.selected);
     let lines = [
         "NOCTURNE / KEYBOARD",
         "",
@@ -956,7 +924,7 @@ public flow help(size: Size) -> string {
         "Agent state changes only with application events."
     ];
     for (index, line) in lines.iter().enumerate() {
-        painter.put(5, 4 + index, clipped(line, width - 4), ink(), selected_surface());
+        painter.put(5, 4 + index, clipped(line, width - 4), palette.ink, palette.selected);
     }
     return painter.text.build();
 }
@@ -990,15 +958,17 @@ public flow conversation(
     right: string,
     status: string,
     scroll: usize,
-    tick: usize
+    tick: usize,
+    palette: Palette
 ) -> string {
     if size.columns < 64 || size.rows < 18 {
-        return compact(state, size, "nomo").background;
+        return compact(state, size, "nomo", palette).background;
     }
     var painter = Painter {
+        palette,
         text = TextBuilder.new()
     };
-    painter.append(escape() + "48;2;" + base() + "m" + escape() + "2J");
+    painter.append(escape() + "0;49m" + escape() + "2J");
     let full = size.columns >= 100 && size.rows >= 44;
     let x: usize = if full {
         34
@@ -1013,16 +983,16 @@ public flow conversation(
     if full {
         painter = header(painter, state, size);
         painter = sidebar(painter, state, size, "nomo");
-        painter.put(x, 8, "02   CONVERSATION", quiet());
+        painter.put(x, 8, "02   CONVERSATION", palette.quiet);
     } else {
-        painter.put(1, 1, "n o m o", copper(), base(), true);
-        painter.put(x, 1, clipped(state.project, size.columns - x - 1), ink());
-        painter.vertical(20, 3, size.rows - 3, rule());
-        painter.put(1, 4, "Nomo", ink());
-        painter.put(1, 6, "native session", quiet());
-        painter.put(1, 9, "tab · topology", copper());
-        painter.put(1, 11, "/sessions", secondary());
-        painter.put(1, 13, "/history", secondary());
+        painter.put(1, 1, "n o m o", palette.copper, "49", true);
+        painter.put(x, 1, clipped(state.project, size.columns - x - 1), palette.ink);
+        painter.vertical(20, 3, size.rows - 3, palette.rule);
+        painter.put(1, 4, "Nomo", palette.ink);
+        painter.put(1, 6, "native session", palette.quiet);
+        painter.put(1, 9, "tab · topology", palette.copper);
+        painter.put(1, 11, "/sessions", palette.secondary);
+        painter.put(1, 13, "/history", palette.secondary);
     }
     let width = size.columns - x + 1;
     let capacity = size.rows - top - 5;
@@ -1040,20 +1010,20 @@ public flow conversation(
     };
     for (index, line) in rows.iter().skip(start).take(end - start).enumerate() {
         let color = if std.text.starts_with(line, "[ERROR") {
-            "224;140;146"
+            palette.failed
         }
         else if std.text.starts_with(line, "[SESSION]") {
-            jade()
+            palette.jade
         }
         else if std.text.contains(line, "approve") {
-            copper()
+            palette.copper
         } else {
-            ink()
+            palette.ink
         };
         painter.put(x, top + index, line, color);
     }
-    painter.horizontal(x, size.rows - 5, width, rule());
-    painter.put(x, size.rows - 4, status, copper());
+    painter.horizontal(x, size.rows - 5, width, palette.rule);
+    painter.put(x, size.rows - 4, status, palette.copper);
     let before = plain(replace(left, "\n", " ↵ "));
     let caret = display_width(before).unwrap();
     let shown = if caret >= width {
@@ -1062,24 +1032,25 @@ public flow conversation(
         before
     };
     let draft = shown + "▏" + replace(right, "\n", " ↵ ");
-    painter.put(x, size.rows - 2, pad_end(clipped(draft, width), width, ' '), ink(), selected_surface());
+    painter.put(x, size.rows - 2, pad_end(clipped(draft, width), width, ' '), palette.ink, palette.selected);
     painter.put(
         1,
         size.rows,
         clipped("enter send   tab graph   pgup/dn history   Ctrl+C interrupt   Ctrl+Q quit", size.columns),
-        quiet()
+        palette.quiet
     );
-    return painter.text.build() + live_tick(size, tick);
+    return painter.text.build() + live_tick(size, tick, palette);
 }
 
-public flow live_tick(size: Size, tick: usize) -> string {
+public flow live_tick(size: Size, tick: usize, palette: Palette) -> string {
     if size.columns < 64 || size.rows < 18 {
         return "";
     }
     var painter = Painter {
+        palette,
         text = TextBuilder.new()
     };
     let symbols = ["·", "•", "●", "•"];
-    painter.put(size.columns, 1, symbols.get(tick / 3 % 4).unwrap(), copper());
+    painter.put(size.columns, 1, symbols.get(tick / 3 % 4).unwrap(), palette.copper);
     return painter.text.build();
 }

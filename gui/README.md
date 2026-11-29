@@ -22,6 +22,14 @@ rows, and panel dividers and input use the available width. Spacing is inside
 panels, without an outer frame margin. Resizing updates both the interface and
 the child PTY.
 
+Both the demo and real sessions use automatic colors. The canvas inherits the
+terminal profile’s background, including when the window is transparent. Nomo
+reads the background color with OSC 11 and picks light or dark text, card
+surfaces and animated link colors. A responding terminal is queried again while
+open, so changing its profile also updates the interface. Until a reply arrives,
+Nomo uses terminal palette colors and reverse video for selection. Snapshots and
+frame exports use that same fallback without querying the terminal.
+
 Enter a prompt directly, for example:
 
 ```text
@@ -92,13 +100,14 @@ It illustrates the design; native interaction is tested separately.
 
 ## Design and implementation
 
-Nocturne uses charcoal, warm ivory, copper focus and jade completion marks.
+Nocturne uses copper for focus and jade for completion in both light and dark palettes.
 The left panel contains the mission and agent index; the right panel alternates
 between the conversation and a directed topology with selected-agent details.
 Working links carry short light trails, and working nodes breathe. Waiting and
 complete nodes stay still. Motion never changes task facts or invents progress.
 
 - `state.es`: typed presentation state and event updates.
+- `theme.es`: terminal background detection and shared palettes.
 - `view.es`: layout, Unicode column clipping, conversation wrapping and animation.
 - `main.es`: native interactive demo and deterministic frame export.
 - `live.es`: Terminal input and a single native PTY collector for Nomo output.
@@ -146,8 +155,8 @@ python3 tests/gui_terminal_probe.py launcher   # /open approval and folder hando
 python3 tests/gui_terminal_probe.py interrupt  # launcher termination cleanup
 ```
 
-The test driver uses real terminal handles. Demo mode sends no capability
-replies and verifies that the VT profile emits no queries; live mode negotiates
+The test driver uses real terminal handles. Demo mode exercises light and dark background replies and verifies that the VT
+profile skips keyboard and mode probes. Live mode checks themed conversation and topology views and negotiates
 bracketed paste with the synthetic terminal. `live` opens a synthetic project, reads a Unicode file, answers a native
 command approval, selects a saved conversation, submits a multiline prompt to a
 local synthetic HTTP provider, exits, and starts a new process to read the saved
@@ -170,7 +179,7 @@ std 0.12.1 fixes the builder by sharing UTF-8 string fragments. Frames now use
 `TextBuilder` again and keep the cached graph layout. The pre-upgrade layout fix
 measured 74–87 ms through `gui/run --demo`; the 0.26.2 SDK measured **52–57 ms**
 using the fixed builder. On 0.26.4, the native terminal workflow measures
-**47–53 ms** and confirms zero demo capability queries. Complete results are recorded
+**47–53 ms** and confirmed zero demo keyboard or mode probes in that run. Complete results are recorded
 in [verification.json](verification.json). No mouse navigation was added.
 [Upstream performance report](https://github.com/etas-project/etas-core/issues/72).
 

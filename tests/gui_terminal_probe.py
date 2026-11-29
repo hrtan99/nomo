@@ -13,6 +13,10 @@ OUT = Path('/proof')
 CLI = '/home/nomo/.cargo/etas-0264-release/install/bin/etas'
 STAGES = {}
 PROMPT = '请只回复测试确认。\n不要修改文件。'
+BACKGROUND_QUERY = '\x1b]11;?\x1b\\'
+CANVAS_CLEAR = b'\x1b[0;49m\x1b[2J'
+LIGHT_INK = '38;2;37;43;47'
+DARK_INK = '38;2;228;225;214'
 ANSWER = 'GUI native conversation verified · 鹈鹕 café'
 
 
@@ -123,7 +127,14 @@ class Terminal:
 def demo():
     ui = Terminal('demo', 'interactive', ['--demo'])
     try:
+        ui.wait(BACKGROUND_QUERY)
         ui.wait('NOCTURNE / 01')
+        assert CANVAS_CLEAR in ui.data and b'\x1b[0;39;49m' in ui.data
+        at = ui.send(b'\x1b]11;rgb:ffff/fafa/f0f0\x07')
+        ui.wait('NOCTURNE / 01', at)
+        for style in [LIGHT_INK, '48;2;240;243;242', '38;2;121;137;145']:
+            ui.wait(style, at)
+
         latencies = []
         for key, marker in [(b'\x1b[B', 'Review persistence'), (b'\t', 'Compose a focused'),
                             (b'\x1b[A', 'Review persistence'), (b'1', 'Shape the reading')]:
@@ -138,7 +149,13 @@ def demo():
         for _ in range(5): ui.pump()
         before = len(ui.data)
         for _ in range(4): ui.pump()
-        assert len(ui.data) == before, 'paused demo continues writing frames'
+        assert not ui.data[before:].replace(BACKGROUND_QUERY.encode(), b''), 'paused demo continues writing frames'
+        # Switch the terminal profile while paused. Answer its next query.
+        ui.wait(BACKGROUND_QUERY, before, timeout=18)
+        at = ui.send(b'\x1b]11;rgb:10/18/20\x1b\\')
+        ui.wait('Waiting for engine', at)
+        for style in [DARK_INK, '48;2;20;26;30', '38;2;94;115;124']:
+            ui.wait(style, at)
         ui.send(' ')
         fcntl.ioctl(ui.slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
         os.kill(ui.process.pid, signal.SIGWINCH)
@@ -157,6 +174,16 @@ def live():
     ui = Terminal('live', 'live', ['--workspace', '/project'], environment)
     try:
         ui.wait('READY')
+        ui.wait(BACKGROUND_QUERY)
+        at = ui.send(b'\x1b]11;rgb:fff/fff/fff\x1b\\')
+        ui.wait(LIGHT_INK, at)
+        ui.wait('48;2;248;232;213', at)
+        assert CANVAS_CLEAR in ui.data[at:]
+        at = ui.send(b'\t')
+        ui.wait('CONSTELLATION', at)
+        ui.wait('48;2;248;232;213', at)
+        at = ui.send(b'\t')
+        ui.wait('READY', at)
         ui.command('/rename 鹈鹕 café', '[SESSION] native-0 · 鹈鹕 café')
         ui.command('/read note.txt', 'unicode-file: 鹈鹕 café')
         ui.wait('unicode-file: 鹈鹕 café')

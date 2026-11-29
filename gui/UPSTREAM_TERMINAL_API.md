@@ -8,6 +8,7 @@ The originally requested user-terminal capabilities landed in official Etas
 | --- | --- | --- |
 | Owned terminal and restoration | `std.terminal.open`, `close`, `std.resource.scope` | Capture/restore termios, alternate screen and negotiated terminal modes; scope cleanup |
 | Keyboard, paste, focus, resize | `read_event(session, Some(Duration))`, typed `TerminalEvent` | Decode terminal input, report size changes, park/wake pending readers |
+| Automatic theme | `write` an OSC 11 query, consume its reply via `TerminalEvent.Unknown(bytes)` | Deliver the complete terminal color report to the existing input reader |
 | Initial dimensions | `std.terminal.size` | Query the actual OS terminal |
 | Output | `std.terminal.write`, `flush` | Write to the owned terminal |
 | Unicode layout | `display_width`, `truncate_columns`, `slice_columns`, `expand_tabs`, grapheme iteration | Standard-library algorithms; no OS service |

@@ -1,6 +1,7 @@
 module gui.live;
 
 import gui.state.{Agent, Dashboard, Status};
+import gui.theme.{AutoTheme, Palette, palette};
 import gui.view.{Scene, Size, animate, compose};
 import std.command.{Command as ChildCommand, DefaultCommandSandbox, ExitStatus, PtyEvent, PtyHandle, PtySize, start_pty};
 import std.codec.text.{MalformedInput, utf8_decode, utf8_encode};
@@ -298,7 +299,7 @@ flow send(state: Session, child: PtyHandle) -> Session {
     );
 }
 
-flow render(state: Session, size: Size, tick: usize) -> string {
+flow render(state: Session, size: Size, tick: usize, colors: Palette) -> string {
     return gui.view.conversation(
         state.dashboard,
         size,
@@ -308,11 +309,14 @@ flow render(state: Session, size: Size, tick: usize) -> string {
         state.draft.right,
         label(state.input),
         state.scroll,
-        tick
+        tick,
+        colors
     );
 }
 
 flow interact(terminal: TerminalSession, child: PtyHandle, initial: Session, dimensions: PtySize) -> i32 {
+    var theme = AutoTheme.open(terminal);
+    var colors = palette(theme.appearance);
     var state = initial;
     var size = Size {
         columns = dimensions.cols,
@@ -320,7 +324,7 @@ flow interact(terminal: TerminalSession, child: PtyHandle, initial: Session, dim
     };
     var tick: usize = 0;
     var quitting = false;
-    std.terminal.write(terminal, utf8_encode(render(state, size, tick)));
+    std.terminal.write(terminal, utf8_encode(render(state, size, tick, colors)));
     var scene: Option<Scene> = None();
     while true {
         let incoming = perform Inbox.drain();
@@ -340,11 +344,20 @@ flow interact(terminal: TerminalSession, child: PtyHandle, initial: Session, dim
             }));
         }
         tick = tick + 1;
-        if !input.is_empty() {
-            redraw = true;
+        if input.is_empty() {
+            theme = theme.timeout(terminal);
         }
         for event in input {
             match event {
+                TerminalEvent.Unknown(data) => {
+                    let next = theme.observe(data);
+                    if next.appearance != theme.appearance {
+                        theme = next;
+                        colors = palette(theme.appearance);
+                        redraw = true;
+                    }
+                    continue;
+                },
                 TerminalEvent.Resize(value) => {
                     size = Size {
                         columns = value.cols,
@@ -494,19 +507,20 @@ flow interact(terminal: TerminalSession, child: PtyHandle, initial: Session, dim
                 },
                 _ => (),
             }
+            redraw = true;
         }
         if redraw {
             if state.graph {
-                let current = compose(state.dashboard, size, "nomo", true);
+                let current = compose(state.dashboard, size, "nomo", colors, true);
                 scene = Some(current);
                 std.terminal.write(terminal, utf8_encode(current.background + animate(current, tick)));
             } else {
-                std.terminal.write(terminal, utf8_encode(render(state, size, tick)));
+                std.terminal.write(terminal, utf8_encode(render(state, size, tick, colors)));
             }
         } else if state.graph {
             std.terminal.write(terminal, utf8_encode(animate(scene.unwrap(), tick)));
         } else if state.input == InputMode.Running || state.input == InputMode.Starting {
-            std.terminal.write(terminal, utf8_encode(gui.view.live_tick(size, tick)));
+            std.terminal.write(terminal, utf8_encode(gui.view.live_tick(size, tick, colors)));
         }
         std.terminal.flush(terminal);
     }

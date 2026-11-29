@@ -1,6 +1,7 @@
 module gui.main;
 
 import gui.state.{Activity, Agent, Dashboard, Link, Status};
+import gui.theme.{Appearance, AutoTheme, palette};
 import gui.live.run as run_live;
 import gui.view.{Size, animate, compose};
 import std.codec.text.utf8_encode;
@@ -229,7 +230,7 @@ public flow main(args: Array<string>) -> i32 ![Console, Error<IOError>, Error<In
         usage();
         return 0;
     }
-    let scene = compose(example(), config.size, config.selected);
+    let scene = compose(example(), config.size, config.selected, palette(Appearance.Terminal));
     let count = if config.export_frames {
         config.frames
     } else {
@@ -267,9 +268,10 @@ public flow interactive(args: Array<string>) -> i32 {
                 columns = dimensions.cols,
                 rows = dimensions.rows
             };
+            var theme = AutoTheme.open(terminal);
             let dashboard = example();
             var selected = dashboard.agents.iter().position(item => item.id == config.selected).unwrap();
-            var scene = compose(dashboard, size, config.selected, true);
+            var scene = compose(dashboard, size, config.selected, palette(theme.appearance), true);
             var tick: usize = 0;
             var paused = false;
             var focused = true;
@@ -284,10 +286,17 @@ public flow interactive(args: Array<string>) -> i32 {
                 var frame = false;
                 match event {
                     None() => {
+                        theme = theme.timeout(terminal);
                         if !paused && focused && !help {
                             tick = tick + 1;
                             frame = true;
                         }
+                    },
+                    Some(TerminalEvent.Unknown(data)) => {
+                        let next = theme.observe(data);
+                        relayout = next.appearance != theme.appearance;
+                        theme = next;
+                        redraw = relayout;
                     },
                     Some(TerminalEvent.Resize(value)) => {
                         size = Size {
@@ -363,14 +372,14 @@ public flow interactive(args: Array<string>) -> i32 {
                 if redraw {
                     let id = dashboard.agents.get(selected).unwrap().id;
                     scene = if relayout {
-                        compose(dashboard, size, id, true)
+                        compose(dashboard, size, id, palette(theme.appearance), true)
                     }
                     else {
                         gui.view.select(scene, dashboard, size, id)
                     };
                     std.terminal.write(terminal, utf8_encode(scene.background + animate(scene, tick)));
                     if help {
-                        std.terminal.write(terminal, utf8_encode(gui.view.help(size)));
+                        std.terminal.write(terminal, utf8_encode(gui.view.help(size, palette(theme.appearance))));
                     }
                 } else if frame {
                     std.terminal.write(terminal, utf8_encode(animate(scene, tick)));
