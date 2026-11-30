@@ -170,7 +170,7 @@ public flow main_run(args: Array<string>, mode: EntryMode) -> i32
     return ((application_run(args, mode) with input) with output) with interaction;
 }
 
-public flow application_run(args: Array<string>, mode: EntryMode) -> i32
+public flow application_run(args: Array<string>, mode: EntryMode, host: string = "") -> i32
 ![
     NativeInteraction,
     ApplicationRequests,
@@ -208,11 +208,12 @@ public flow application_run(args: Array<string>, mode: EntryMode) -> i32
     Error<BudgetExceeded>
 ] {
     let history = NativeHistory {};
-    let attempts = NativeAttempts {};
+    let attempts = NativeAttempts { host };
     let jobs = NativeJobs {};
     let guidance = ProjectInstructionFiles {};
     let output = ConsoleLines {};
     return terminal_scope(
+        attempts,
         () => {
             let application = Application<
                 NativeHistory,
@@ -272,6 +273,7 @@ effect TerminalLifetime {
 
 // The concrete composition owns tasks and live capabilities for this Host.
 flow terminal_scope(
+    attempts: NativeAttempts,
     body: () -> i32 ![
         NativeInteraction,
         ApplicationRequests,
@@ -358,7 +360,6 @@ flow terminal_scope(
                         let control = HostTerminalControl {};
                         let repository = NativeTerminals {};
                         let history = NativeHistory {};
-                        let attempts = NativeAttempts {};
                         let preview = ConsoleLines {};
                         var active: Array<LiveTerminal<PtyHandle>> = [];
                         var owned: Array<TerminalId> = [];

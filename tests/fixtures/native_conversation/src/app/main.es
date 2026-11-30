@@ -56,7 +56,7 @@ flow dispatched(history: NativeHistory, attempts: NativeAttempts, session: strin
 
 public flow main(args: Array<string>) -> i32 ![Memory, Console, Error<StorageError>, Error<MemoryConflict>, Error<IOError>, Error<IndexError>, Error<BudgetExceeded>] {
     let history = NativeHistory {};
-    let attempts = NativeAttempts {};
+    let attempts = NativeAttempts { host = "" };
     let saved = history.create("controller-workspace", "Controlled conversation");
     var request = "";
     var index: i32 = 0;

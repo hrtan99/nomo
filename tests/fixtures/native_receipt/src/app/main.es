@@ -53,7 +53,7 @@ impl InterruptedPublication ~ ResultPublication {
 
 flow main(args: Array<string>) -> i32 ![Memory, Console, Command.run<DefaultCommandSandbox>, Error<StorageError>, Error<MemoryConflict>, Error<IOError>, Error<IndexError>, Error<BudgetExceeded>] {
     let archive = NativeHistory {};
-    let repository = NativeAttempts {};
+    let repository = NativeAttempts { host = "" };
     if args[0] == "command-port" {
         let saved = archive.create("command-port", "Synthetic command port; no shell execution");
         let request = CommandRequest { program = "synthetic-no-shell", arguments = ["literal a", "café"], stdin = Some("stdin café\n") };

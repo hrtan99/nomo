@@ -32,8 +32,17 @@ public flow mouse(terminal: TerminalSession, enabled: bool) -> unit {
     std.terminal.write(terminal, utf8_encode(modes));
 }
 
-public flow open() -> TerminalSession {
-    let terminal = std.terminal.open();
+public flow open(launcher_screen: bool = false) -> TerminalSession {
+    let options = std.terminal.DefaultTerminalOptions;
+    let terminal = if launcher_screen {
+        // The workbench launcher keeps this screen through native line input and Host recovery.
+        std.terminal.open(options { modes = std.terminal.TerminalModes.Active {
+            raw = true, alternate_screen = std.terminal.FeatureRequest.Off, cursor_visible = false,
+            mouse = std.terminal.FeatureRequest.Off, mouse_mode = std.terminal.MouseMode.Buttons,
+            bracketed_paste = std.terminal.FeatureRequest.Prefer, focus = std.terminal.FeatureRequest.Prefer,
+            enhanced_keyboard = std.terminal.FeatureRequest.Prefer
+        } })
+    } else { std.terminal.open(options) };
     mouse(terminal, true);
     std.terminal.flush(terminal);
     return terminal;

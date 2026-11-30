@@ -93,8 +93,7 @@ public flow complete_attempt<R ~ AttemptRepository, P ~ ResultPublication, C ~ C
 }
 
 public flow report_phase<P ~ ResultPublication>(publication: P, value: ExecutionAttempt) -> string {
-    if value.phase == AttemptPhase.Completed && (value.kind == AttemptKind.Coding || value.kind == AttemptKind.Summary)
-        && publication.completed_role(value.session, value.result_event) == Some("error") {
+    if value.phase == AttemptPhase.Completed && value.result_event >= 0 && publication.completed_role(value.session, value.result_event) == Some("error") {
         return "failed";
     }
     return value.phase.wire();

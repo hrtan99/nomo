@@ -23,20 +23,64 @@ fi
     --cache "${NOMO_GUI_COMPILE_CACHE:-off}" --cache-root "$application_cache/compiler" \
     --profile-out "${NOMO_COMPILE_PROFILE_OUT:-$application_diagnostics/compile.profile.json}" \
     compile /workspace --flow "$application_flow" -o "$application_image" \
-    > "$application_diagnostics/compile.log" || {
+    > "$application_diagnostics/compile.log" 2>&1 || {
         application_status=$?
         cat "$application_diagnostics/compile.log" >&2
         exit "$application_status"
     }
 
-# The CLI writes native approval prompts to stderr. Keep those live, while
-# retaining its forced-shutdown trace dump in a private diagnostic file.
+# The live workbench lends its terminal reader to the official Host. Keep the
+# conversation screen while the Host reads the user's actual line of consent.
+application_live=0
+if [[ "$application_flow" == native_tui && -t 0 && -t 1 ]]; then
+    application_live=1
+    if [[ "${NOMO_WORKBENCH_SCREEN:-}" != held ]]; then
+        printf '\033[?1049h'
+        trap 'printf "\033[0m\033[?25h\033[?1049l"' EXIT
+    fi
+fi
+# Diagnostics and the current session belong to this invocation only.
 # Own and drain the relay before exiting so its final output cannot be lost.
 : > "$application_diagnostics/runtime.stderr.log"
-exec 3> >(awk -W interactive -v destination="$application_diagnostics/runtime.stderr.log" '
+exec 3> >(awk -W interactive -v live="$application_live" -v dir="$application_diagnostics" -v destination="$application_diagnostics/runtime.stderr.log" '
     {
         print >> destination
         fflush(destination)
+        if (live && /^NOMO_TUI_SESSION native-[0-9]+$/) {
+            print $2 > (dir "/active-session"); close(dir "/active-session"); next
+        }
+        if (live && $0 == "NOMO_TUI_REQUEST") {
+            print "submitted" > (dir "/interactive-request"); close(dir "/interactive-request"); next
+        }
+        if (live && /^Etas approval requested: /) {
+            gsub(/[[:cntrl:]]/, " ")
+            printf "\0338%s", $0
+            fflush(); next
+        }
+        if (live && $0 == "Type `yes` to approve:") {
+            printf "\0338\033[1B%s ", $0
+            fflush(); next
+        }
+        if (live && /^error\[[^]]+\]:/) {
+            diagnostic = $0
+            sub(/^error\[[^]]+\]: */, "", diagnostic)
+            if (diagnostic == "command policy approval was denied") {
+                print "command" > (dir "/denied-command"); close(dir "/denied-command")
+            }
+            if (diagnostic ~ /policy approval was denied$/)
+                notice = "Approval declined. The requested action was not authorized."
+            else if (diagnostic ~ /unhandled Error\[std\.fs\./)
+                notice = "The filesystem request failed. Check the path and its permissions."
+            else if ($0 ~ /^error\[analysis::(MissingCheckedFact|UnhandledEffectAction)\]:/ || diagnostic ~ /checked-HIR interpreter|TypeId\(/)
+                notice = "The runtime could not complete this request. Its technical details are in the launch diagnostics."
+            else {
+                gsub(/[[:cntrl:]]/, " ", diagnostic)
+                notice = substr(diagnostic, 1, 350)
+            }
+            print notice > (dir "/request-error"); close(dir "/request-error")
+            failed = 1
+        }
+        if (failed) next
         if (/^execution stopped waiting \(/) {
             print "[STOP   ] Interrupted. Reopen the project to inspect unfinished work. Diagnostics saved."
             fflush()

@@ -88,11 +88,11 @@ Nomo uses terminal palette colors and reverse video for selection. Snapshots and
 frame exports use that same fallback without querying the terminal.
 
 The conversation shows saved **You** and **Nomo** turns when you open or resume
-a session. Type a prompt in the bottom composer. Before an operation requiring native policy or approval, the TUI releases
-its raw terminal and restores the ordinary screen. The operation preview and
-native Host approval appear there; type the requested answer. The TUI resumes
-after the operation. Only one reader owns terminal input at a time. Model replies appear after the
-turn completes.
+a session. Type a prompt in the bottom composer. An operation that requires approval opens
+an **Approval requested** panel inside this conversation. Review the operation, then type
+`yes` or `no` and press Enter at the native prompt. Long previews use Enter or Page Down
+to advance, Page Up to go back and Esc to jump to the answer. Etas reads the answer directly.
+Declining stops the requested action and shows **Request stopped** in the conversation.
 
 The **Model** button above the prompt shows this conversation’s model. Click it, press **Ctrl+P**, or type
 `/model` to open the picker. Type part of a name to filter, then press **Enter**
@@ -139,8 +139,7 @@ Nomo's existing slash commands work in the same input field:
 
 `/resume` opens the native conversation selector; enter its number or ID.
 `/open` uses Nomo's project picker and restarts the interface in the chosen folder.
-Read the operation preview and native approval in the restored terminal, then enter
-its requested answer. The GUI never generates approval answers.
+Read the operation preview in the conversation, then enter your decision at the native prompt.
 
 | Input | Action |
 | --- | --- |
@@ -233,8 +232,8 @@ like Ctrl+Q; it does not currently offer a separate cancel-turn-and-stay-open ac
 External SIGINT/SIGTERM requests process-level cooperative shutdown and returns
 130/143. Acceptance records identify key events and external signals separately.
 
-Runtime stderr is retained privately in `runtime.stderr.log`. Native approvals and
-ordinary errors remain visible immediately. Forced cancellation keeps its full
+Runtime stderr is retained privately in `runtime.stderr.log`. The conversation shows
+native approvals and request errors. Forced cancellation keeps its full
 structured report in the diagnostic files and displays a short `[STOP]` message.
 The CLI behavior is reported in [etas #92](https://github.com/etas-project/etas/issues/92).
 If an older process left mouse reporting active in the shell, press Ctrl+C to
@@ -263,9 +262,14 @@ send a new message. If compaction fails, Nomo keeps the previous summary.
 
 Etas 0.27.5 reports transport errors to the application without the HTTP status.
 The private runtime trace records the status when the service provided one.
-Some malformed HTTP 200 envelopes, including an empty choices array with valid
-usage, can still terminate this SDK. Reopen the session to inspect the unfinished
-run in that case. [Upstream issue](https://github.com/etas-project/etas-interpreter/issues/129)
+Some malformed HTTP 200 envelopes and native policy denials terminate the interpreter.
+The workbench launcher reopens the same conversation and records the failure there.
+The interrupted model turn is marked failed when its dispatch belongs to that Host.
+Earlier tool actions retain their own receipts. The launcher resumes at the prompt
+without replaying the request. If the workspace itself cannot reopen, its error screen
+shows the diagnostic directory. Type `r` and press Enter to reopen, or press Enter to quit.
+[Upstream approval handling](https://github.com/etas-project/etas-interpreter/issues/130) ·
+[Upstream model error](https://github.com/etas-project/etas-interpreter/issues/129)
 
 The real entry currently displays **one Nomo coding agent**. Its state follows
 observed application input, approval and process completion. It does not invent
@@ -339,9 +343,9 @@ flowchart LR
 Two cooperative tasks share the same Host: one owns the terminal and another
 runs the application. Requests, snapshots and completion are typed values, passed
 through Handlers. Before a native approved operation the application asks for
-terminal handoff and waits for acknowledgement; the UI stops reading and closes
-its terminal. Afterward the Host yields ownership back and the UI reopens and
-redraws. Native policy still decides whether approval is required.
+terminal handoff and waits for acknowledgement. The UI draws the operation preview
+and releases raw input. The launcher keeps the conversation screen visible while
+the Host reads its native approval. The UI then reacquires input and redraws.
 
 The renderer uses std 0.12 display-width and grapheme APIs. Input bursts are
 drained before rendering; typing repaints only the composer. Animation uses
@@ -366,6 +370,7 @@ python3 tests/gui_terminal_probe.py demo
 python3 tests/gui_terminal_probe.py live
 python3 tests/gui_terminal_probe.py latency   # long-history switch, prompt echo and Thinking frames
 python3 tests/gui_terminal_probe.py tool      # asynchronous input and native model-tool approval
+python3 tests/gui_terminal_probe.py approval  # decline a model change and a tool call, then continue the same conversation
 python3 tests/gui_terminal_probe.py recovery  # model errors, next prompt and restored history
 python3 tests/gui_terminal_probe.py models    # model switching and readable text envelopes
 python3 tests/gui_terminal_probe.py startup   # old source, cold image, warm image and actual launcher

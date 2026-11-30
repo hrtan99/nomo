@@ -170,25 +170,16 @@ flow option(args: Array<string>, name: string, fallback: string) -> string {
     };
 }
 
-// These public display settings belong to the GUI, not the native application.
-public flow application_args(args: Array<string>) -> Array<string> {
-    var result: Array<string> = [];
-    var at: usize = 0;
-    while at < args.len() {
-        let value = args.get(at).unwrap();
-        if value == "--gui-model" || value == "--gui-service" || value == "--gui-models" || value == "--gui-utc-offset" || value == "--gui-default-model" || value == "--gui-override" {
-            at = at + 2;
-        } else {
-            result = result.push(value);
-            at = at + 1;
-        }
-    }
-    return result;
+// The launcher appends its own settings after the application argv.
+public flow split_launch(args: Array<string>) -> (Array<string>, Array<string>) {
+    let end = args.iter().enumerate().filter_map(pair => {
+        let (index, value) = pair;
+        return if value == "--gui-settings" && args.get(index + 1) == Some("--gui-model") { Some(index) } else { None() };
+    }).last().unwrap_or(args.len());
+    return (args.iter().take(end).collect(), args.iter().skip(end + 1).collect());
 }
 
-flow initial(args: Array<string>, draft: Draft) -> Session {
-    let index = args.iter().position(item => item == "--workspace").unwrap();
-    let project = args.get(index + 1).unwrap();
+flow initial(project: string, args: Array<string>, draft: Draft) -> Session {
     let desk = nomo.adapters.tui.workspace.empty();
     let model = option(args, "--gui-model", "MiniMax-M3.1-Flash");
     let service = option(args, "--gui-service", "https://api.minimax.cn/v1");
@@ -309,7 +300,8 @@ flow append_output(state: Session, text: string) -> Session {
 
 flow turn(entry: nomo.application.conversation.ports.TranscriptMessage) -> nomo.adapters.tui.workspace.Turn {
     let item = entry.message;
-    return nomo.adapters.tui.workspace.Turn { sent_at = entry.sent_at, id = std.text.parse_usize(item.id).unwrap(), role = item.role,
+    return nomo.adapters.tui.workspace.Turn { sent_at = entry.sent_at, id = std.text.parse_usize(item.id).unwrap(),
+        role = if item.role == "error" && item.name == "operation" { "operation_error" } else { item.role },
         text = item.text, elapsed = None() };
 }
 
@@ -420,6 +412,7 @@ flow dispatch<S ~ WorkbenchStore>(state: Session, desk: Desk, action: Action, st
     let next = state { desk, scroll = if desk.pane != state.desk.pane { 0 } else { state.scroll } };
     return match request {
         Some(value) => {
+            std.io.eprintln("NOMO_TUI_REQUEST");
             perform InterfaceInbox.submit(value);
             observed(next {
                 desk = desk { pane = Pane.Chat },
@@ -462,8 +455,31 @@ effect InterfaceLifetime {
     action close(state: Session) -> Session;
 }
 
+flow review(terminal: TerminalSession, lines: Array<string>, size: Size, colors: Palette) -> bool {
+    let rows = nomo.adapters.tui.view.approval_rows(lines, size);
+    let capacity = if size.rows > 10 { size.rows - 9 } else { 1 };
+    var first: usize = 0;
+    while true {
+        std.terminal.write(terminal, nomo.adapters.tui.view.approval_panel(rows, first, capacity, size, colors).utf8);
+        std.terminal.flush(terminal);
+        if first + capacity >= rows.len() { return true; }
+        match std.terminal.read_event(terminal) {
+            Some(TerminalEvent.Key(key)) => {
+                if key.kind != KeyKind.Release {
+                    if key.modifiers.contains(KeyModifier.Ctrl) && (key.code == KeyCode.Char('c') || key.code == KeyCode.Char('q')) { return false; }
+                    if key.code == KeyCode.Escape { first = rows.len() - capacity; }
+                    else if key.code == KeyCode.Enter || key.code == KeyCode.PageDown { first = first + capacity; }
+                    else if key.code == KeyCode.PageUp { first = if first > capacity { first - capacity } else { 0 }; }
+                }
+            },
+            _ => (),
+        }
+    }
+    return false;
+}
+
 flow interact<R ~ TranscriptReader, S ~ WorkbenchStore>(initial: Session, history: R, store: S, default_model: string, first_override: bool) -> Session {
-    var terminal = nomo.adapters.tui.terminal.open();
+    var terminal = nomo.adapters.tui.terminal.open(true);
     let dimensions = std.terminal.size(terminal);
     var opened = true;
     var selection = Selection.empty();
@@ -501,6 +517,7 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore>(initial: Session, histor
                         if !first { store.save(active_session, state.draft); }
                         let draft = store.load(frame.session).unwrap_or(if first { initial.draft } else { Draft { left = "", right = "" } });
                         active_session = frame.session;
+                        std.io.eprintln("NOMO_TUI_SESSION " + active_session);
                         let model = if first && first_override { initial.desk.model }
                             else { store.model(active_session, state.desk.service).unwrap_or(default_model) };
                         state = state { draft };
@@ -530,15 +547,16 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore>(initial: Session, histor
         let handoff = perform InterfaceInbox.requested_handoff();
         if handoff && opened {
             selection = Selection.empty();
+            store.save(active_session, state.draft);
+            var lines = state.lines.iter().skip(preview_start).collect();
+            if state.partial != "" { lines = lines.push(state.partial); }
+            if !review(terminal, lines, size, colors) { state = state { exit = Some(0) }; break; }
             nomo.adapters.tui.terminal.close(terminal);
             opened = false;
-            for line in state.lines.iter().skip(preview_start) { std.io.println(line); }
-            if state.partial != "" { std.io.print(state.partial); }
-            std.io.println("Nomo · native Host approval / operation. The workspace resumes afterward.");
             preview_start = state.lines.len();
             perform InterfaceInbox.acknowledge(true);
         } else if !handoff && !opened {
-            terminal = nomo.adapters.tui.terminal.open();
+            terminal = nomo.adapters.tui.terminal.open(true);
             opened = true;
             theme = AutoTheme.open(terminal);
             colors = palette(theme.appearance);
@@ -831,17 +849,28 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore>(initial: Session, histor
         std.terminal.flush(terminal);
         match after_paint {
             Some(request) => {
+                std.io.eprintln("NOMO_TUI_REQUEST");
                 perform InterfaceInbox.submit(request);
                 after_paint = None();
             },
             None() => (),
         }
     }
-    if opened { nomo.adapters.tui.terminal.close(terminal); }
+    if opened {
+        match state.restart {
+            Some(model) => {
+                if !review(terminal, ["Switch this conversation to " + model], size, colors) {
+                    state = state { restart = None() };
+                }
+            },
+            None() => (),
+        }
+        nomo.adapters.tui.terminal.close(terminal);
+    }
     return state;
 }
 
-public flow run<S ~ WorkbenchStore, R ~ TranscriptReader>(args: Array<string>, body: WorkerTask, drafts: S, history: R) -> Outcome ![
+public flow run<S ~ WorkbenchStore, R ~ TranscriptReader>(project: string, args: Array<string>, body: WorkerTask, drafts: S, history: R) -> Outcome ![
     Command,
     Async,
     Clock,
@@ -866,7 +895,6 @@ public flow run<S ~ WorkbenchStore, R ~ TranscriptReader>(args: Array<string>, b
     Terminal.open, Terminal.close, Terminal.size, Terminal.read_event, Terminal.write, Terminal.flush,
     Error<std.terminal.TerminalError>
 ] {
-    let project = option(args, "--workspace", ".");
     let draft = drafts.load(project).unwrap_or(Draft { left = "", right = "" });
     drafts.save(project, Draft { left = "", right = "" });
     return std.resource.scope(() => {
@@ -926,7 +954,7 @@ public flow run<S ~ WorkbenchStore, R ~ TranscriptReader>(args: Array<string>, b
                     return status;
                 };
                 let worker = task_start(work);
-                let state = interact(initial(args, draft), history, drafts,
+                let state = interact(initial(project, args, draft), history, drafts,
                     option(args, "--gui-default-model", option(args, "--gui-model", "MiniMax-M3.1-Flash")),
                     option(args, "--gui-override", "false") == "true") with from_ui;
                 perform InterfaceLifetime.close(state)

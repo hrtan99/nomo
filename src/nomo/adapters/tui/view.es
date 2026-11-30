@@ -1107,6 +1107,30 @@ flow wrapped(lines: Array<string>, columns: usize) -> Array<string> {
     return result;
 }
 
+// Reserve a line for the official Host prompt and its line editor in the current conversation.
+public flow approval_rows(lines: Array<string>, size: Size) -> Array<string> {
+    return wrapped(lines, if size.columns >= 64 { reading_width(size) } else { size.columns });
+}
+
+public flow approval_panel(rows: Array<string>, first: usize, capacity: usize, size: Size, colors: Palette) -> string {
+    let wide = size.columns >= 64;
+    let x = if wide { reading_left(size) } else { 1 };
+    let width = if wide { reading_width(size) } else { size.columns };
+    let visible = rows.iter().skip(first).take(capacity).collect();
+    let bottom = if size.rows > 3 { size.rows - 2 } else { 1 };
+    let top = if bottom > visible.len() + 2 { bottom - visible.len() - 2 } else { 1 };
+    var painter = Painter { palette = colors, text = TextBuilder.new(), rows = Map.new() };
+    painter.fill(x, top, width, size.rows - top + 1, colors.panel);
+    painter.put(x, top, clipped("Approval requested", width), colors.accent, colors.panel, true);
+    for (index, line) in visible.iter().enumerate() {
+        painter.put(x, top + 1 + index, line, colors.ink, colors.panel);
+    }
+    if first + visible.len() < rows.len() {
+        painter.put(x, bottom, clipped("Enter for more   Esc to answer", width), colors.accent, colors.panel);
+    }
+    return painter.finish().ansi + escape() + from_usize(bottom) + ";" + from_usize(x) + "H\u{1b}[0m\u{1b}7";
+}
+
 type ChatRow = { id: RowId, text: string, indent: usize, speaker: bool, role: string };
 type TranscriptRows = {
     rows: Array<ChatRow>,
@@ -1237,7 +1261,7 @@ flow row_surface(row: ChatRow, palette: Palette) -> string {
 }
 
 flow row_color(row: ChatRow, activity: bool, palette: Palette) -> string {
-    return if row.role == "error" { palette.failed }
+    return if row.role == "error" || row.role == "operation_error" { palette.failed }
         else if row.speaker { if row.role == "assistant" { palette.accent } else { palette.secondary } }
         else if activity && std.text.starts_with(row.text, "[ERROR") { palette.failed }
         else { palette.ink };
@@ -1249,7 +1273,7 @@ flow pending_turn(desk: Desk) -> Turn {
 }
 
 flow heading(turn: Turn, width: usize, offset: i128) -> ChatRow {
-    let label = (match turn.role { "error" => "×  Model error", "assistant" => "◆  Nomo", _ => "›  You" }) + "  ·  " + match turn.sent_at {
+    let label = (match turn.role { "error" => "×  Model error", "operation_error" => "×  Request stopped", "assistant" => "◆  Nomo", _ => "›  You" }) + "  ·  " + match turn.sent_at {
             Some(time) => nomo.adapters.tui.workspace.timestamp(time, offset),
             None() => "Time unavailable",
         } + match turn.elapsed {

@@ -57,7 +57,7 @@ class Model(BaseHTTPRequestHandler):
             self.server.gate.wait()
             assert any(tool['function']['name'] == 'run_command' for tool in value['tools'])
             name = 'run_command'
-            arguments = {'program': '/bin/sh', 'arguments': ['-c', 'printf model-tool-ok']}
+            arguments = {'program': '/bin/sh', 'arguments': ['-c', getattr(self.server, 'command', 'printf model-tool-ok')]}
         else:
             assert not any(tool['function']['name'] == 'etas_emit_output' for tool in value['tools'])
             name, arguments = None, {'text': getattr(self.server, 'answer', LONG_ANSWER)}
@@ -82,7 +82,7 @@ class Terminal:
             if flow == 'live':
                 model = environment.get('NOMO_MODEL_NAME', 'MiniMax-M3.1-Flash')
                 url = environment.get('NOMO_MODEL_BASE_URL', 'https://api.minimax.cn/v1')
-                args = [*args, '--gui-model', model, '--gui-service', url,
+                args = [*args, '--gui-settings', '--gui-model', model, '--gui-service', url,
                         '--gui-models', environment.get('NOMO_MODEL_CHOICES', '')]
                 environment.update(ETAS_HOST_MODEL_NAME=model, ETAS_HOST_MODEL_BASE_URL=url,
                                    ETAS_HOST_MODEL_API_KEY=environment.get('MINIMAX_API_KEY', 'synthetic-unused'),
@@ -685,6 +685,64 @@ def models():
     record('requests', {'local_provider': len(server.requests), 'external_provider': 0})
 
 
+def approvals():
+    global OUT
+    root = Path(__file__).resolve().parents[1]
+    OUT = evidence = Path(tempfile.mkdtemp(prefix='nomo-gui-approval-'))
+    project = evidence / 'project'
+    project.mkdir()
+    print(f'Evidence: {evidence}', flush=True)
+    server = ThreadingHTTPServer(('127.0.0.1', 0), Model)
+    server.requests = []
+    server.command_requests = (1,)
+    server.command = 'touch refused-by-user'
+    server.gate = threading.Event()
+    server.gate.set()
+    server.answer = 'Conversation still active.'
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    ui = Terminal('approval', 'live', [], {
+        'NOMO_MODEL_BASE_URL': f'http://host.docker.internal:{server.server_port}/v1',
+        'NOMO_MODEL_NAME': 'model-a', 'NOMO_MODEL_CHOICES': 'model-a,model-b',
+        'NOMO_MODEL_ALLOW_PRIVATE': 'true', 'MINIMAX_API_KEY': 'synthetic-unused',
+        'NOMO_MODEL_API_KEY': '', 'NOMO_MODEL_API_KEY_FILE': '', 'NOMO_NATIVE_STATE': str(evidence / 'state'),
+    }, command=[str(root / 'gui/run'), str(project), '--id', 'native-975'], cwd=root)
+
+    def decline(at):
+        ui.wait('Type `yes` to approve:', at)
+        at = ui.send('no\r')
+        ui.wait('Approval declined.', at)
+        ui.wait('READY', at)
+        assert b'\x1b[?1049l' not in ui.data and b'analysis::' not in ui.data
+
+    try:
+        ui.wait('Request stopped')
+        ui.wait('READY')
+        ui.send(b'\x10')
+        ui.wait('Choose model')
+        at = ui.send('model-b\r')
+        decline(at)
+        ui.wait(' Model model-a', at)
+        assert not server.requests
+        at = ui.send('Run the test command once.\r')
+        decline(at)
+        assert len(server.requests) == 1 and not (project / 'refused-by-user').exists()
+        at = ui.send('/import missing.json\r')
+        ui.wait('Restoring conversation…', at)
+        ui.wait('Request stopped', at)
+        ui.wait('READY', at)
+        at = ui.send('/exec ["/bin/sh","-c","exit 7"]\r')
+        ui.wait('Type `yes` to approve:', at)
+        ui.command('yes', 'Command exited with code 7.')
+        ui.command('Please reply.', 'Conversation still active.')
+        assert [r['model'] for r in server.requests] == ['model-a', 'model-a']
+        assert b'analysis::' not in ui.data and b'\x1b[?1049l' not in ui.data
+        ui.send(b'\x11')
+        record('approval', finish_launcher(ui, evidence, failed=4))
+    finally:
+        ui.close()
+        server.shutdown()
+
+
 def smoke():
     ui = Terminal('smoke', 'live', ['--workspace', '/project'],
                   {'NOMO_MODEL_BASE_URL': 'https://ark.cn-beijing.volces.com/api/coding/v3/',
@@ -879,6 +937,8 @@ def inside(mode):
 
 
 def host(mode):
+    if mode == 'approval':
+        return approvals()
     if mode == 'startup':
         return startup()
     if mode == 'models':
@@ -1015,7 +1075,7 @@ def startup_launcher(evidence):
 
 
 
-def finish_launcher(ui, evidence):
+def finish_launcher(ui, evidence, failed=0):
     deadline = time.monotonic() + 60
     while ui.process.poll() is None and time.monotonic() < deadline:
         ui.pump()
@@ -1024,12 +1084,17 @@ def finish_launcher(ui, evidence):
     assert termios.tcgetattr(ui.slave) == ui.before
     assert b'\x1b[?1049l' in ui.data
     runs = list((evidence / 'state/traces').glob('run-*'))
+    failures = 0
     for run in runs:
         report = json.loads((run / 'trace.json').read_text())
-        assert report['outcome']['kind'] == 'completed', report['outcome']
+        if report['outcome']['kind'] == 'failed':
+            failures += 1
+        else:
+            assert report['outcome']['kind'] == 'completed', report['outcome']
         assert report['termination']['local_work_settled']
         assert not subprocess.check_output(['docker', 'ps', '-aq', '--filter',
             'name=^/nomo-gui-' + run.name + '$'], text=True).strip()
+    assert failures == failed, failures
     return {'exit': 0, 'terminal_modes_restored': True, 'local_work_settled': True,
             'containers_removed': True, 'launches': len(runs)}
 

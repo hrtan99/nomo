@@ -15,7 +15,21 @@ alias Schema = MemoryRegion<{
 
 public let Data = std.memory.region<Schema>(stable_id = "nomo-native-attempts-v1", store = "native-attempts");
 
-public type NativeAttempts = {};
+type ActiveTurn = { host: string, attempt: string };
+alias OwnerSchema = MemoryRegion<{ Turns: Store<string, ActiveTurn> }>;
+let Owners = std.memory.region<OwnerSchema>(stable_id = "nomo-workbench-active-turn-v1", store = "active-turns");
+public type NativeAttempts = { host: string };
+
+impl NativeAttempts {
+    public flow interrupted(self, session: string, command: bool) -> Option<ExecutionAttempt> {
+        return match Owners.Turns.get(if command { session + "/command" } else { session }) {
+            Some(active) => if self.host != "" && active.host == self.host {
+                Data.Attempts.get(active.attempt).filter(item => item.phase == AttemptPhase.Dispatching)
+            } else { None() },
+            None() => None(),
+        };
+    }
+}
 
 impl NativeAttempts ~ AttemptRepository {
     flow list(self, session: string, unresolved: bool) -> Array<ExecutionAttempt> ![
@@ -102,6 +116,16 @@ impl NativeAttempts ~ AttemptRepository {
             recovery_event
         };
         Data.Attempts.put_versioned(id, value, before.version);
+        if self.host != "" && phase == AttemptPhase.Dispatching {
+            let owner = ActiveTurn { host = self.host, attempt = id };
+            match value.kind {
+                AttemptKind.Coding => Owners.Turns.put(value.session, owner),
+                AttemptKind.Summary => Owners.Turns.put(value.session, owner),
+                AttemptKind.Command => Owners.Turns.put(value.session + "/command", owner),
+                AttemptKind.Observation => Owners.Turns.put(value.session + "/command", owner),
+                _ => (),
+            }
+        }
         return value;
     }
 }

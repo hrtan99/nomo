@@ -78,7 +78,7 @@ impl Preview ~ ProcessPreviewSink {
 }
 
 public flow main(args: Array<string>) -> i32 ![Memory, Console, Command.start<DefaultCommandSandbox>, Command.reconnect<DefaultCommandSandbox>, Command.read<DefaultCommandSandbox>, Command.write<DefaultCommandSandbox>, Command.stop<DefaultCommandSandbox>, Error<StorageError>, Error<MemoryConflict>, Error<IOError>, Error<IndexError>, Error<BudgetExceeded>] {
-    let history = NativeHistory {}; let attempts = NativeAttempts {};
+    let history = NativeHistory {}; let attempts = NativeAttempts { host = "" };
     let jobs = Jobs {}; let archive = Outputs {}; let control = ControlledProcess {}; let preview = Preview {};
     let session = history.create("process-controller", "Controlled process observations");
     let job = service.start(control, jobs, preview, attempts, history, history, history, session.id, "controlled", ["utf8"]);

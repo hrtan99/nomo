@@ -2,10 +2,13 @@ module nomo.bootstrap.tui;
 
 import nomo.adapters.filesystem.workspace.NativeProjectLaunch;
 import nomo.adapters.storage.tui.NativeWorkbench;
+import nomo.adapters.storage.journals.NativeAttempts;
+import nomo.application.execution.attempts.{returned, complete_attempt};
 import nomo.adapters.storage.conversations.NativeHistory;
 import nomo.adapters.tui.bindings.run as bind_ui;
-import nomo.adapters.tui.controller.{ApplicationTask, WorkerTask, WorkbenchStore, Outcome, application_args, run as run_ui};
+import nomo.adapters.tui.controller.{ApplicationTask, WorkerTask, WorkbenchStore, Outcome, split_launch, run as run_ui};
 import nomo.application.workspace.ports.ProjectLaunchControl;
+import nomo.application.conversation.ports.{ConversationCatalog, ConversationReader, ConversationWriter};
 import nomo.application.resources.{ProjectRoot, LaunchRoot};
 import std.effects.{Command, Fs, Clock, Terminal};
 import std.task.Async;
@@ -13,7 +16,7 @@ import nomo.bootstrap.main.application_run;
 import nomo.domain.conversation.EntryMode;
 import nomo.domain.workspace.LaunchRequest;
 
-public flow run(args: Array<string>) -> i32 ![
+public flow run(argv: Array<string>) -> i32 ![
     Command,
     Async,
     Clock,
@@ -38,16 +41,52 @@ public flow run(args: Array<string>) -> i32 ![
     Terminal.open, Terminal.close, Terminal.size, Terminal.read_event, Terminal.write, Terminal.flush,
     Error<std.terminal.TerminalError>
 ] {
-    let arguments = application_args(args);
-    let application: ApplicationTask = () => application_run(arguments, EntryMode.Workbench);
-    let worker: WorkerTask = () => bind_ui(application);
+    let (arguments, args) = split_launch(argv);
+    let index = arguments.iter().position(item => item == "--workspace").unwrap();
+    let workspace = arguments.get(index + 1).unwrap();
+    let history = NativeHistory {};
+    let fault = if args.len() >= 6 && args.get(args.len() - 4) == Some("--gui-error") && args.get(args.len() - 6) == Some("--gui-host") { Some(args.len() - 4) } else { None() };
+    match fault {
+        Some(at) => {
+            let id = arguments.iter().position(item => item == "--id").map(index => arguments.get(index + 1).unwrap());
+            let session = match id {
+                Some(requested) => requested,
+                None() => match history.selected(workspace) {
+                    Some(current) => current,
+                    None() => history.create(workspace, "New conversation").id,
+                },
+            };
+            if history.load(session).workspace == workspace {
+                let notice = args.get(at + 1).unwrap();
+                let attempts = NativeAttempts { host = args.get(at + 2).unwrap() };
+                if args.get(at + 3) == Some("command") {
+                    match attempts.interrupted(session, true) {
+                        Some(command) => {
+                            returned(attempts, history, command.id, "error", "command", notice, command.input_event);
+                            complete_attempt(attempts, history, history, command.id);
+                        },
+                        None() => (),
+                    }
+                }
+                match attempts.interrupted(session, false) {
+                    Some(attempt) => {
+                        returned(attempts, history, attempt.id, "error", "operation", notice, attempt.input_event);
+                        complete_attempt(attempts, history, history, attempt.id);
+                    },
+                    None() => { history.append(session, "error", "operation", notice, -1); },
+                }
+            }
+        },
+        None() => (),
+    }
+    let host = args.iter().position(item => item == "--gui-host").map(at => args.get(at + 1).unwrap()).unwrap_or("");
+    let application: ApplicationTask = () => application_run(arguments, EntryMode.Workbench, host);
+    let worker: WorkerTask = () => bind_ui(application, history);
     let store = NativeWorkbench {};
-    let outcome = run_ui(args, worker, store, NativeHistory {});
+    let outcome = run_ui(workspace, args, worker, store, history);
     return match outcome {
         Outcome.Exited(code) => code,
         Outcome.Restart(model, session, remember) => {
-            let at = arguments.iter().position(item => item == "--workspace").unwrap();
-            let workspace = arguments.get(at + 1).unwrap();
             let check = arguments.iter().position(item => item == "--check");
             let retained = match check {
                 Some(index) => arguments.iter().skip(index).collect(),

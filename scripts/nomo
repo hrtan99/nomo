@@ -8,6 +8,8 @@ if [[ "${1:-}" == --gui ]]; then task_gui=true; shift; fi
 task_gui_container=""
 task_docker_config=""
 task_transport_pid=""
+task_screen=""
+task_notice=""
 task_release_gui_mouse() {
   if [[ -t 1 ]]; then printf '\033[?1000l\033[?1002l\033[?1003l\033[?1006l' || true; fi
 }
@@ -35,7 +37,7 @@ task_close_gui() {
 }
 if [[ "$task_gui" == true ]]; then
   task_release_gui_mouse
-  trap task_close_gui EXIT
+  trap 'task_close_gui; if [[ "$task_screen" == held ]]; then printf "\033[0m\033[?25h\033[?1049l"; fi' EXIT
   trap 'exit 129' HUP
   trap 'exit 130' INT
   trap 'exit 143' TERM
@@ -191,6 +193,10 @@ while true; do
     --args --workspace "$NOMO_NATIVE_WORKSPACE" "$@")
   if [[ "$task_gui" == true ]]; then
     task_gui_container="nomo-gui-${NOMO_NATIVE_EVIDENCE##*/}"
+    if [[ -z "$task_screen" && -t 0 && -t 1 ]]; then
+      printf '\033[?1049h'
+      task_screen=held
+    fi
     # Compose reserves Ctrl+P for Docker detach. Keep Nomo's model shortcut
     # immediate using an invocation-local client config, without copying auth.
     task_docker_source="${DOCKER_CONFIG:-$HOME/.docker}"
@@ -215,15 +221,16 @@ while true; do
       --file "$task_root/config/nomo-native-launch-compose.yaml" \
       --file "$task_root/config/nomo-native-compose.yaml" \
       --file "$task_root/config/nomo-application-compose.yaml" \
-      run --rm --name "$task_gui_container" --no-deps --pull never --tty=true dev \
+      run --rm --name "$task_gui_container" --no-deps --pull never --tty=true -e "NOMO_WORKBENCH_SCREEN=$task_screen" dev \
       /bin/bash /workspace/scripts/nomo-application --flow native_tui --profile nomo-tui --allow-effects \
       --max-tool-rounds "${NOMO_NATIVE_MAX_TOOL_ROUNDS:-256}" \
       --trace-out /native-evidence/trace.json \
       --args --workspace "$NOMO_NATIVE_WORKSPACE" "$@" \
-      --gui-model "$NOMO_MODEL_NAME" --gui-default-model "$task_fallback" --gui-override "$task_override" \
+      --gui-settings --gui-model "$NOMO_MODEL_NAME" --gui-default-model "$task_fallback" --gui-override "$task_override" \
       --gui-utc-offset "$(date +%z)" \
       --gui-service "$task_service" \
-      --gui-models "${NOMO_MODEL_CHOICES:-}")
+      --gui-models "${NOMO_MODEL_CHOICES:-}" --gui-host "${NOMO_NATIVE_EVIDENCE##*/}")
+    if [[ -n "$task_notice" ]]; then task_command+=(--gui-error "$task_notice" "$task_failed_host" "$task_denied"); fi
     task_offline=true
   fi
   if [[ "$task_offline" == true ]]; then
@@ -255,12 +262,41 @@ while true; do
   fi
   set -e
   if [[ "$task_status" -ne 0 ]]; then
-    if [[ "$task_gui" == true && -f "$NOMO_NATIVE_EVIDENCE/trace.json" ]]; then
-      jq -r '[.events[] | select(.kind == "host_request_finished" and .outcome.code == "ProviderRejected") | .outcome.details[] | select(.key == "status") | .value] | last | select(. != null) | "[MODEL  ] Provider returned HTTP \(.). Reopen the project to inspect retained work; the request was not replayed."' \
-        "$NOMO_NATIVE_EVIDENCE/trace.json" >&2
+    # An interpreter fault ends this Host. Restore only the open conversation.
+    # Never replay the old request, startup action, or an undecided handoff.
+    case "$task_status" in 129|130|143) exit "$task_status" ;; esac
+    if [[ "$task_screen" == held ]]; then
+      task_session_args=()
+      if [[ -s "$NOMO_NATIVE_EVIDENCE/active-session" ]]; then
+        IFS= read -r task_session < "$NOMO_NATIVE_EVIDENCE/active-session"
+        if [[ "$task_session" =~ ^native-[0-9]+$ ]]; then task_session_args=(--id "$task_session"); fi
+      fi
+      task_retained=()
+      while [[ $# -gt 0 ]]; do
+        case "$1" in --check|--check=*) task_retained=("$@"); break ;; esac
+        shift
+      done
+      set -- ${task_session_args[@]+"${task_session_args[@]}"} --model "$NOMO_MODEL_NAME" ${task_retained[@]+"${task_retained[@]}"}
+      if [[ -s "$NOMO_NATIVE_EVIDENCE/active-session" || -s "$NOMO_NATIVE_EVIDENCE/request-error" ]] &&
+         [[ -z "$task_notice" || -f "$NOMO_NATIVE_EVIDENCE/interactive-request" ]]; then
+        task_notice="The runtime stopped (exit $task_status). Check activity for work performed before it stopped."
+        if [[ -s "$NOMO_NATIVE_EVIDENCE/request-error" ]]; then IFS= read -r task_notice < "$NOMO_NATIVE_EVIDENCE/request-error"; fi
+        task_failed_host="${NOMO_NATIVE_EVIDENCE##*/}"
+        task_denied=""
+        if [[ -f "$NOMO_NATIVE_EVIDENCE/denied-command" ]]; then task_denied=command; fi
+        printf '\033[999;1H\033[2KRestoring conversation…'
+        continue
+      fi
+      # The application itself could not open. Let the user decide when to try again.
+      printf '\033[0m\033[2J\033[H\033[?25hNomo · Workspace unavailable\n\nDiagnostics: %s\n\nType r to reopen, or press Enter to quit: ' "$NOMO_NATIVE_EVIDENCE"
+      if IFS= read -r task_answer && [[ "$task_answer" == r ]]; then
+        task_notice=""
+        continue
+      fi
     fi
     exit "$task_status"
   fi
+  task_notice=""
   if [[ ! -f "$NOMO_NATIVE_EVIDENCE/next-project" ]]; then exit 0; fi
   # The application chose the folder and argv. Decode its private transport
   # record, preserving argument boundaries without terminal input injection.

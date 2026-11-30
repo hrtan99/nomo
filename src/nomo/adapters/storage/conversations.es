@@ -41,7 +41,7 @@ alias TimeSchema = MemoryRegion<{ SentAt: Store<string, i128> }>;
 let Times = std.memory.region<TimeSchema>(stable_id = "nomo-message-times-v1", store = "message-times");
 
 flow visible_message(role: string, name: string) -> bool {
-    return role == "user" || role == "assistant" || (role == "error" && name == "model");
+    return role == "user" || role == "assistant" || (role == "error" && (name == "model" || name == "operation"));
 }
 
 flow message_time() -> Option<i128> {
@@ -510,7 +510,8 @@ public flow result_published(id: string, call: i64, name: string) -> bool ![
     @limits([Iterations(2147483647)]) while index < current.next_event {
         match Data.Events.get(key(id, index)) {
             Some(event) => {
-                if event.complete && event.role == "tool" && event.name == name && event.call == call {
+                let result = event.role == "tool" || (event.role == "error" && name == "command");
+                if event.complete && result && event.name == name && event.call == call {
                     published = true;
                     break;
                 }
