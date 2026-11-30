@@ -1,4 +1,5 @@
 """Native discovery -> glob -> regex -> scoped instructions -> read -> result."""
+from model_response import completion
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import json
@@ -57,15 +58,10 @@ class Model(BaseHTTPRequestHandler):
             ('search_project', {'pathname': '.', 'pattern': 'Pelican (cycles|rides)', 'regex': True}),
             ('project_instructions', {'pathname': 'src/with space.py'}),
             ('read_file', {'pathname': 'src/with space.py'}),
-            ('etas_emit_output', {'text': 'Native discovery, scoped project instructions and file read completed.'}),
+            (None, {'text': 'Native discovery, scoped project instructions and file read completed.'}),
         ]
         name, arguments = plan[index]
-        assert any(tool['function']['name'] == name for tool in request['tools'])
-        body = json.dumps({'choices': [{'message': {'role': 'assistant', 'content': None,
-            'tool_calls': [{'id': f'call-{index}', 'type': 'function',
-                            'function': {'name': name, 'arguments': json.dumps(arguments)}}]},
-            'finish_reason': 'tool_calls'}],
-            'usage': {'prompt_tokens': 100, 'completion_tokens': 20, 'total_tokens': 120}}).encode()
+        body = completion(request, name, arguments, f'call-{index}')
         self.send_response(200)
         self.send_header('Content-Type', 'application/json')
         self.send_header('Content-Length', str(len(body)))

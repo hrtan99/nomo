@@ -3,6 +3,7 @@
 This short prepared-index task is separate from the unchanged full-workflow
 acceptance. Python supplies fixtures, a synthetic HTTP model and terminal I/O.
 """
+from model_response import completion
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import json
@@ -52,18 +53,13 @@ class Model(BaseHTTPRequestHandler):
             name, arguments = STEPS[index]
         else:
             assert index < 7, index
-            name, arguments = 'etas_emit_output', {'text': 'Native staged diff, selected-path commit, log and branch listing completed.'}
+            name, arguments = None, {'text': 'Native staged diff, selected-path commit, log and branch listing completed.'}
             if index >= 5:
                 data = json.loads(next(item['content'] for item in reversed(request['messages']) if item['role'] == 'user'))
                 assert data['session'] == 'native-0' and data['initial_request'] == REQUEST and data['pending'] == '', data
                 assert any(item['role'] == 'tool' and 'Native Git coverage' in item['text'] for item in data['history']), data
                 arguments = {'text': 'The native conversation retained the actual Git results across turns and restart.'}
-        assert any(item['function']['name'] == name for item in request['tools'])
-        body = json.dumps({'choices': [{'message': {'role': 'assistant', 'content': None,
-            'tool_calls': [{'id': f'call-{index}', 'type': 'function',
-                            'function': {'name': name, 'arguments': json.dumps(arguments)}}]},
-            'finish_reason': 'tool_calls'}],
-            'usage': {'prompt_tokens': 100, 'completion_tokens': 20, 'total_tokens': 120}}).encode()
+        body = completion(request, name, arguments, f'call-{index}')
         self.send_response(200)
         self.send_header('Content-Type', 'application/json')
         self.send_header('Content-Length', str(len(body)))

@@ -1,4 +1,5 @@
 """Native background process I/O, stop, approved actions and saved output restore."""
+from model_response import completion
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import json
@@ -60,17 +61,12 @@ class Model(BaseHTTPRequestHandler):
             name, arguments = 'job_output', {'job': first}
         else:
             assert index < 12, index
-            name, arguments = 'etas_emit_output', {'text': 'Native background input/output, EOF, stop and saved output completed.'}
+            name, arguments = None, {'text': 'Native background input/output, EOF, stop and saved output completed.'}
             if index >= 10:
                 data = json.loads(next(item['content'] for item in reversed(request['messages']) if item['role'] == 'user'))
                 assert {item['phase'] for item in data['jobs']} == {'exited', 'stopped'}, data
                 assert data['pending'] == '' and any('echo:' in item['text'] for item in data['history']), data
-        assert any(item['function']['name'] == name for item in request['tools'])
-        body = json.dumps({'choices': [{'message': {'role': 'assistant', 'content': None,
-            'tool_calls': [{'id': f'call-{index}', 'type': 'function',
-                            'function': {'name': name, 'arguments': json.dumps(arguments)}}]},
-            'finish_reason': 'tool_calls'}],
-            'usage': {'prompt_tokens': 100, 'completion_tokens': 20, 'total_tokens': 120}}).encode()
+        body = completion(request, name, arguments, f'call-{index}')
         self.send_response(200)
         self.send_header('Content-Type', 'application/json')
         self.send_header('Content-Length', str(len(body)))

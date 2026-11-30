@@ -1,4 +1,5 @@
 """Native startup requests, resident inspection and a scoped check override."""
+from model_response import completion
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import json
@@ -32,12 +33,8 @@ class Model(BaseHTTPRequestHandler):
             result = json.loads(next(item['content'] for item in reversed(request['messages']) if item['role'] == 'tool'))
             assert result['configured'] and result['output'][0]['exit_code'] == 0, result
             assert result['output'][0]['stdout'] == 'override passed\n', result
-            name, arguments = 'etas_emit_output', {'text': 'Startup check override completed.'}
-        assert any(item['function']['name'] == name for item in request['tools'])
-        body = json.dumps({'choices': [{'message': {'role': 'assistant', 'content': None,
-            'tool_calls': [{'id': f'startup-{index}', 'type': 'function',
-                            'function': {'name': name, 'arguments': json.dumps(arguments)}}]},
-            'finish_reason': 'tool_calls'}], 'usage': {'prompt_tokens': 100, 'completion_tokens': 20, 'total_tokens': 120}}).encode()
+            name, arguments = None, {'text': 'Startup check override completed.'}
+        body = completion(request, name, arguments, f'startup-{index}')
         self.send_response(200)
         self.send_header('Content-Type', 'application/json')
         self.send_header('Content-Length', str(len(body)))

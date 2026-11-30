@@ -3,6 +3,7 @@
 Python provides synthetic model replies, fixture setup, terminal transport and
 assertions only. The Etas process dispatches and executes every product tool.
 """
+from model_response import completion
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import json
@@ -69,7 +70,7 @@ class Model(BaseHTTPRequestHandler):
         if index < len(STEPS):
             name, arguments = STEPS[index]
         else:
-            name, arguments = 'etas_emit_output', {'text': 'Native read, approved edit, check and Git commit completed.'}
+            name, arguments = None, {'text': 'Native read, approved edit, check and Git commit completed.'}
             if index > len(STEPS):
                 data = json.loads(next(message['content'] for message in reversed(request['messages']) if message['role'] == 'user'))
                 assert data['initial_request'] == REQUEST, data
@@ -78,11 +79,7 @@ class Model(BaseHTTPRequestHandler):
                 assert any(item['role'] == 'tool' and 'Native acceptance' in item['text'] for item in data['history']), data
                 arguments = {'text': 'Native history retained the approved edit, successful check and accepted branch commit.'}
         assert index < 15, index
-        body = json.dumps({'choices': [{'message': {'role': 'assistant', 'content': None,
-            'tool_calls': [{'id': f'call-{index}', 'type': 'function',
-                            'function': {'name': name, 'arguments': json.dumps(arguments)}}]},
-            'finish_reason': 'tool_calls'}],
-            'usage': {'prompt_tokens': 100000, 'completion_tokens': 20, 'total_tokens': 100020}}).encode()
+        body = completion(request, name, arguments, f'call-{index}', prompt_tokens=100000)
         self.send_response(200)
         self.send_header('Content-Type', 'application/json')
         self.send_header('Content-Length', str(len(body)))

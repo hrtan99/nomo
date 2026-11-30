@@ -1,4 +1,5 @@
 """One native batch and undo flow with text, binary, directories and modes."""
+from model_response import completion
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import json
@@ -42,7 +43,7 @@ class Model(BaseHTTPRequestHandler):
             assert (project / 'new/sub/index.html').read_text() == '<h1>Pelican</h1>\n'
             assert (project / 'new/sub/moved.bin').read_bytes() == BINARY
             assert not (project / 'move.bin').exists() and not (project / 'delete-dir').exists()
-            name, arguments = 'etas_emit_output', {'text': 'Native batch applied.'}
+            name, arguments = None, {'text': 'Native batch applied.'}
         elif index == 2:
             name, arguments = 'undo_changes', {'edit': self.server.edit}
         else:
@@ -54,13 +55,8 @@ class Model(BaseHTTPRequestHandler):
             assert (project / 'delete-dir/program').read_bytes() == BINARY
             assert stat.S_IMODE((project / 'delete-dir/program').stat().st_mode) == 0o751
             assert not (project / 'new').exists() and not (project / 'extra').exists()
-            name, arguments = 'etas_emit_output', {'text': 'Native undo restored text, binary files, directories and file mode.'}
-        assert any(tool['function']['name'] == name for tool in request['tools'])
-        body = json.dumps({'choices': [{'message': {'role': 'assistant', 'content': None,
-            'tool_calls': [{'id': f'call-{index}', 'type': 'function',
-                            'function': {'name': name, 'arguments': json.dumps(arguments)}}]},
-            'finish_reason': 'tool_calls'}],
-            'usage': {'prompt_tokens': 100, 'completion_tokens': 20, 'total_tokens': 120}}).encode()
+            name, arguments = None, {'text': 'Native undo restored text, binary files, directories and file mode.'}
+        body = completion(request, name, arguments, f'call-{index}')
         self.send_response(200)
         self.send_header('Content-Type', 'application/json')
         self.send_header('Content-Length', str(len(body)))

@@ -1,4 +1,5 @@
 """Native tool/Host/model acceptance using a local synthetic model."""
+from model_response import completion
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import json
@@ -25,7 +26,6 @@ class SyntheticModel(BaseHTTPRequestHandler):
         index = len(self.server.requests)
         self.server.requests.append(request)
         (self.server.evidence / f'request-{index}.json').write_text(json.dumps(request, indent=2))
-        functions = [tool['function'] for tool in request['tools']]
         if self.server.scenario == 'catalogue':
             if index == 0:
                 name, arguments = 'list_directory', {'pathname': '.'}
@@ -40,8 +40,7 @@ class SyntheticModel(BaseHTTPRequestHandler):
             else:
                 observation = next(message['content'] for message in reversed(request['messages']) if message['role'] == 'tool')
                 assert 'applied' in observation, observation
-                name, arguments = 'etas_emit_output', {'text': 'Native directory, search and literal edit completed.'}
-            function = next(item for item in functions if item['name'] == name)
+                name, arguments = None, {'text': 'Native directory, search and literal edit completed.'}
         elif self.server.scenario == 'auto':
             data = json.loads(next(message['content'] for message in reversed(request['messages']) if message['role'] == 'user'))
             assert data['initial_request'] == 'Remember the migration objective.'
@@ -52,9 +51,9 @@ class SyntheticModel(BaseHTTPRequestHandler):
                 assert data['summary'] == 'Automatic summary retained the migration objective and archived the large earlier message.'
                 assert len(json.dumps(data).encode()) < 50000
                 arguments = {'text': 'Native automatic compaction kept the objective.'}
-            function = next(item for item in functions if item['name'] == 'etas_emit_output')
+            name = 'etas_emit_output' if index == 0 else None
         elif self.server.scenario == 'persist' and index == 3:
-            function = next(item for item in functions if item['name'] == 'etas_emit_output')
+            name = 'etas_emit_output'
             arguments = {'text': 'Saved summary: note.txt changed from before old to before new after native approval.'}
         elif self.server.scenario in ('chat', 'persist') and index >= 3:
             data = json.loads(next(message['content'] for message in reversed(request['messages']) if message['role'] == 'user'))
@@ -64,35 +63,31 @@ class SyntheticModel(BaseHTTPRequestHandler):
             assert any(item['role'] == 'tool' and item['name'] == 'replace_file' and 'applied' in item['text'] for item in data['history']), data
             if self.server.scenario == 'persist':
                 assert data['summary'] == 'Saved summary: note.txt changed from before old to before new after native approval.', data
-            function = next(item for item in functions if item['name'] == 'etas_emit_output')
+            name = None
             arguments = {'text': 'Native process restored full tool history and the saved summary.' if self.server.scenario == 'persist' else 'Native chat remembered the previous request and completed edit.'}
         elif self.server.scenario in ('files', 'chat', 'persist') and index == 0:
-            function = next(item for item in functions if item['name'] == 'read_file')
+            name = 'read_file'
             arguments = {'pathname': 'note.txt'}
         elif self.server.scenario in ('files', 'chat', 'persist') and index == 1:
             observation = next(message for message in request['messages'] if message['role'] == 'tool')
             assert 'before old' in observation['content'], observation
-            function = next(item for item in functions if item['name'] == 'replace_file')
+            name = 'replace_file'
             arguments = {'change': {'path': 'note.txt', 'before': 'before old\n', 'after': 'before new\n'}}
         elif self.server.scenario in ('files', 'chat', 'persist'):
             observation = [message for message in request['messages'] if message['role'] == 'tool'][-1]
             assert 'applied' in observation['content'], observation
-            function = next(item for item in functions if item['name'] == 'etas_emit_output')
+            name = None
             arguments = {'text': 'Native file edit applied after approval.'}
         elif index == 0:
-            function = next(item for item in functions if 'git_status' in item['name'])
+            name = 'git_status'
             arguments = {}
         else:
             observation = next(message for message in request['messages'] if message['role'] == 'tool')
             assert 'native.txt' in observation['content'], observation
             assert 'main' in observation['content'], observation
-            function = next(item for item in functions if item['name'] == 'etas_emit_output')
+            name = None
             arguments = {'text': 'Observed main and the untracked native.txt through native Git.'}
-        response = {'choices': [{'message': {'role': 'assistant', 'content': None, 'tool_calls': [{
-            'id': f'native-{index}', 'type': 'function', 'function': {
-                'name': function['name'], 'arguments': json.dumps(arguments)}}]}, 'finish_reason': 'tool_calls'}],
-            'usage': {'prompt_tokens': 100, 'completion_tokens': 20, 'total_tokens': 120}}
-        body = json.dumps(response).encode()
+        body = completion(request, name, arguments, f'native-{index}')
         self.send_response(200)
         self.send_header('Content-Type', 'application/json')
         self.send_header('Content-Length', str(len(body)))

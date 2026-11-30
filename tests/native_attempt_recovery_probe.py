@@ -1,4 +1,5 @@
 """Interrupt a foreground native command; reconcile unknown outcomes, then chat."""
+from model_response import completion
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import json
@@ -35,12 +36,8 @@ class Model(BaseHTTPRequestHandler):
             assert any(item['name'] == 'command_outcome_unknown' for item in recoveries)
             assert any(item['name'] == 'read_file' and 'foreground started' in item['text'] for item in turn['history'])
             assert turn['pending'] == '' and turn['runs'] == []
-            name, arguments = 'etas_emit_output', {'text': 'The inspected foreground marker is retained; the interrupted outcome remains unknown. No command was replayed.'}
-        assert any(item['function']['name'] == name for item in request['tools'])
-        body = json.dumps({'choices': [{'message': {'role': 'assistant', 'content': None,
-            'tool_calls': [{'id': f'call-{index}', 'type': 'function',
-                            'function': {'name': name, 'arguments': json.dumps(arguments)}}]},
-            'finish_reason': 'tool_calls'}], 'usage': {'prompt_tokens': 100, 'completion_tokens': 20, 'total_tokens': 120}}).encode()
+            name, arguments = None, {'text': 'The inspected foreground marker is retained; the interrupted outcome remains unknown. No command was replayed.'}
+        body = completion(request, name, arguments, f'call-{index}')
         self.send_response(200)
         self.send_header('Content-Type', 'application/json')
         self.send_header('Content-Length', str(len(body)))

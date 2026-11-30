@@ -6,6 +6,7 @@ Evidence and synthetic session state are retained in a new temporary directory.
 Python drives a real terminal only in this test; the GUI runtime is Etas.
 """
 from pathlib import Path
+from model_response import completion
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import fcntl, json, os, pty, re, select, signal, struct, subprocess, sys, termios, threading, time, tempfile
 
@@ -56,12 +57,9 @@ class Model(BaseHTTPRequestHandler):
             name = 'run_command'
             arguments = {'program': '/bin/sh', 'arguments': ['-c', 'printf model-tool-ok']}
         else:
-            name = 'etas_emit_output'
-            arguments = {'text': getattr(self.server, 'answer', LONG_ANSWER)}
-        body = json.dumps({'choices': [{'message': {'role': 'assistant', 'content': None,
-            'tool_calls': [{'id': 'gui-output', 'type': 'function', 'function': {
-                'name': name, 'arguments': json.dumps(arguments)}}]},
-            'finish_reason': 'tool_calls'}], 'usage': {'prompt_tokens': 100, 'completion_tokens': 30, 'total_tokens': 130}}).encode()
+            assert not any(tool['function']['name'] == 'etas_emit_output' for tool in value['tools'])
+            name, arguments = None, {'text': getattr(self.server, 'answer', LONG_ANSWER)}
+        body = completion(value, name, arguments, 'gui-tool', completion_tokens=30)
         self.send_response(200); self.send_header('Content-Type', 'application/json')
         self.send_header('Content-Length', str(len(body))); self.end_headers(); self.wfile.write(body)
 
@@ -481,7 +479,7 @@ def recovery():
         ('Connection closed', 'disconnect', unavailable),
         ('Request timed out', 'timeout', unavailable),
         ('Malformed JSON', (200, b'{'), unavailable),
-        ('Invalid answer', response('stop', content='not a structured answer'), 'response Nomo could not read'),
+        ('Blank answer', response('stop', content='   '), 'empty reply'),
         ('Refusal', response('content_filter', content=None), 'declined to generate'),
         ('Unknown tool', response('tool_calls', content=None, tool_calls=[{'id': 'unknown',
             'type': 'function', 'function': {'name': 'not_a_real_tool', 'arguments': '{}'}}]),
