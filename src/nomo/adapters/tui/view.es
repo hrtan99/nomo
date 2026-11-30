@@ -671,9 +671,9 @@ public flow compose(state: Dashboard, size: Size, selected: string, palette: Pal
         13,
         size.rows,
         if interactive && !state.demo {
-            "Tab conversation   Ctrl+Y select text   Ctrl+Q quit"
+            "Tab conversation   Drag to copy   Ctrl+Q quit"
         } else if interactive {
-            "↑↓ select   Ctrl+Y select text   space pause   ? keys   q quit"
+            "↑↓ select   Drag to copy   space pause   ? keys   q quit"
         } else {
             "--agent ID  select    --columns / --rows  viewport"
         },
@@ -886,9 +886,9 @@ flow compact(state: Dashboard, size: Size, selected: string, palette: Palette) -
         size.rows,
         clipped(
             if state.demo {
-                "↑↓ select   Ctrl+Y select text   space pause   ? keys   q quit"
+                "↑↓ select   Drag to copy   space pause   ? keys   q quit"
             } else {
-                "Tab conversation   Ctrl+Y select text   Ctrl+Q quit"
+                "Tab conversation   Drag to copy   Ctrl+Q quit"
             },
             size.columns
         ),
@@ -1232,7 +1232,7 @@ public flow conversation(
     painter.put(
         1,
         size.rows,
-        clipped(if state.demo { "Ctrl+Y select text   Wheel scroll   Tab topology   Ctrl+O projects   q quit" } else { "Enter send   Ctrl+Y select text   Wheel scroll   Tab topology   Ctrl+Q quit" }, size.columns),
+        clipped(if state.demo { "Drag to copy   Wheel scroll   Tab topology   Ctrl+O projects   q quit" } else { "Enter send   Drag to copy   Wheel scroll   Tab topology   Ctrl+Q quit" }, size.columns),
         palette.quiet
     );
     return painter.text.build() + live_tick(size, tick, palette);

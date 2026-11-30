@@ -1,5 +1,6 @@
 module nomo.adapters.tui.demo;
 
+import nomo.adapters.tui.selection.Pointer;
 import nomo.adapters.tui.state.{Activity, Agent, Dashboard, Link, Status};
 import nomo.adapters.tui.workspace.{Action, Pane, Picker, navigate};
 import nomo.adapters.tui.theme.{Appearance, AutoTheme, palette};
@@ -7,7 +8,7 @@ import nomo.adapters.tui.view.{Size, TranscriptCache, animate, compose};
 import std.codec.text.utf8_encode;
 import std.io.{IOError, print, println};
 import std.runtime.time.Duration;
-import std.terminal.{KeyCode, KeyKind, KeyModifier, MouseButton, MouseKind, TerminalEvent};
+import std.terminal.{KeyCode, KeyKind, KeyModifier, TerminalEvent};
 import std.text.parse_usize;
 
 flow example() -> Dashboard {
@@ -292,7 +293,7 @@ public flow interactive(args: Array<string>) -> i32 {
             var scroll: usize = 0;
             var displayed_scroll: usize = 0;
             var cache = TranscriptCache.empty().project(desk, size, scroll, nomo.adapters.tui.samples.ActivityLines, "", palette(theme.appearance));
-            var drag: Option<usize> = None();
+            var pointer = Pointer.idle();
             var queued: Option<TerminalEvent> = None();
             var batch_events: usize = 0;
             let terminal_defaults = std.terminal.DefaultTerminalOptions;
@@ -313,9 +314,13 @@ public flow interactive(args: Array<string>) -> i32 {
                 match event {
                     Some(current) => {
                         let (next_selection, consumed) = nomo.adapters.tui.terminal.selection_input(terminal, current, selecting, size.columns, size.rows);
+                        if pointer.interrupted(current) {
+                            redraw = redraw || pointer.dragging();
+                            pointer = Pointer.idle();
+                        }
                         if selecting && !next_selection {
                             redraw = true;
-                            drag = None();
+                            pointer = Pointer.idle();
                         }
                         selecting = next_selection;
                         if consumed { continue; }
@@ -358,8 +363,16 @@ public flow interactive(args: Array<string>) -> i32 {
                     Some(TerminalEvent.Mouse(mouse)) => {
                         let x = mouse.column + 1;
                         let y = mouse.row + 1;
-                        if desk.pane == Pane.Graph && desk.picker == Picker.Closed {
-                            if mouse.kind == MouseKind.Down && mouse.button == Some(MouseButton.Left) {
+                        let graph = desk.pane == Pane.Graph && desk.picker == Picker.Closed;
+                        let frame_text = if pointer.needs_frame(mouse) {
+                            if graph { scene.background + animate(scene, tick) + (if help { nomo.adapters.tui.view.help(size, palette(theme.appearance)) } else { "" }) }
+                            else { nomo.adapters.tui.samples.render(desk, dashboard, size, palette(theme.appearance), scroll, Some(cache)) }
+                        } else { "" };
+                        let (next_pointer, click, restore) = pointer.mouse(terminal, mouse, size, !graph, frame_text);
+                        pointer = next_pointer;
+                        redraw = redraw || restore;
+                        if graph {
+                            if click {
                                 if y == size.rows { desk = desk { pane = Pane.Chat }; }
                                 else {
                                     match nomo.adapters.tui.view.agent_at(scene, dashboard, size, x, y) {
@@ -387,26 +400,9 @@ public flow interactive(args: Array<string>) -> i32 {
                                     scroll = if rows < 0 { scroll + 3 } else if scroll > 3 { scroll - 3 } else { 0 };
                                     (desk, Action.Handled)
                                 }
-                            } else { match mouse.kind {
-                                MouseKind.Down => if mouse.button == Some(MouseButton.Left) {
-                                    if x >= (if size.columns >= 100 { 31 } else { 22 }) && y >= 5 && y < size.rows - 4 { drag = Some(y); }
-                                    nomo.adapters.tui.view.point(desk, size, x, y, true)
-                                } else { (desk, Action.Handled) },
-                                MouseKind.Drag => {
-                                    match drag {
-                                        Some(previous) => {
-                                            scroll = if y >= previous { scroll + y - previous }
-                                                else if scroll > previous - y { scroll - (previous - y) } else { 0 };
-                                            drag = Some(y);
-                                        },
-                                        None() => (),
-                                    }
-                                    (desk, Action.Handled)
-                                },
-                                MouseKind.Up => { drag = None(); (desk, Action.Handled) },
-                                _ => (desk, Action.Handled),
-                            } };
-                            if desk.picker != Picker.Closed || (wheel == None() && mouse.kind == MouseKind.Down) {
+                            } else if click { nomo.adapters.tui.view.point(desk, size, x, y, true) }
+                            else { (desk, Action.Handled) };
+                            if click || (desk.picker != Picker.Closed && wheel != None()) {
                                 let (changed, project) = nomo.adapters.tui.samples.apply(next, dashboard, action);
                                 relayout = relayout || project.project != dashboard.project;
                                 dashboard = project;
@@ -487,6 +483,7 @@ public flow interactive(args: Array<string>) -> i32 {
                     },
                     _ => (),
                 }
+                if pointer.dragging() { continue; }
                 if event != None() {
                     batch_events = batch_events + 1;
                     batch_limit = nomo.adapters.tui.terminal.frame_limit(event.unwrap(), scrolling, batch_limit);

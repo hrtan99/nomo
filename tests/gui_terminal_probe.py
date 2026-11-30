@@ -8,7 +8,7 @@ Python drives a real terminal only in this test; the GUI runtime is Etas.
 from pathlib import Path
 from model_response import completion
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-import fcntl, json, os, pty, re, select, signal, struct, subprocess, sys, termios, threading, time, tempfile
+import base64, fcntl, json, os, pty, re, select, signal, struct, subprocess, sys, termios, threading, time, tempfile
 
 OUT = Path('/proof')
 CLI = '/home/nomo/.cargo/etas-0275-release/install/bin/etas'
@@ -117,6 +117,10 @@ class Terminal:
             self.pump()
         raise AssertionError('missing ' + marker + ' in ' + self.name)
 
+    def expect_copy(self, text, start):
+        payload = base64.b64encode(text.encode()).decode()
+        self.wait(f'\x1b]52;;{payload}\x1b\\', start)
+
     def send(self, data):
         at = len(self.data)
         os.write(self.master, data if isinstance(data, bytes) else data.encode())
@@ -165,6 +169,9 @@ def demo():
     try:
         ui.wait(BACKGROUND_QUERY)
         ui.wait('Where does the reader save its position?')
+        at = ui.send(b'\x1b[<0;4;11M\x1b[<32;11;11M\x1b[<0;11;11m')
+        ui.expect_copy('Bookmark', at)
+        ui.wait('Where does the reader save its position?', at)
         at = ui.send(b'\x1b[<0;5;4M\x1b[<0;5;4m')
         ui.wait('Choose project', at)
         at = ui.send(b'\x1b[<0;40;9M\x1b[<0;40;9m')
@@ -227,7 +234,7 @@ def demo():
         at = ui.send(' ')
         fcntl.ioctl(ui.slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
         os.kill(ui.process.pid, signal.SIGWINCH)
-        ui.wait('Ctrl+Y select text   space pause', at)
+        ui.wait('Drag to copy   space pause', at)
         ui.send('q')
         record('demo', dict(ui.finish(), selection_ms=latencies))
     finally: ui.close()
@@ -427,11 +434,8 @@ def tool():
         assert b'MODEL_TOOL_VERIFIED' not in ui.data[at:]
         at = ui.send(b'\x1b[<65;45;20M')
         ui.wait('MODEL_TOOL_VERIFIED', at)
-        at = ui.send(b'\x1b[<0;45;12M\x1b[<32;45;22M\x1b[<0;45;22m')
-        ui.wait('Interaction transcript line 036', at)
-        assert b'MODEL_TOOL_VERIFIED' not in ui.data[at:]
-        at = ui.send(b'\x1b[6~')
-        ui.wait('MODEL_TOOL_VERIFIED', at)
+        at = ui.send(b'\x1b[<0;31;12M\x1b[<32;41;12M\x1b[<0;41;12m')
+        ui.expect_copy('Interaction', at)
         at = ui.send(b'\x1b[<0;5;42M\x1b[<0;5;42m')
         ui.wait('Choose model', at)
         at = ui.send(b'\x1b[<0;40;11M\x1b[<0;40;11m')
@@ -458,7 +462,7 @@ def tool():
                            failure_after_tool=True,
                            input_while_model_waiting=True, draft_not_submitted=True,
                            thinking_timer=True, completed_duration=True, mouse_wheel=True,
-                           drag_scroll=True, mouse_model_picker=True, mouse_activity=True,
+                           drag_copy=True, mouse_model_picker=True, mouse_activity=True,
                            mouse_session_picker=True))
     finally:
         server.gate.set()
@@ -637,6 +641,18 @@ def smoke():
     try:
         ui.wait('READY')
         ui.wait('What would you like to work on?')
+        at = ui.send(b'\x1b[<0;34;6M\x1b[<32;31;6M')
+        ui.wait('\x1b[0;7mWhat', at)
+        at = ui.send(b'\x1b[<0;31;6m')
+        ui.expect_copy('What', at)
+        # Starting over a sidebar control must not open it when dragging its label.
+        at = ui.send(b'\x1b[<0;2;4M\x1b[<32;9;4M\x1b[<0;9;4m')
+        ui.expect_copy('Projects', at)
+        assert b'Choose project' not in ui.data[at:]
+        at = ui.send('鹈鹕')
+        ui.wait('鹈鹕▏', at)
+        at = ui.send(b'\x1b[<0;32;46M\x1b[<32;33;46M\x1b[<0;33;46m')
+        ui.expect_copy('鹈鹕', at)
         at = ui.send(b'\x10')
         ui.wait('Choose model', at)
         ui.wait('model-b', at)

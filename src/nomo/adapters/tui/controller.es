@@ -1,5 +1,6 @@
 module nomo.adapters.tui.controller;
 
+import nomo.adapters.tui.selection.Pointer;
 import nomo.adapters.tui.state.{Agent, Dashboard, Status};
 import nomo.adapters.tui.workspace.{Desk, Pane, Picker, Action, navigate, receive, single_line};
 import nomo.adapters.tui.theme.{AutoTheme, Palette, palette};
@@ -17,7 +18,7 @@ import std.command.DefaultCommandSandbox;
 import std.runtime.time.{Duration, Instant, elapsed, monotonic, sleep};
 import std.task.{run as task_run, start as task_start};
 import std.task.scheduler.SchedulerHandle;
-import std.terminal.{KeyCode, KeyKind, KeyModifier, MouseButton, MouseKind, TerminalEvent, TerminalSession};
+import std.terminal.{KeyCode, KeyKind, KeyModifier, TerminalEvent, TerminalSession};
 import std.text.{contains, get_byte_slice, replace, starts_with};
 import std.text.unicode.grapheme_indices;
 
@@ -158,7 +159,6 @@ type Session = {
     desk: Desk,
     restart: Option<string>,
     progress: Progress,
-    drag: Option<usize>,
 };
 
 flow option(args: Array<string>, name: string, fallback: string) -> string {
@@ -222,7 +222,6 @@ flow initial(args: Array<string>, draft: Draft) -> Session {
         },
         restart = None(),
         progress = Progress.Idle,
-        drag = None(),
     };
 }
 
@@ -457,6 +456,7 @@ flow interact(initial: Session) -> Session {
     let dimensions = std.terminal.size(terminal);
     var opened = true;
     var selecting = false;
+    var pointer = Pointer.idle();
     var preview_start: usize = 0;
     var theme = AutoTheme.open(terminal);
     var colors = palette(theme.appearance);
@@ -480,6 +480,7 @@ flow interact(initial: Session) -> Session {
         let handoff = perform InterfaceInbox.requested_handoff();
         if handoff && opened {
             selecting = false;
+            pointer = Pointer.idle();
             nomo.adapters.tui.terminal.close(terminal);
             opened = false;
             for line in state.lines.iter().skip(preview_start) { std.io.println(line); }
@@ -519,9 +520,13 @@ flow interact(initial: Session) -> Session {
                 std.terminal.read_event(terminal, Some(Duration { millis = 0 }))
             } else { None() };
             let (next_selection, consumed) = nomo.adapters.tui.terminal.selection_input(terminal, current, selecting, size.columns, size.rows);
+            if pointer.interrupted(current) {
+                redraw = redraw || pointer.dragging();
+                pointer = Pointer.idle();
+            }
             if selecting && !next_selection {
                 redraw = true;
-                state = state { drag = None() };
+                pointer = Pointer.idle();
             }
             selecting = next_selection;
             if consumed { continue; }
@@ -564,31 +569,27 @@ flow interact(initial: Session) -> Session {
                             else if rows > 0 { state = state { scroll = if state.scroll > 3 { state.scroll - 3 } else { 0 } }; }
                             continue;
                         },
-                        None() => match mouse.kind {
-                            MouseKind.Down => {
-                                if mouse.button == Some(MouseButton.Left) {
-                                    if state.desk.pane == Pane.Graph && state.desk.picker == Picker.Closed {
-                                        if y == size.rows { state = state { desk = state.desk { pane = Pane.Chat } }; }
-                                    } else {
-                                        let (desk, action) = nomo.adapters.tui.view.point(state.desk, size, x, y, state.input == InputMode.Prompt);
-                                        state = dispatch(state, desk, action);
-                                        if action == Action.Pass && state.desk.picker == Picker.Closed
-                                            && x >= (if size.columns >= 100 { 31 } else { 22 }) && y >= 5 && y < size.rows - 4 {
-                                            state = state { drag = Some(y) };
-                                        }
-                                    }
+                        None() => {
+                            let panels = visible_desk(state).pane != Pane.Graph || state.desk.picker != Picker.Closed;
+                            let frame = if pointer.needs_frame(mouse) {
+                                if panels { render(state, size, tick, colors, transcript_cache) }
+                                else {
+                                    let current = match scene {
+                                        Some(value) => value,
+                                        None() => compose(state.dashboard, size, "nomo", colors, true),
+                                    };
+                                    current.background + animate(current, tick)
                                 }
-                            },
-                            MouseKind.Drag => match state.drag {
-                                Some(previous) => {
-                                    let scroll = if y >= previous { state.scroll + y - previous }
-                                        else if state.scroll > previous - y { state.scroll - (previous - y) } else { 0 };
-                                    state = state { scroll, drag = Some(y) };
-                                },
-                                None() => (),
-                            },
-                            MouseKind.Up => { state = state { drag = None() }; },
-                            _ => (),
+                            } else { "" };
+                            let (next_pointer, click, restore) = pointer.mouse(terminal, mouse, size, panels, frame);
+                            pointer = next_pointer;
+                            redraw = redraw || restore;
+                            if click {
+                                if panels {
+                                    let (desk, action) = nomo.adapters.tui.view.point(state.desk, size, x, y, state.input == InputMode.Prompt);
+                                    state = dispatch(state, desk, action);
+                                } else if y == size.rows { state = state { desk = state.desk { pane = Pane.Chat } }; }
+                            }
                         },
                     }
                 },
@@ -719,7 +720,7 @@ flow interact(initial: Session) -> Session {
             edit = true;
         }
         if input_count < batch_limit { scrolling = false; }
-        if selecting { continue; }
+        if selecting || pointer.dragging() { continue; }
         redraw = redraw || state.input != before.input
             || state.desk.pane != before.desk.pane || state.desk.picker != before.desk.picker
             || state.desk.cursor != before.desk.cursor

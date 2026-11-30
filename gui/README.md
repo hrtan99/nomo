@@ -157,8 +157,8 @@ its requested answer. The GUI never generates approval answers.
 | PageUp / PageDown | Scroll the conversation panel |
 | Left click | Open the project/session/model picker, choose an item, create a conversation or switch panels |
 | Mouse wheel / trackpad | Scroll conversation/activity; move the highlighted item inside a picker |
-| Left drag in conversation/activity | Scroll the transcript without submitting the draft |
-| Ctrl+Y | Select text anywhere on the current screen. Drag, use the terminal's Copy command, then press Esc to return. |
+| Left drag | Highlight visible text in a panel. Release to copy it to the clipboard |
+| Ctrl+Y (optional) | Use the terminal’s own selection. Drag, use the terminal's Copy command, then press Esc to return. |
 | Click a demo topology card or agent in the rail | Select the agent; wheel moves between agents |
 | Click the topology footer | Return to the conversation |
 | Ctrl+C | Quit and cancel local work owned by this application |
@@ -171,10 +171,11 @@ the whole turn, including tool and native approval waits; it is not a measuremen
 of private model reasoning. These presentation timings are kept in the current
 interface instance; old history does not receive invented timestamps.
 
-In iTerm2, **Option-drag** also selects text while Nomo handles mouse clicks.
-Use **Cmd+C** to copy. Ctrl+Y freezes the displayed frame and gives the mouse
-to the terminal, including in pickers and the topology. The application
-continues processing model events. [iTerm2 mouse selection](https://iterm2.com/help/)
+Dragging selects text directly in conversations, pickers and the topology. On release,
+Nomo asks the terminal to write the selection to the clipboard using OSC 52.
+The terminal controls clipboard access. In iTerm2, enable “Applications in terminal
+may access clipboard” to allow this. Option-drag and Cmd+C use iTerm2’s native
+selection. [iTerm2 clipboard settings](https://iterm2.com/documentation-preferences-general.html)
 
 Mouse input uses the existing Etas `TerminalEvent.Mouse` decoder. The VT adapter
 enables SGR drag reporting directly, without capability-query delays, and releases

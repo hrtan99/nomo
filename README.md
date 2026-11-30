@@ -9,7 +9,8 @@ The [Etas Nocturne TUI](gui/README.md) opens real project conversations:
 `./gui/run ~/Projects/nomo-test`. The left rail switches projects and sessions, and the conversation opens
 with its saved user and assistant turns. Ctrl+O opens projects, Ctrl+S opens
 sessions, Ctrl+N starts a chat and Tab opens the agent topology. Mouse clicks select
-projects, sessions and models; the wheel and dragging scroll replies. A Thinking
+projects, sessions and models. Scroll replies with the wheel or trackpad. Drag across
+text and release to copy it. A Thinking
 indicator and elapsed duration show progress while a turn runs.
 `./gui/run --demo` previews the same workbench with sample conversations.
 The GUI and application use the same official Etas 0.27.5 / std 0.12.2 SDK.
