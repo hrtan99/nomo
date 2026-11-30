@@ -75,6 +75,32 @@ public type Draft = {
     left: string,
     right: string,
 };
+// Store one checkpoint per typing/deletion group, and one for each paste or cut.
+enum EditGroup { Separate, Typing, Erasing }
+type DraftEdits = { past: Array<Draft>, future: Array<Draft>, group: EditGroup, selected: bool };
+
+impl DraftEdits {
+    flow empty() -> DraftEdits {
+        return DraftEdits { past = [], future = [], group = EditGroup.Separate, selected = false };
+    }
+
+    flow record(self, draft: Draft, group: EditGroup) -> DraftEdits {
+        if group != EditGroup.Separate && group == self.group && !self.selected { return self; }
+        let past = if self.past.len() == 64 { self.past.iter().skip(1).collect() } else { self.past };
+        return DraftEdits { past = past.push(draft), future = [], group, selected = false };
+    }
+
+    flow restore(self, draft: Draft, redo: bool) -> (DraftEdits, Draft) {
+        let stack = if redo { self.future } else { self.past };
+        if stack.is_empty() { return (self, draft); }
+        let index = stack.len() - 1;
+        let rest = stack.iter().take(index).collect();
+        let edits = if redo { self { past = self.past.push(draft), future = rest } }
+            else { self { past = rest, future = self.future.push(draft) } };
+        return (edits { selected = false, group = EditGroup.Separate }, stack.get(index).unwrap());
+    }
+}
+
 public spec WorkbenchStore {
     flow queued(self, session: string) -> Array<string> ![Memory, Error<StorageError>];
     flow save_queue(self, session: string, messages: Array<string>) -> unit ![Memory, Error<StorageError>, Error<MemoryConflict>];
@@ -581,6 +607,7 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore, F ~ ProjectFileSource>(i
     let terminal_defaults = std.terminal.DefaultTerminalOptions;
     let input_batch_limit = terminal_defaults.max_pending_events;
     var scrolling = false;
+    var edits = DraftEdits.empty();
     var measured = state.draft;
     var layout = ComposerLayout.measure(measured.left, measured.right, size);
     var measured_size = size;
@@ -595,7 +622,11 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore, F ~ ProjectFileSource>(i
         let incoming = perform InterfaceInbox.drain();
         var redraw = !incoming.is_empty();
         let displayed_session = state.desk.session;
+        let previous_input = state.input;
         state = events(state, incoming);
+        if state.input != previous_input && (state.input == InputMode.Reply || previous_input == InputMode.Reply) {
+            edits = DraftEdits.empty();
+        }
         for event in incoming {
             match event {
                 Event.Workspace(frame) => {
@@ -604,6 +635,7 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore, F ~ ProjectFileSource>(i
                         if !first { store.save(active_session, state.message_draft.unwrap_or(state.draft)); }
                         let draft = store.load(frame.session).unwrap_or(if first { initial.draft } else { Draft { left = "", right = "" } });
                         active_session = frame.session;
+                        edits = DraftEdits.empty();
                         std.io.eprintln("NOMO_TUI_SESSION " + active_session);
                         let model = if first && first_override { initial.desk.model }
                             else { store.model(active_session, state.desk.service).unwrap_or(default_model) };
@@ -692,7 +724,7 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore, F ~ ProjectFileSource>(i
             event = if !submit_key && input_count < batch_limit {
                 std.terminal.read_event(terminal, Some(Duration { millis = 0 }))
             } else { None() };
-            let input = selection.input(terminal, current, event, size, screen);
+            let input = selection.input(terminal, current, event, size, screen, !edits.future.is_empty());
             selection = input.state;
             redraw = redraw || input.redraw;
             if input.consumed { continue; }
@@ -718,9 +750,11 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore, F ~ ProjectFileSource>(i
                     if (state.desk.picker == Picker.Folder || state.desk.picker == Picker.ModelName || state.desk.picker == Picker.Models || state.desk.picker == Picker.Files) && single_line(text) {
                         state = state { desk = state.desk { path = state.desk.path + text, cursor = 0 } };
                     } else if state.desk.picker == Picker.Closed {
+                        let base = if edits.selected { Draft { left = "", right = "" } } else { state.draft };
+                        edits = edits.record(state.draft, EditGroup.Separate);
                         state = state {
                             desk = state.desk { pane = if state.desk.pane == Pane.Graph { Pane.Chat } else { state.desk.pane } },
-                            draft = state.draft { left = state.draft.left + text }, recall = None(), completion = 0
+                            draft = base { left = base.left + text }, recall = None(), completion = 0
                         };
                     }
                 },
@@ -750,6 +784,37 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore, F ~ ProjectFileSource>(i
                         continue;
                     }
                     let ctrl = key.modifiers.contains(KeyModifier.Ctrl);
+                    let command = ctrl || key.modifiers.contains(KeyModifier.Super);
+                    if state.desk.picker == Picker.Closed && state.desk.pane != Pane.Graph {
+                        if command && key.code == KeyCode.Char('a') {
+                            edits = edits { selected = state.draft.left != "" || state.draft.right != "", group = EditGroup.Separate };
+                            edit = true;
+                            continue;
+                        }
+                        if command && edits.selected && (key.code == KeyCode.Char('c') || key.code == KeyCode.Char('x')) {
+                            std.terminal.write(terminal, nomo.adapters.tui.selection.clipboard(state.draft.left + state.draft.right));
+                            if key.code == KeyCode.Char('x') {
+                                edits = edits.record(state.draft, EditGroup.Separate);
+                                state = state { draft = Draft { left = "", right = "" }, recall = None(), completion = 0 };
+                            }
+                            edit = true;
+                            continue;
+                        }
+                        if command && (key.code == KeyCode.Char('z') || key.code == KeyCode.Char('Z') || key.code == KeyCode.Char('y')) {
+                            let redo = key.code != KeyCode.Char('z') || key.modifiers.contains(KeyModifier.Shift);
+                            let (next, draft) = edits.restore(state.draft, redo);
+                            edits = next;
+                            state = state { draft, recall = None(), completion = 0 };
+                            edit = true;
+                            continue;
+                        }
+                        if edits.selected && key.code == KeyCode.Escape {
+                            edits = edits { selected = false };
+                            edit = true;
+                            continue;
+                        }
+                    }
+                    let draft_before_key = state.draft;
                     if state.desk.picker == Picker.Closed && state.desk.pane != Pane.Graph && state.input == InputMode.Prompt
                         && ((ctrl && key.code == KeyCode.Char('f')) || (key.code == KeyCode.Tab && mention_fragment(state.draft.left) != None())) {
                         let query = mention_fragment(state.draft.left).unwrap_or("");
@@ -769,6 +834,7 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore, F ~ ProjectFileSource>(i
                     if !ctrl && key.code == KeyCode.Up && state.desk.picker == Picker.Closed && state.desk.pane != Pane.Graph
                         && (state.input == InputMode.Prompt || state.input == InputMode.Running)
                         && state.draft.left == "" && state.draft.right == "" && !state.desk.queued.is_empty() {
+                        edits = edits.record(state.draft, EditGroup.Separate);
                         state = state { draft = Draft { left = state.desk.queued.get(0).unwrap(), right = "" },
                             desk = state.desk { queued = state.desk.queued.iter().skip(1).collect() } };
                         edit = true;
@@ -787,13 +853,16 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore, F ~ ProjectFileSource>(i
                                     continue;
                                 }
                                 if key.code == KeyCode.Tab || (key.code == KeyCode.Enter && state.draft.left != name && !key.modifiers.contains(KeyModifier.Shift)) {
+                                    edits = edits.record(state.draft, EditGroup.Separate);
                                     state = state { draft = Draft { left = name + " ", right = "" }, completion = 0, recall = None() };
                                     edit = true;
                                     continue;
                                 }
                             }
                             if key.code == KeyCode.Up || key.code == KeyCode.Down {
-                                state = recall(state, history, key.code == KeyCode.Up);
+                                let recalled = recall(state, history, key.code == KeyCode.Up);
+                                if recalled.draft != state.draft { edits = edits.record(state.draft, EditGroup.Separate); }
+                                state = recalled;
                                 edit = true;
                                 continue;
                             }
@@ -830,6 +899,11 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore, F ~ ProjectFileSource>(i
                                 }
                             };
                         } else {
+                            let replaces = match key.code {
+                                KeyCode.Char(_) => !command, KeyCode.Delete => true, KeyCode.Backspace => true,
+                                KeyCode.Enter => key.modifiers.contains(KeyModifier.Shift), _ => false,
+                            };
+                            if edits.selected && replaces { state = state { draft = Draft { left = "", right = "" } }; }
                             match key.code {
                                 KeyCode.Enter => {
                                     if state.exit != None() {
@@ -844,6 +918,7 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore, F ~ ProjectFileSource>(i
                                     } else {
                                         preview_start = state.lines.len();
                                         let (sent, request) = send(state);
+                                        if sent.draft != state.draft || request != None() { edits = DraftEdits.empty(); }
                                         state = sent;
                                         if request != None() { after_paint = request; }
                                     }
@@ -913,7 +988,7 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore, F ~ ProjectFileSource>(i
                                     };
                                 },
                                 KeyCode.Char(value) => {
-                                    if !ctrl {
+                                    if !command {
                                         state = state {
                                             desk = state.desk { pane = if state.desk.pane == Pane.Graph { Pane.Chat } else { state.desk.pane } },
                                             draft = state.draft {
@@ -927,6 +1002,18 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore, F ~ ProjectFileSource>(i
                                 _ => (),
                             }
                         }
+                    }
+                    let movement = key.code == KeyCode.Left || key.code == KeyCode.Right || key.code == KeyCode.Home || key.code == KeyCode.End;
+                    if movement || state.desk.picker != Picker.Closed {
+                        edits = edits { group = EditGroup.Separate, selected = false };
+                    } else if state.draft != draft_before_key && (key.code != KeyCode.Enter || key.modifiers.contains(KeyModifier.Shift)) {
+                        let group = match key.code {
+                            KeyCode.Char(_) => if command { EditGroup.Separate } else { EditGroup.Typing },
+                            KeyCode.Backspace => EditGroup.Erasing,
+                            KeyCode.Delete => EditGroup.Erasing,
+                            _ => EditGroup.Separate,
+                        };
+                        edits = edits.record(draft_before_key, group);
                     }
                 },
                 _ => (),
@@ -961,6 +1048,7 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore, F ~ ProjectFileSource>(i
             measured = state.draft;
             measured_size = size;
         }
+        layout = layout { selected = edits.selected };
         let echo = !redraw && !before.desk.turns.is_empty() && before.desk.pane == Pane.Chat && before.desk.picker == Picker.Closed
             && size.columns >= 64 && size.rows >= 18 && match after_paint { Some(Request.Ask(_)) => true, _ => false };
         redraw = redraw || state.input != before.input

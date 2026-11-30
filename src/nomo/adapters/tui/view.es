@@ -1594,11 +1594,11 @@ flow draft_rows(raw: string, width: usize) -> Array<string> {
 
 // Visual rows are derived from the draft. Its original tabs, indentation and line
 // endings never pass through the display wrapper on their way to the model.
-public type ComposerLayout = { rows: Array<string>, height: usize, first: usize };
+public type ComposerLayout = { rows: Array<string>, height: usize, first: usize, selected: bool };
 
 impl ComposerLayout {
     public flow empty() -> ComposerLayout {
-        return ComposerLayout { rows = ["▏"], height = 1, first = 0 };
+        return ComposerLayout { rows = ["▏"], height = 1, first = 0, selected = false };
     }
 
     public flow measure(left: string, right: string, size: Size) -> ComposerLayout {
@@ -1621,7 +1621,7 @@ impl ComposerLayout {
             for part in std.text.split_iter(after, "\n") { rows = rows.extend(draft_rows(part, width)); }
         }
         let height = std.math.min(rows.len(), std.math.min(8, size.rows / 3));
-        return ComposerLayout { rows, height, first = if caret >= height { caret + 1 - height } else { 0 } };
+        return ComposerLayout { rows, height, selected = false, first = if caret >= height { caret + 1 - height } else { 0 } };
     }
 
     public flow scroll(self, up: bool, count: usize = 3) -> ComposerLayout {
@@ -1646,7 +1646,7 @@ flow composer(input: Painter, size: Size, layout: ComposerLayout, placeholder: s
             else if i + 1 == layout.height && layout.first + layout.height < layout.rows.len() { " ↓ " }
             else if i == 0 { " ▸ " } else { "   " };
         painter.put(x, top + i, prefix, painter.palette.accent, painter.palette.panel);
-        painter.put(x + 3, top + i, fitted(if placeholder == "" { row } else { placeholder }, width), painter.palette.ink, painter.palette.panel);
+        painter.put(x + 3, top + i, fitted(if placeholder == "" { row } else { placeholder }, width), painter.palette.ink, if layout.selected { painter.palette.selected } else { painter.palette.panel });
     }
     return painter;
 }

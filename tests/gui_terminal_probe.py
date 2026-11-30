@@ -333,6 +333,17 @@ def live():
         ui.wait('▏ Your answer…', at)
         ui.command('1')
         # A long single physical line wraps without changing the submitted text.
+        at = ui.paste('code 鹈鹕')
+        ui.wait('code 鹈鹕▏', at)
+        at = ui.send(b'\x01\x03')
+        ui.expect_copy('code 鹈鹕', at)
+        at = ui.send(b'\x18')
+        ui.expect_copy('code 鹈鹕', at)
+        ui.wait('▏ Message Nomo', at)
+        at = ui.send(b'\x1a')
+        ui.wait('code 鹈鹕▏', at)
+        at = ui.send(b'\x19')
+        ui.wait('▏ Message Nomo', at)
         at = ui.paste('x' * 150)
         ui.wait('x' * 53 + '▏', at)
         assert b'\x1b[45;31H' in ui.data[at:] and b'\x1b[46;31H' in ui.data[at:]

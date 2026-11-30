@@ -157,17 +157,19 @@ Read the operation preview in the conversation, then enter your decision at the 
 | Shift+Enter | Insert a newline, when supported by the terminal's keyboard protocol |
 | ⌘V in iTerm2, or the terminal’s Paste action | Insert text or code at the caret, preserving indentation and newlines. Enter sends the complete draft |
 | Left / Right, Home / End | Move the draft caret; Unicode grapheme boundaries are preserved |
+| Ctrl+A, Ctrl+C, Ctrl+X | Select the draft, copy the selected text, or cut the selected draft. A highlighted transcript range can also be copied with Ctrl+C |
+| Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y | Undo or redo a draft edit, including paste and cut. Shift+Z requires a terminal that reports modified keys |
 | Backspace / Delete, Ctrl+U | Edit the draft or clear it |
 | Tab or the Conversation / Agents tabs | Switch views within the current project and session |
 | PageUp / PageDown | Page through an overflowing draft, otherwise scroll the conversation |
 | Left click | Open the project/session/model picker, choose an item, create a conversation or switch panels |
 | Mouse wheel / trackpad | Scroll the draft when pointing at the input box, scroll history over the conversation, or move the highlight inside a picker |
 | Left drag | Highlight visible text in a panel. Release to copy and keep it highlighted. Click or press Esc to clear |
-| Ctrl+Y (optional) | Use the terminal’s own selection. Drag, use the terminal's Copy command, then press Esc to return. |
+| Ctrl+Y with nothing to redo | Use the terminal’s own selection. Drag, use the terminal's Copy command, then press Esc to return. |
 | Click a demo topology card or an agent in the compact list | Select the agent; wheel moves between agents |
 | Click the back hint in the topology footer | Return to the conversation |
 | Esc or Ctrl+C during generation | Stop the current turn and continue chatting. Completed tool actions remain in Activity |
-| Ctrl+C at the prompt | Clear a nonempty draft. With an empty draft, quit |
+| Ctrl+C at the prompt without a selection | Clear a nonempty draft. With an empty draft, quit |
 | Ctrl+Q | Quit; cancel and settle owned work before restoring the terminal |
 
 Each **You**, **Nomo** and **Model error** heading shows the date and time of

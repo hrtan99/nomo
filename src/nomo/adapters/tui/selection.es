@@ -96,7 +96,7 @@ impl Row {
     }
 }
 
-flow clipboard(text: string) -> bytes {
+public flow clipboard(text: string) -> bytes {
     let alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".utf8;
     let data = text.utf8;
     var encoded = std.bytes.BytesBuilder.new();
@@ -239,7 +239,7 @@ type Mark = {
     original: string, text: string,
 };
 
-type Range = { surface: Option<Surface>, marks: Array<Mark> };
+type Range = { text: string, surface: Option<Surface>, marks: Array<Mark> };
 
 impl Range {
     flow overlay(self, frame: Frame, erase: bool) -> bytes {
@@ -277,12 +277,12 @@ flow superseded_drag(event: TerminalEvent, following: Option<TerminalEvent>) -> 
     return left_drag(event) && match following { Some(next) => left_drag(next), None() => false };
 }
 
-flow native_mode(active: bool, event: TerminalEvent) -> (bool, bool) {
+flow native_mode(active: bool, event: TerminalEvent, redo: bool) -> (bool, bool) {
     return match event {
         TerminalEvent.Key(key) => {
             let ctrl = key.modifiers.contains(KeyModifier.Ctrl);
             if key.kind == KeyKind.Release { (active, active) }
-            else if ctrl && key.code == KeyCode.Char('y') { (!active, true) }
+            else if ctrl && key.code == KeyCode.Char('y') && (active || !redo) { (!active, true) }
             else if active && key.code == KeyCode.Escape { (false, true) }
             else if ctrl && (key.code == KeyCode.Char('c') || key.code == KeyCode.Char('q')) { (false, false) }
             else { (active, active) }
@@ -303,8 +303,8 @@ impl Selection {
 
     // Like xterm.js, releasing the mouse ends tracking but keeps the selection.
     public flow input(self, terminal: TerminalSession, event: TerminalEvent, following: Option<TerminalEvent>,
-        size: Size, screen: Screen) -> SelectionInput {
-        let (native, consumed) = native_mode(self.native, event);
+        size: Size, screen: Screen, redo: bool = false) -> SelectionInput {
+        let (native, consumed) = native_mode(self.native, event, redo);
         var result = SelectionInput { state = self, consumed, click = false, redraw = false };
         if native != self.native {
             if native && self.retained != None() {
@@ -321,6 +321,15 @@ impl Selection {
             return result { state = empty { native }, redraw = !native };
         }
         if consumed { return result; }
+        if self.retained != None() && match event {
+            TerminalEvent.Key(key) => key.kind != KeyKind.Release
+                && (key.code == KeyCode.Char('c') || key.code == KeyCode.Char('C'))
+                && (key.modifiers.contains(KeyModifier.Ctrl) || key.modifiers.contains(KeyModifier.Super)),
+            _ => false,
+        } {
+            std.terminal.write(terminal, clipboard(self.retained.unwrap().text));
+            return result { consumed = true };
+        }
         if self.pointer.dragging() && superseded_drag(event, following) {
             return result { consumed = true };
         }
@@ -365,7 +374,7 @@ impl Selection {
         }
         let (text, marks) = pointer.finish();
         if text != "" { std.terminal.write(terminal, clipboard(text)); }
-        let range = Range { surface = pointer.frame.unwrap().surface, marks };
+        let range = Range { text, surface = pointer.frame.unwrap().surface, marks };
         return result { state = self { pointer = Pointer.idle(), retained = Some(range) }, redraw = true };
     }
 
