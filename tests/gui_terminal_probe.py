@@ -11,7 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import base64, fcntl, json, os, pty, re, select, signal, struct, subprocess, sys, termios, threading, time, tempfile
 
 OUT = Path('/proof')
-CLI = '/home/nomo/.cargo/etas-0275-release/install/bin/etas'
+CLI = '/home/nomo/.cargo/etas-0276-release/install/bin/etas'
 SOURCE_CLI = '/home/nomo/.cargo/etas-0264-release/install/bin/etas'
 STAGES = {}
 PROMPT = '请只回复测试确认。\n不要修改文件。'

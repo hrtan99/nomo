@@ -1,0 +1,36 @@
+{
+  "selector": "latest0276",
+  "version": "0.27.6",
+  "source_overrides": [],
+  "repositories": {
+    "cli": {
+      "repository": "etas",
+      "revision": "a5c7f6861b9f53b19bd939211b086630cf983062",
+      "tree": "691a9e4adb0d5e08a75677193ae5c6b9b1c5e6bf"
+    },
+    "core": {
+      "repository": "etas-core",
+      "revision": "748704fe1836e5fdecaa21a27732ff0653b32558",
+      "tree": "c1ba8b4da4b779bbdaf5e7431368d1860f9895c8"
+    },
+    "frontend": {
+      "repository": "etas-frontend",
+      "revision": "60c5df2aabfa02ee696accd04c78b2c336a59589",
+      "tree": "c7898e4872b42b3f09e29578431d0b04457c84d1"
+    },
+    "interpreter": {
+      "repository": "etas-interpreter",
+      "revision": "69a7668279fe847530343dca2758c93af8724462",
+      "tree": "0748a1da5dc7f8a8918b305423a3423cb49992b6"
+    }
+  },
+  "cache_root": "etas-0276-release",
+  "build_target": "etas-0230/target",
+  "source": "Official CLI a5c7f68 and exact unmodified lock graph; installed SDK. Eight Cargo jobs, 8 CPU / 10 GiB.",
+  "installed_sdk": true,
+  "build_profile": "release",
+  "installed_binary": "etas-0276-release/install/bin/etas",
+  "sdk_prefix": "etas-0276-release/install",
+  "cargo_lock_sha256": "3ff971381169cee75d2bb2422a69ce350aec7cff948bfb32417ecfaee277f374",
+  "verified_seed_binary_sha256": "68a995149a5797a5428345fdbd95ec1f00eceb55681fcb282b90eaa3f829af74"
+}

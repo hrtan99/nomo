@@ -11,7 +11,7 @@ compiled image without frontend checking. Unchanged launches, project switches
 and model switches reuse that image. Source or SDK changes rebuild it.
 
 Images, compiler caches and the SDK's local trust receipts live in
-`${XDG_CACHE_HOME:-~/.cache}/nomo/etas-0.27.5`. Set `NOMO_APPLICATION_CACHE_DIR`
+`${XDG_CACHE_HOME:-~/.cache}/nomo/etas-0.27.6`. Set `NOMO_APPLICATION_CACHE_DIR`
 to relocate this directory; `NOMO_GUI_CACHE_DIR` remains accepted. Runtime model
 credentials, project bindings and approval settings are supplied to `exec`,
 separately from the image. Conversation state stays in its existing directory.
@@ -193,7 +193,7 @@ Repeated interrupts do not interrupt that cleanup. Terminal close flushes mouse
 disable sequences before restoring the ordinary screen. The supported starting state is a normal shell
 terminal with mouse reporting off. Etas 0.27.3 fixes the imported named variant
 pattern from [frontend #110](https://github.com/etas-project/etas-frontend/issues/110);
-`terminal.es` matches `MouseKind.Scroll` directly. On 0.27.5 the adapter uses the
+`terminal.es` matches `MouseKind.Scroll` directly. On 0.27.6 the adapter uses the
 standard **256 pending events**. The Host pauses decoding at capacity, retaining
 unconsumed input bytes until the application takes events. Live and demo process
 at most 256 events before a frame update. The live loop processes events directly,
@@ -267,7 +267,7 @@ refusals, invalid typed answers and invalid tool calls. Errors stay in history,
 and `/runs` lists dispatched attempts as `failed`. You can change the model or
 send a new message. If compaction fails, Nomo keeps the previous summary.
 
-Etas 0.27.5 reports transport errors to the application without the HTTP status.
+Etas 0.27.6 reports transport errors to the application without the HTTP status.
 The private runtime trace records the status when the service provided one.
 Some malformed HTTP 200 envelopes and native policy denials terminate the interpreter.
 The workbench launcher reopens the same conversation and records the failure there.
@@ -373,9 +373,9 @@ terminal read timeouts. `std.resource.scope` owns terminal cleanup, and task sco
 settle local work before exit. Old conversation and tool PTY schema identities
 remain unchanged.
 
-The entry uses official **Etas 0.27.5 / std 0.12.2**. Exact SDK provenance is in
+The entry uses official **Etas 0.27.6 / std 0.12.3**. Exact SDK provenance is in
 [sdk.json](sdk.json). The installed binary is
-`/home/nomo/.cargo/etas-0275-release/install/bin/etas`.
+`/home/nomo/.cargo/etas-0276-release/install/bin/etas`.
 `gui/run` and `scripts/nomo` launch and configure it. Credentials remain in the
 Host environment, outside Etas values and argv. Each launch produces one native
 trace; model/project switches start a new trace after the previous Host exits.

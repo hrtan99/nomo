@@ -1,12 +1,12 @@
 {
-  "path": "/home/nomo/.cargo/etas-0275-release/install/bin/etas",
-  "sha256": "9e44432fae6f4c1d12099b9f34f1a8d49c8834343804f98f670875c1488fe31d",
-  "version": "etas 0.27.5",
-  "seconds": 226.857217062,
+  "path": "/home/nomo/.cargo/etas-0276-release/install/bin/etas",
+  "sha256": "68a995149a5797a5428345fdbd95ec1f00eceb55681fcb282b90eaa3f829af74",
+  "version": "etas 0.27.6",
+  "seconds": 242.47473669300052,
   "sdk_manifest": {
     "schema": 3,
     "package": "std",
-    "version": "0.12.2",
+    "version": "0.12.3",
     "edition": "2026",
     "compiler_version": "0.23.2",
     "body_schema": 99,
@@ -16,15 +16,15 @@
     "std_contract": "phase1|etas.std.text.contract.v1|etas.std.text.primitive-abi.v1|etas.std.text.source.v1|unicode:17.0.0:7c74aebf116629b6:etas.std.text.unicode.v1|usize:64",
     "target": "aarch64-unknown-linux-gnu",
     "artifact": "artifacts/std.etasmeta",
-    "artifact_hash": "blake3:510b95798617f9edb47fd0a2fa3a81d3d31c0dab1e3975be954eaff265fb7217",
+    "artifact_hash": "blake3:110bcb68944c5aa437068b460fe92d1c382318aed8d55a4fb3a90705bea3e449",
     "checked_objects": {
       "index": {
-        "path": "artifacts/objects/4c1bd149e470915af7f2e59ebcd45a060a240e0a18e40073fff392c5adacdf85.bin",
-        "hash": "blake3:4c1bd149e470915af7f2e59ebcd45a060a240e0a18e40073fff392c5adacdf85"
+        "path": "artifacts/objects/91d51b51c57016d5bd3de7702e15cae669f94f053db0df0a8af4d9f852b8f9ff.bin",
+        "hash": "blake3:91d51b51c57016d5bd3de7702e15cae669f94f053db0df0a8af4d9f852b8f9ff"
       },
       "shared": {
-        "path": "artifacts/objects/896e3841d2b697395008d2bde302582b32294dca51062527b573dc0f67348551.bin",
-        "hash": "blake3:896e3841d2b697395008d2bde302582b32294dca51062527b573dc0f67348551"
+        "path": "artifacts/objects/5a5ee0e7fa6e2bd1aa4b98e1820e169eb98a46a19f3d80f2a640e178d27f4f4a.bin",
+        "hash": "blake3:5a5ee0e7fa6e2bd1aa4b98e1820e169eb98a46a19f3d80f2a640e178d27f4f4a"
       },
       "modules": {
         "0": {
@@ -100,8 +100,8 @@
           "hash": "blake3:a16eca8a81d8f0d5906af6215093a75fb68d516e2d5aed6f4aa1a4513026f70d"
         },
         "18": {
-          "path": "artifacts/objects/6a796c526d51abb498f06319a4c2cf0268b97255cc64c6b84cd08e6fb943fcde.bin",
-          "hash": "blake3:6a796c526d51abb498f06319a4c2cf0268b97255cc64c6b84cd08e6fb943fcde"
+          "path": "artifacts/objects/64a8b13f5c5caa31250c450d467c75704d5389b43adad8ac181165fb746a3d83.bin",
+          "hash": "blake3:64a8b13f5c5caa31250c450d467c75704d5389b43adad8ac181165fb746a3d83"
         },
         "19": {
           "path": "artifacts/objects/18a013c0beb45750656578f561f132ecc56f396f6330b49323121a8468cd3939.bin",
@@ -245,11 +245,11 @@
         }
       }
     },
-    "effect_analysis_hash": "blake3:dde1e48239277079ddf662c0a74acf25d1a8573922e53d71023c6b960fb3f3e4",
-    "interpreter_layout_hash": "blake3:64ae2e37490d9f722aefcebd374235550cbd7dc5a81fe5f740852e6f8687d789",
-    "prepared_queries_hash": "blake3:6685a26e8ca64a88ca82027a52093adf088f6b9392c561816f2ff10482069bbd",
-    "source_payload_hash": "blake3:05b289402da6dc3518adbd93a75e8e08c9ce00bc65a67f0b8260da0815dbf7de",
-    "manifest_hash": "blake3:d8a60540b08621e606efc068f63e0da6296fe76d08dc9bb16c4a9cc43f2c93f0",
+    "effect_analysis_hash": "blake3:7ca7d0e2242216a9ec4ad75005a96d5e3561df4982f6bc5483652526a7a4a1e1",
+    "interpreter_layout_hash": "blake3:3d9283ca8b2cf742abdf4dbf31a259e3a7d325a420802b5cfbea26909ef3bda8",
+    "prepared_queries_hash": "blake3:8ed1ea375cda002e2ad99d4352a555d3a4a426a31fdb07eac935344647225fc9",
+    "source_payload_hash": "blake3:6fe77be3d3553e95a6101b72c8b9ada13ded8450ca43404acaa9f9f91d947504",
+    "manifest_hash": "blake3:da4b868b942b06ec774d3d6ee8618e280fea4b7f71a5c2a61eda03696d8455ee",
     "dependency_lock_hash": "blake3:missing",
     "sources": {
       "library/std/agent/conversation/mod.es": "blake3:a2221e2c684d1532063d99b77692f67feef3ff8b5493caa342aee8c69d3244e3",
@@ -313,10 +313,10 @@
       "library/std/crypto/complete.es": "blake3:d9c7e5fb9421bde44e4d2f65333f2d2013fa0a353d07208ac84bda3c122384d3",
       "library/std/crypto/sha256.es": "blake3:8cd2fa16e945e291596f66bc6a25b5b24d69922b3999654a4ee81769290b3c3b",
       "library/std/effects/complete.es": "blake3:177ee6abf77b5b242a42be2b07e56fc5f571296147a115e17f0453a0b161ce3c",
-      "library/std/effects/mod.es": "blake3:ee13fb2ea2b687c8c61d01260e2f621f51ae821ca1c441aaedc2a24075e70d72",
+      "library/std/effects/mod.es": "blake3:78807fcd8b258eb3fe63eb2f97b06b48b0c7297a0c8e00171b5ccb252a44c74d",
       "library/std/effects/random.es": "blake3:0e21ed467372c8f4872e21084144d5a555fcb60d980fdd70c341b6b023c99447",
       "library/std/fs/mod.es": "blake3:16f5a5b67e0ef03b342e4a18092d22f765fa4abb3e9c0d6bddc806c036a6da33",
-      "library/std/host/command/complete.es": "blake3:0b4eb6c69b525575ac11d1c59ed8b55f365b6d01cb9318215c0ce65a1a1760df",
+      "library/std/host/command/complete.es": "blake3:2822d1290b85e5a6fa3db0bcae4fc359db94aeafcabbca0c9e87c990c14f91a8",
       "library/std/host/path/complete.es": "blake3:fa31469393921428a226f649c43a8df70f69719c6717b0309aa1696934690808",
       "library/std/host/sandbox/complete.es": "blake3:28ad797f94b380c05cbf24b595c4f0147819e5f0569052b873d76c064395f9b1",
       "library/std/host/url/complete.es": "blake3:8d1656efe6c77180a796f04d4129e358da4a76ee2fb8970dae26e5e42db1ed2d",
@@ -417,31 +417,31 @@
       "library/std/tool/mod.es": "blake3:fbb5194b035830ab1ca1d2684608eeaddeb4b45de081283e11e9989a7ef91efa"
     }
   },
-  "manifest_sha256": "212500c37bacc82570cd15f57c47cdc4121a0c1750bebb15ee6682b8e3a9baa3",
+  "manifest_sha256": "4a1745767f3b5c53a28511ae4f8f6d665289df4231bfdb40b1c198a412a89a07",
   "source": {
     "pins": {
       "cli": {
         "repository": "etas",
-        "revision": "d37a06664ba6812996db81cad946515add4d25b2",
-        "tree": "98214626ae7493efa35715bf0d1b8169bde6a88c"
+        "revision": "a5c7f6861b9f53b19bd939211b086630cf983062",
+        "tree": "691a9e4adb0d5e08a75677193ae5c6b9b1c5e6bf"
       },
       "core": {
         "repository": "etas-core",
-        "revision": "24003f864be177511faf86483f30aac4adfaa3ac",
-        "tree": "a942e28677bdeb33db963453bce4fdcf325306b5"
+        "revision": "748704fe1836e5fdecaa21a27732ff0653b32558",
+        "tree": "c1ba8b4da4b779bbdaf5e7431368d1860f9895c8"
       },
       "frontend": {
         "repository": "etas-frontend",
-        "revision": "4dc09c6013c0704cbca95e3d854d42cec74419ee",
-        "tree": "089f7b9fea477faad572d92d342c6eec8d0309cb"
+        "revision": "60c5df2aabfa02ee696accd04c78b2c336a59589",
+        "tree": "c7898e4872b42b3f09e29578431d0b04457c84d1"
       },
       "interpreter": {
         "repository": "etas-interpreter",
-        "revision": "e133d85468f83b9350af43d8a4d6e1c8d8ceac90",
-        "tree": "6fca137dda6f89305f4cdbbf7dc95750d0e6533d"
+        "revision": "69a7668279fe847530343dca2758c93af8724462",
+        "tree": "0748a1da5dc7f8a8918b305423a3423cb49992b6"
       }
     },
-    "lock_sha256": "6411c66db1b8bbb9f2d4b7d9f61dc52513b123dcad1ec4b9cbdb4a005fb5236a",
+    "lock_sha256": "3ff971381169cee75d2bb2422a69ce350aec7cff948bfb32417ecfaee277f374",
     "rustc": "rustc 1.93.1 (01f6ddf75 2026-02-11) (built from a source tarball)\nbinary: rustc\ncommit-hash: 01f6ddf7588f42ae2d7eb0a2f21d44e8e96674cf\ncommit-date: 2026-02-11\nhost: aarch64-unknown-linux-gnu\nrelease: 1.93.1\nLLVM version: 21.1.8",
     "cargo": "cargo 1.93.1 (083ac5135 2025-12-15) (built from a source tarball)",
     "source_overrides": [],
@@ -449,9 +449,9 @@
   },
   "resources": {
     "memory.max": "10737418240\n",
-    "memory.peak": "10138759168\n",
+    "memory.peak": "9605828608\n",
     "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
     "cpu.max": "800000 100000\n",
-    "pids.max": "512\n"
+    "pids.max": "256\n"
   }
 }

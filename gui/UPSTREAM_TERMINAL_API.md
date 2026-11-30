@@ -23,7 +23,7 @@ Mouse events are available upstream; this interface uses keyboard input.
 
 ## Managed PTY and Clock
 
-The GUI and application select CLI 0.27.5 / std 0.12.2. The application profile
+The GUI and application select CLI 0.27.6 / std 0.12.3. The application profile
 explicitly grants Clock `monotonic` and `sleep`. The ordinary entry now owns
 managed PTY collectors and exposes terminal tools to both user commands and the
 coding agent. Start, input, resize and stop retain native approval; only the sole

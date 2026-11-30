@@ -4,8 +4,8 @@ set -euo pipefail
 readonly project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 label="${1:-}"
 case "$label" in
-    02413|0250|0262|0264|0271|0273|0275) target=etas-0230 ;;
-    *) echo 'This checkout supports Etas 0.24.13, 0.25.0, 0.26.2, 0.26.4, 0.27.1, 0.27.3 and 0.27.5 toolchains.' >&2; exit 64 ;;
+    02413|0250|0262|0264|0271|0273|0275|0276) target=etas-0230 ;;
+    *) echo 'This checkout supports Etas 0.24.13, 0.25.0, 0.26.2, 0.26.4, 0.27.1, 0.27.3, 0.27.5 and 0.27.6 toolchains.' >&2; exit 64 ;;
 esac
 shift
 usage() { echo "Usage: etas-${label}-official-container.sh {prepare|build|register-existing|verify}" >&2; }
@@ -13,7 +13,7 @@ if [[ $# -ne 1 ]]; then usage; exit 64; fi
 compose=(docker compose --env-file /dev/null --file "${project_root}/compose.yaml" --file "${project_root}/config/etas-${label}-official-compose.yaml")
 bootstrap="/workspace/scripts/etas-${label}-official-cli-bootstrap.py"
 bootstrap_arguments=()
-if [[ "$label" == 0271 || "$label" == 0273 || "$label" == 0275 ]]; then
+if [[ "$label" == 0271 || "$label" == 0273 || "$label" == 0275 || "$label" == 0276 ]]; then
     bootstrap="/workspace/scripts/etas-installed-sdk-bootstrap.py"
     bootstrap_arguments=("$label")
     compose+=(--project-name "nomo-sdk-$label")
