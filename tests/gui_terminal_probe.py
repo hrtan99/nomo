@@ -14,7 +14,7 @@ OUT = Path('/proof')
 CLI = '/home/nomo/.cargo/etas-0276-release/install/bin/etas'
 SOURCE_CLI = '/home/nomo/.cargo/etas-0264-release/install/bin/etas'
 STAGES = {}
-PROMPT = '请只回复测试确认。\n不要修改文件。'
+PROMPT = '\n'.join(['请只回复测试确认。', *[f'    line_{i} = {i}' for i in range(12)], '\t# 鹈鹕 café', '不要修改文件。'])
 BACKGROUND_QUERY = '\x1b]11;?\x1b\\'
 CANVAS_CLEAR = b'\x1b[0;49m\x1b[2J'
 LIGHT_INK = '38;2;30;34;47'
@@ -128,6 +128,12 @@ class Terminal:
         os.write(self.master, data if isinstance(data, bytes) else data.encode())
         return at
 
+    def paste(self, text, *, framed=True):
+        # A terminal only frames Cmd+V after the application enabled DEC 2004.
+        enabled = self.data.rfind(b'\x1b[?2004h') > self.data.rfind(b'\x1b[?2004l')
+        assert enabled == framed, 'unexpected bracketed paste mode'
+        return self.send(('\x1b[200~' + text + '\x1b[201~') if enabled else text)
+
     def command(self, text, marker='READY'):
         at = self.send(text + '\r')
         self.wait(marker, at)
@@ -151,6 +157,8 @@ class Terminal:
         assert not alternate, 'previous screen was not selected on exit'
         assert self.data.rfind(b'\x1b[?1002l') > self.data.rfind(b'\x1b[?1002h') >= 0, 'mouse reporting not released'
         assert self.data.rfind(b'\x1b[?1006l') > self.data.rfind(b'\x1b[?1006h') >= 0, 'SGR mouse reporting not released'
+
+        assert self.data.rfind(b'\x1b[?2004l') > self.data.rfind(b'\x1b[?2004h') >= 0, 'paste mode not released'
 
         report = json.loads((OUT / (self.name + '.trace.json')).read_text())
         assert report['outcome']['kind'] == ('completed' if expected == 0 else 'failed'), report['outcome']
@@ -279,7 +287,7 @@ def typing(ui):
 
 
 def long_draft(ui):
-    at = ui.send('\x1b[200~' + 'draft ' * 200 + 'tail' + '\x1b[201~')
+    at = ui.paste('draft ' * 200 + 'tail')
     ui.wait('tail▏', at)
     before = time.monotonic()
     at = ui.send('x')
@@ -314,21 +322,39 @@ def live():
         ui.wait('unicode-file: 鹈鹕 café')
         at = ui.send('/exec ["/bin/sh","-c","printf \'pty-ok\\n\'"]\r')
         ui.wait('Type `yes` to approve:', at)
-        ui.command('yes', '[JOB    ]')
+        ui.paste('yes', framed=False)
+        ui.command('', '[JOB    ]')
         ui.wait('READY', at)
         at = ui.send('/resume\r')
         ui.wait('? Conversation number or ID', at)
         ui.wait('▏ Your answer…', at)
         ui.command('1')
-        at = ui.send('\x1b[200~' + PROMPT + '\x1b[201~')
+        # A long single physical line wraps without changing the submitted text.
+        at = ui.paste('x' * 150)
+        ui.wait('x' * 53 + '▏', at)
+        assert b'\x1b[45;31H' in ui.data[at:] and b'\x1b[46;31H' in ui.data[at:]
+        at = ui.send(b'\x15')
+        ui.wait('▏ Message Nomo', at)
+        ui.send(b'\x19')
+        ui.wait('Select text: drag, then copy')
+        at = ui.paste(PROMPT.replace('\n', '\r\n', 1).replace('\n    line_1', '\r    line_1'))
+        ui.wait('不要修改文件。▏', at)
+        assert not server.requests
+        for _ in range(3):
+            at = ui.send(b'\x1b[<64;60;43M')
         ui.wait('请只回复测试确认。', at)
+        at = ui.send(b'\x1b[6~')
+        ui.wait('不要修改文件。▏', at)
+        at = ui.send(b'\x1b[F')
+        ui.send(b'!')
+        ui.wait('不要修改文件。!▏', at)
         at = ui.send(b'\r')
         ui.wait('You', at)
         ui.wait('GUI native conversation verified', at)
         ui.wait('READY', at)
         record('typing_with_history', typing(ui))
         assert len(server.requests) == 1
-        assert '请只回复测试确认。' in json.dumps(server.requests, ensure_ascii=False)
+        assert json.loads(server.requests[0]['messages'][-1]['content'])['request'] == PROMPT + '!'
         at = ui.send(b'\x0e')
         ui.wait('native-1', at)
         ui.wait('What would you like to work on?', at)

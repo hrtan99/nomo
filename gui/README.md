@@ -155,13 +155,13 @@ Read the operation preview in the conversation, then enter your decision at the 
 | Ctrl+R | Inspect an unfinished model turn and explicitly close its record; the draft stays unsent |
 | Enter | Send prompt or answer the current native input request |
 | Shift+Enter | Insert a newline, when supported by the terminal's keyboard protocol |
-| Bracketed paste | Keep multiline text as one draft when the terminal supplies paste markers; Enter submits it |
+| ⌘V in iTerm2, or the terminal’s Paste action | Insert text or code at the caret, preserving indentation and newlines. Enter sends the complete draft |
 | Left / Right, Home / End | Move the draft caret; Unicode grapheme boundaries are preserved |
 | Backspace / Delete, Ctrl+U | Edit the draft or clear it |
 | Tab or the Conversation / Agents tabs | Switch views within the current project and session |
-| PageUp / PageDown | Scroll the conversation panel |
+| PageUp / PageDown | Page through an overflowing draft, otherwise scroll the conversation |
 | Left click | Open the project/session/model picker, choose an item, create a conversation or switch panels |
-| Mouse wheel / trackpad | Scroll conversation/activity; move the highlighted item inside a picker |
+| Mouse wheel / trackpad | Scroll the draft when pointing at the input box, scroll history over the conversation, or move the highlight inside a picker |
 | Left drag | Highlight visible text in a panel. Release to copy and keep it highlighted. Click or press Esc to clear |
 | Ctrl+Y (optional) | Use the terminal’s own selection. Drag, use the terminal's Copy command, then press Esc to return. |
 | Click a demo topology card or an agent in the compact list | Select the agent; wheel moves between agents |
@@ -252,7 +252,7 @@ appear above the composer and run in order after a successful reply. With the co
 ↑ takes the next queued message back for editing. An interruption, a model error, reopening
 the session or restarting the Host puts queued messages on hold. Recall a held message with ↑
 and press Enter to send it. An unfinished draft stays separate from the queue. A controlled quit or project switch saves the project's composer;
-returning to that project restores it. Long drafts scroll to keep the caret visible. Closing the GUI
+returning to that project restores it. The composer grows with explicit and wrapped lines, up to eight rows or one third of the terminal height. Scroll over it to read other draft lines; scroll over the conversation to read history. Typing brings the caret back into view. Closing the GUI
 ends its Host; the launcher also stops its container on HUP/INT/TERM.
 Reopening restores saved conversations, not a detached
 running process. The existing CLI's detach/reconnect transport is separate.
@@ -402,8 +402,7 @@ python3 tests/gui_shutdown_probe.py           # wheel bursts, repeated interrupt
 
 The test driver uses real terminal handles. Both entries run without any mode
 or keyboard capability replies. Demo mode exercises light and dark background
-replies. Live mode checks themed conversation and topology views, and supplies
-bracketed paste markers to verify decoding. `tool` holds a synthetic model response until a draft has been typed, then requests
+replies. Live mode checks themed conversation and topology views, and checks the paste mode requested on the wire before sending multiline clipboard text. It verifies draft scrolling and the exact text received on submission. `tool` holds a synthetic model response until a draft has been typed, then requests
 an exact printf command and checks the native approval and result. `live` opens a synthetic project, reads a Unicode file, answers a native
 command approval, selects a saved conversation, submits a multiline prompt to a
 local synthetic HTTP provider, exits, and starts a new process to read the saved
@@ -453,10 +452,10 @@ This targets terminals such as iTerm2 that support DEC 1049, starting on the
 primary screen with a visible cursor. It removes the query bytes suspected in
 the reported `ppp`; the exact iTerm2 rendering was not reproduced locally.
 
-Etas 0.26.4 leaves optional bracketed-paste, focus and extended-keyboard modes
-unconfirmed with this profile. Automatic enabling of those modes still needs
-upstream support for terminals that omit query replies. The existing decoder
-accepts bracketed paste and extended keys when supplied by the terminal.
+The workbench explicitly enables bracketed paste while its Etas reader owns
+the terminal. It releases that mode for the Host’s line-based approval prompt,
+re-enables it on return, and releases it on exit. Focus and extended-keyboard
+features remain optional with the VT profile.
 Both profiles require the alternate screen before painting. The screen ownership
 behavior is documented in
 [upstream issue #73](https://github.com/etas-project/etas-core/issues/73).

@@ -47,8 +47,9 @@ before returning to the shell. No full-screen drawing precedes successful open.
 
 Both profiles select `probe = "vt"`, assuming DEC 1049 support and an initial
 primary screen with a visible cursor. The Host sends no capability queries and
-restores those modes on close. Optional paste/focus/extended keyboard features
-remain unconfirmed in this mode. With the SDK's default query profile, missing
+restores those modes on close. Nomo explicitly enables bracketed paste while its
+event reader owns the terminal. Focus and extended keyboard support remain
+unconfirmed with this profile. With the SDK's default query profile, missing
 alternate-screen replies raise `Unconfirmed` before paint. The live entry now
 uses the same VT policy as the demo so opening a project needs no query replies.
 The terminal acceptance driver sends no mode or keyboard replies to either entry.

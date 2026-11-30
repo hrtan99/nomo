@@ -288,6 +288,7 @@ flow native_mode(active: bool, event: TerminalEvent) -> (bool, bool) {
             else { (active, active) }
         },
         TerminalEvent.Resize(_) => (false, false),
+        TerminalEvent.Paste(_) => (false, false),
         _ => (active, active),
     };
 }

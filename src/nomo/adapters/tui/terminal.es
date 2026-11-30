@@ -39,10 +39,12 @@ public flow open(launcher_screen: bool = false) -> TerminalSession {
         std.terminal.open(options { modes = std.terminal.TerminalModes.Active {
             raw = true, alternate_screen = std.terminal.FeatureRequest.Off, cursor_visible = false,
             mouse = std.terminal.FeatureRequest.Off, mouse_mode = std.terminal.MouseMode.Buttons,
-            bracketed_paste = std.terminal.FeatureRequest.Prefer, focus = std.terminal.FeatureRequest.Prefer,
+            bracketed_paste = std.terminal.FeatureRequest.Off, focus = std.terminal.FeatureRequest.Prefer,
             enhanced_keyboard = std.terminal.FeatureRequest.Prefer
         } })
     } else { std.terminal.open(options) };
+    // The VT profile skips capability queries. Request framed paste while we own stdin.
+    std.terminal.write(terminal, "\u{1b}[?2004h".utf8);
     mouse(terminal, true);
     std.terminal.flush(terminal);
     return terminal;
@@ -50,7 +52,7 @@ public flow open(launcher_screen: bool = false) -> TerminalSession {
 
 public flow close(terminal: TerminalSession) -> unit {
     mouse(terminal, false);
-    std.terminal.write(terminal, utf8_encode("\u{1b}[0m"));
+    std.terminal.write(terminal, utf8_encode("\u{1b}[?2004l\u{1b}[0m"));
     std.terminal.flush(terminal);
     std.terminal.close(terminal);
 }

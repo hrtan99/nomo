@@ -4,7 +4,7 @@ import nomo.adapters.tui.selection.Selection;
 import nomo.adapters.tui.state.{Agent, Dashboard, Status};
 import nomo.adapters.tui.workspace.{Desk, Pane, Picker, Action, navigate, receive, single_line};
 import nomo.adapters.tui.theme.{AutoTheme, Palette, palette};
-import nomo.adapters.tui.view.{Frame, Scene, Screen, Size, TranscriptCache, animate, compose};
+import nomo.adapters.tui.view.{ComposerLayout, Frame, Scene, Screen, Size, TranscriptCache, animate, compose};
 import nomo.application.conversation.ports.{ApplicationEvent, ApplicationEvents, ApplicationRequests, TurnControl, TranscriptReader, TranscriptPageSize, WorkspaceSnapshot};
 import nomo.domain.commands.Command as Request;
 import nomo.adapters.cli.input.command as parse_command;
@@ -518,7 +518,7 @@ flow visible_desk(state: Session) -> Desk {
     } else { state.desk };
 }
 
-flow render(state: Session, size: Size, tick: usize, colors: Palette, cache: TranscriptCache) -> Frame {
+flow render(state: Session, size: Size, tick: usize, colors: Palette, cache: TranscriptCache, layout: ComposerLayout) -> Frame {
     return nomo.adapters.tui.view.conversation(
         state.dashboard,
         visible_desk(state),
@@ -531,7 +531,7 @@ flow render(state: Session, size: Size, tick: usize, colors: Palette, cache: Tra
         state.scroll,
         colors,
         Some(cache),
-        state.completion
+        state.completion, layout
     );
 }
 
@@ -581,10 +581,13 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore, F ~ ProjectFileSource>(i
     let terminal_defaults = std.terminal.DefaultTerminalOptions;
     let input_batch_limit = terminal_defaults.max_pending_events;
     var scrolling = false;
-    var transcript_cache = TranscriptCache.empty().project(visible_desk(state), size, state.scroll, state.lines, state.partial, colors);
+    var measured = state.draft;
+    var layout = ComposerLayout.measure(measured.left, measured.right, size);
+    var measured_size = size;
+    var transcript_cache = TranscriptCache.empty().project(visible_desk(state), size, state.scroll, state.lines, state.partial, colors, layout.height);
     var previous_session = "";
     var previous_layout = TranscriptCache.empty();
-    let opening = render(state, size, tick, colors, transcript_cache);
+    let opening = render(state, size, tick, colors, transcript_cache, layout);
     var screen = Screen.new(opening);
     std.terminal.write(terminal, opening.ansi.utf8);
     var scene: Option<Scene> = None();
@@ -708,7 +711,8 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore, F ~ ProjectFileSource>(i
                     };
 
                 },
-                TerminalEvent.Paste(text) => {
+                TerminalEvent.Paste(value) => {
+                    let text = replace(replace(value, "\r\n", "\n"), "\r", "\n");
                     if (state.desk.picker == Picker.Folder || state.desk.picker == Picker.ModelName || state.desk.picker == Picker.Models || state.desk.picker == Picker.Files) && single_line(text) {
                         state = state { desk = state.desk { path = state.desk.path + text, cursor = 0 } };
                     } else if state.desk.picker == Picker.Closed {
@@ -726,13 +730,15 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore, F ~ ProjectFileSource>(i
                             if state.desk.picker != Picker.Closed {
                                 let (desk, action) = navigate(state.desk, if rows < 0 { KeyCode.Up } else { KeyCode.Down }, false, state.input == InputMode.Prompt);
                                 state = dispatch(state, desk, action, store, files);
+                            } else if visible_desk(state).pane != Pane.Graph && layout.contains(size, x, y) {
+                                if rows != 0 { layout = layout.scroll(rows < 0); edit = true; }
                             } else if rows < 0 { state = state { scroll = state.scroll + 3 }; }
                             else if rows > 0 { state = state { scroll = if state.scroll > 3 { state.scroll - 3 } else { 0 } }; }
                             continue;
                         },
                         None() => {
                             if !input.click { continue; }
-                            let (desk, action) = nomo.adapters.tui.view.point(state.desk, size, x, y, state.input == InputMode.Prompt);
+                            let (desk, action) = nomo.adapters.tui.view.point(state.desk, size, x, y, state.input == InputMode.Prompt, layout.height);
                             state = dispatch(state, desk, action, store, files);
                         },
                     }
@@ -749,6 +755,12 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore, F ~ ProjectFileSource>(i
                         if match std.fs.path<ProjectRoot>(dir) { Ok(_) => true, Err(_) => false } {
                             state = state { desk = browse_files(state.desk, files, dir, name) };
                         }
+                        edit = true;
+                        continue;
+                    }
+                    if !ctrl && (key.code == KeyCode.PageUp || key.code == KeyCode.PageDown)
+                        && state.desk.picker == Picker.Closed && visible_desk(state).pane != Pane.Graph && layout.rows.len() > layout.height {
+                        layout = layout.scroll(key.code == KeyCode.PageUp, layout.height - 1);
                         edit = true;
                         continue;
                     }
@@ -940,6 +952,13 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore, F ~ ProjectFileSource>(i
             },
             _ => (),
         }
+        if measured != state.draft || measured_size != size {
+            let updated = ComposerLayout.measure(state.draft.left, state.draft.right, size);
+            redraw = redraw || layout.height != updated.height;
+            layout = updated;
+            measured = state.draft;
+            measured_size = size;
+        }
         let echo = !redraw && !before.desk.turns.is_empty() && before.desk.pane == Pane.Chat && before.desk.picker == Picker.Closed
             && size.columns >= 64 && size.rows >= 18 && match after_paint { Some(Request.Ask(_)) => true, _ => false };
         redraw = redraw || state.input != before.input
@@ -948,26 +967,26 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore, F ~ ProjectFileSource>(i
             || ((state.desk.picker == Picker.Models || state.desk.picker == Picker.Files) && (state.desk.path != before.desk.path || state.desk.directory != before.desk.directory));
         let moved = state.scroll != before.scroll;
         if moved || redraw {
-            transcript_cache = transcript_cache.project(visible_desk(state), size, state.scroll, state.lines, state.partial, colors);
+            transcript_cache = transcript_cache.project(visible_desk(state), size, state.scroll, state.lines, state.partial, colors, layout.height);
             if state.desk.picker == Picker.Closed && visible_desk(state).pane != Pane.Graph {
                 while visible_desk(state).pane == Pane.Chat && state.desk.earlier > 0
-                    && transcript_cache.needs_earlier(size, state.scroll) {
+                    && transcript_cache.needs_earlier(size, state.scroll, layout.height) {
                     let page = history.transcript(state.desk.session, 0, state.desk.earlier, Some(TranscriptPageSize));
                     let desk = state.desk;
                     state = state { desk = desk { earlier = page.earlier, turns = page.messages.iter().map(turn).collect().extend(desk.turns) } };
                     transcript_cache = transcript_cache.prepend(state.desk.turns, page.messages.len())
-                        .project(state.desk, size, state.scroll, state.lines, state.partial, colors);
+                        .project(state.desk, size, state.scroll, state.lines, state.partial, colors, layout.height);
                 }
-                state = state { scroll = transcript_cache.limit(size, state.scroll) };
+                state = state { scroll = transcript_cache.limit(size, state.scroll, layout.height) };
             }
         }
         let graph = state.desk.pane == Pane.Graph && state.desk.picker == Picker.Closed
             && state.input != InputMode.Reply && state.input != InputMode.Ended;
         if echo {
-            let (body, next) = transcript_cache.viewport(size, state.scroll, colors, screen.base);
+            let (body, next) = transcript_cache.viewport(size, state.scroll, colors, screen.base, layout.height);
             let label = status(state, tick);
-            let editor = nomo.adapters.tui.view.editor(state.desk, size, state.draft.left, state.draft.right, label, colors, state.completion, starts_with(before.draft.left, "/"));
-            let progress = nomo.adapters.tui.view.progress(visible_desk(state), size, label, colors);
+            let editor = nomo.adapters.tui.view.editor(state.desk, size, state.draft.left, state.draft.right, label, colors, state.completion, starts_with(before.draft.left, "/"), layout);
+            let progress = nomo.adapters.tui.view.progress(visible_desk(state), size, label, colors, layout.height);
             screen = Screen { base = next, editor, status = progress };
             selection.present(terminal, body + editor.ansi.utf8 + progress.ansi.utf8, screen);
         } else if redraw {
@@ -975,7 +994,7 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore, F ~ ProjectFileSource>(i
                 let current = compose(state.dashboard, state.desk, size, "nomo", colors, true);
                 scene = Some(current);
                 current.background.over(animate(current, tick))
-            } else { render(state, size, tick, colors, transcript_cache) };
+            } else { render(state, size, tick, colors, transcript_cache, layout) };
             screen = Screen.new(next);
             selection.present(terminal, next.ansi.utf8, screen);
         } else if graph {
@@ -984,20 +1003,20 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore, F ~ ProjectFileSource>(i
             screen = screen { base = current.background, status = movement };
             selection.present(terminal, movement.ansi.utf8, screen);
         } else if state.scroll != before.scroll && state.desk.picker == Picker.Closed && size.columns >= 64 && size.rows >= 18 {
-            let (output, next) = transcript_cache.viewport(size, state.scroll, colors, screen.base);
+            let (output, next) = transcript_cache.viewport(size, state.scroll, colors, screen.base, layout.height);
             screen = screen { base = next };
             selection.present(terminal, output, screen);
             if edit && state.draft != before.draft {
-                let editor = nomo.adapters.tui.view.editor(state.desk, size, state.draft.left, state.draft.right, status(state, tick), colors, state.completion, starts_with(before.draft.left, "/"));
+                let editor = nomo.adapters.tui.view.editor(state.desk, size, state.draft.left, state.draft.right, status(state, tick), colors, state.completion, starts_with(before.draft.left, "/"), layout);
                 screen = screen { editor };
                 selection.present(terminal, editor.ansi.utf8, screen);
             }
         } else if edit {
-            let editor = nomo.adapters.tui.view.editor(state.desk, size, state.draft.left, state.draft.right, status(state, tick), colors, state.completion, starts_with(before.draft.left, "/"));
+            let editor = nomo.adapters.tui.view.editor(state.desk, size, state.draft.left, state.draft.right, status(state, tick), colors, state.completion, starts_with(before.draft.left, "/"), layout);
             screen = screen { editor };
             selection.present(terminal, editor.ansi.utf8, screen);
         } else if state.input == InputMode.Running || state.input == InputMode.Starting {
-            let status = nomo.adapters.tui.view.progress(visible_desk(state), size, status(state, tick), colors);
+            let status = nomo.adapters.tui.view.progress(visible_desk(state), size, status(state, tick), colors, layout.height);
             screen = screen { status };
             selection.present(terminal, status.ansi.utf8, screen);
         }
