@@ -9,7 +9,10 @@ flow conversation(desk: Desk, item: Choice) -> Desk {
     let turns = match item.id {
         "reading-1" => [
             Turn { id = 0, elapsed = None(), role = "user", text = "Where does the reader save its position?" },
-            Turn { id = 1, elapsed = None(), role = "assistant", text = "Bookmarks and the last reading position live in storage. The engine restores both when a reader reopens the document." }
+            Turn { id = 1, elapsed = None(), role = "assistant", text = "Bookmarks and the last reading position live in storage. The engine restores both when a reader reopens the document." },
+            Turn { id = 2, elapsed = None(), role = "user", text = "Which agent owns that handoff?" },
+            Turn { id = 3, elapsed = None(), role = "assistant",
+                text = "Engine restores the reading position. Storage owns the saved bookmark, and Review checks that reopening returns to the same passage." }
         ],
         "reading-2" => [
             Turn { id = 0, elapsed = None(), role = "user", text = "What happens if I close the reader during a save?" },
@@ -59,5 +62,5 @@ public flow render(desk: Desk, dashboard: Dashboard, size: nomo.adapters.tui.vie
     cache: Option<nomo.adapters.tui.view.TranscriptCache> = None()) -> nomo.adapters.tui.view.Frame {
     return nomo.adapters.tui.view.conversation(dashboard, desk, size,
         ActivityLines, "",
-        "", "", "DEMO   ·   Tab for agent topology", scroll, 0, colors, cache);
+        "", "", "Demo conversation", scroll, colors, cache);
 }

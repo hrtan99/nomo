@@ -448,7 +448,6 @@ flow render(state: Session, size: Size, tick: usize, colors: Palette, cache: Tra
         state.draft.right,
         status(state, tick),
         state.scroll,
-        tick,
         colors,
         Some(cache)
     );
@@ -585,11 +584,8 @@ flow interact<R ~ TranscriptReader>(initial: Session, history: R) -> Session {
                         },
                         None() => {
                             if !input.click { continue; }
-                            let panels = visible_desk(state).pane != Pane.Graph || state.desk.picker != Picker.Closed;
-                            if panels {
-                                let (desk, action) = nomo.adapters.tui.view.point(state.desk, size, x, y, state.input == InputMode.Prompt);
-                                state = dispatch(state, desk, action);
-                            } else if y == size.rows { state = state { desk = state.desk { pane = Pane.Chat } }; }
+                            let (desk, action) = nomo.adapters.tui.view.point(state.desk, size, x, y, state.input == InputMode.Prompt);
+                            state = dispatch(state, desk, action);
                         },
                     }
                 },
@@ -738,7 +734,7 @@ flow interact<R ~ TranscriptReader>(initial: Session, history: R) -> Session {
             },
             _ => (),
         }
-        let echo = !redraw && before.desk.pane == Pane.Chat && before.desk.picker == Picker.Closed
+        let echo = !redraw && !before.desk.turns.is_empty() && before.desk.pane == Pane.Chat && before.desk.picker == Picker.Closed
             && size.columns >= 64 && size.rows >= 18 && match after_paint { Some(Request.Ask(_)) => true, _ => false };
         redraw = redraw || state.input != before.input
             || state.desk.pane != before.desk.pane || state.desk.picker != before.desk.picker
@@ -765,12 +761,12 @@ flow interact<R ~ TranscriptReader>(initial: Session, history: R) -> Session {
             let (body, next) = transcript_cache.viewport(size, state.scroll, colors, screen.base);
             let label = status(state, tick);
             let editor = nomo.adapters.tui.view.editor(state.desk, size, state.draft.left, state.draft.right, label, colors);
-            let progress = nomo.adapters.tui.view.progress(size, label, tick, colors);
+            let progress = nomo.adapters.tui.view.progress(size, label, colors);
             screen = Screen { base = next, editor, status = progress };
             selection.present(terminal, body + editor.ansi.utf8 + progress.ansi.utf8, screen);
         } else if redraw {
             let next = if graph {
-                let current = compose(state.dashboard, size, "nomo", colors, true);
+                let current = compose(state.dashboard, state.desk, size, "nomo", colors, true);
                 scene = Some(current);
                 current.background.over(animate(current, tick))
             } else { render(state, size, tick, colors, transcript_cache) };
@@ -795,7 +791,7 @@ flow interact<R ~ TranscriptReader>(initial: Session, history: R) -> Session {
             screen = screen { editor };
             selection.present(terminal, editor.ansi.utf8, screen);
         } else if state.input == InputMode.Running || state.input == InputMode.Starting {
-            let status = nomo.adapters.tui.view.progress(size, status(state, tick), tick, colors);
+            let status = nomo.adapters.tui.view.progress(size, status(state, tick), colors);
             screen = screen { status };
             selection.present(terminal, status.ansi.utf8, screen);
         }

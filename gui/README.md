@@ -153,14 +153,14 @@ its requested answer. The GUI never generates approval answers.
 | Bracketed paste | Keep multiline text as one draft when the terminal supplies paste markers; Enter submits it |
 | Left / Right, Home / End | Move the draft caret; Unicode grapheme boundaries are preserved |
 | Backspace / Delete, Ctrl+U | Edit the draft or clear it |
-| Tab | Switch between conversation and topology |
+| Tab or the Conversation / Agents tabs | Switch views within the current project and session |
 | PageUp / PageDown | Scroll the conversation panel |
 | Left click | Open the project/session/model picker, choose an item, create a conversation or switch panels |
 | Mouse wheel / trackpad | Scroll conversation/activity; move the highlighted item inside a picker |
 | Left drag | Highlight visible text in a panel. Release to copy and keep it highlighted. Click or press Esc to clear |
 | Ctrl+Y (optional) | Use the terminal’s own selection. Drag, use the terminal's Copy command, then press Esc to return. |
-| Click a demo topology card or agent in the rail | Select the agent; wheel moves between agents |
-| Click the topology footer | Return to the conversation |
+| Click a demo topology card or an agent in the compact list | Select the agent; wheel moves between agents |
+| Click the back hint in the topology footer | Return to the conversation |
 | Ctrl+C | Quit and cancel local work owned by this application |
 | Ctrl+Q | Quit; cancel and settle owned work before restoring the terminal |
 
@@ -288,15 +288,17 @@ window resizing and terminal restoration use the native Terminal API.
 
 ![Design demo rendered from Etas output](preview.gif)
 
-This GIF contains 64 exported synthetic frames at an illustrative 80 ms interval.
-It illustrates the design; native interaction is tested separately.
+The animation shows the interactive demo at 120 columns × 36 rows.
 
 ## Design and implementation
 
-Nocturne uses copper for focus and jade for completion in both light and dark palettes.
-The workbench rail shows the current folder and conversations. The main pane
-shows the transcript or run activity. The topology view has its own agent index
-and selected-agent details.
+The project, sessions and model stay in the same rail when switching views.
+Conversation uses a bounded reading column, compact right-aligned prompts and
+a separate composer. Agents uses the same tabs, rail and footer. In a wide
+window its dependency graph sits above the selected agent’s details and recent
+output. Smaller windows show a selectable agent list beside the details and
+incoming dependencies. Both views inherit the terminal canvas and adapt
+their surfaces, focus and status colors to light and dark profiles.
 Working links carry short light trails, and working nodes breathe. Waiting and
 complete nodes stay still. Motion never changes task facts or invents progress.
 

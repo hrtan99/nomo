@@ -17,8 +17,8 @@ STAGES = {}
 PROMPT = '请只回复测试确认。\n不要修改文件。'
 BACKGROUND_QUERY = '\x1b]11;?\x1b\\'
 CANVAS_CLEAR = b'\x1b[0;49m\x1b[2J'
-LIGHT_INK = '38;2;37;43;47'
-DARK_INK = '38;2;228;225;214'
+LIGHT_INK = '38;2;30;34;47'
+DARK_INK = '38;2;231;235;244'
 ANSWER = 'GUI native conversation verified · 鹈鹕 café'
 LONG_ANSWER = 'Retained conversation text with Unicode 鹈鹕 café. ' * 256 + '\n' + ANSWER
 
@@ -201,16 +201,21 @@ def demo():
         ui.wait('Choose project', at)
         at = ui.send(b'\x1b[B\x1b[B\r')
         ui.wait('Show me how notes are organized.', at)
-        at = ui.send(b'\t')
-        ui.wait('NOCTURNE / 01', at)
+        at = ui.send(b'\x1b[<0;48;1M\x1b[<0;48;1m')
+        ui.wait('Agent topology', at)
+        ui.wait('Notebook layout', at)
+        at = ui.send(b'\x1b[<0;5;7M\x1b[<0;5;7m')
+        ui.wait('Choose session', at)
+        at = ui.send(b'\x1b')
+        ui.wait('Agent topology', at)
         assert CANVAS_CLEAR in ui.data and b'\x1b[0;39;49m' in ui.data
         at = ui.send(b'\x19')
         ui.wait('Select text: drag, then copy', at)
         at = ui.send(b'\x1b')
-        ui.wait('NOCTURNE / 01', at)
+        ui.wait('Agent topology', at)
         at = ui.send(b'\x1b]11;rgb:ffff/fafa/f0f0\x07')
-        ui.wait('NOCTURNE / 01', at)
-        for style in [LIGHT_INK, '48;2;240;243;242', '38;2;121;137;145']:
+        ui.wait('Agent topology', at)
+        for style in [LIGHT_INK, '48;2;239;242;248', '38;2;171;181;199']:
             ui.wait(style, at)
 
         latencies = []
@@ -221,7 +226,7 @@ def demo():
             ui.wait(marker, at)
             latencies.append(round((time.monotonic() - started) * 1000, 3))
         assert max(latencies) < 500, f'selection latency regressed: {latencies} ms'
-        at = ui.send(b'\x1b[<0;6;28M\x1b[<0;6;28m')
+        at = ui.send(b'\x1b[<0;106;13M\x1b[<0;106;13m')
         ui.wait('Review persistence', at)
         at = ui.send(b'\x1b[<65;75;20M')
         ui.wait('Compose a focused', at)
@@ -236,12 +241,13 @@ def demo():
         ui.wait(BACKGROUND_QUERY, before, timeout=18)
         at = ui.send(b'\x1b]11;rgb:10/18/20\x1b\\')
         ui.wait('Waiting for engine', at)
-        for style in [DARK_INK, '48;2;20;26;30', '38;2;94;115;124']:
+        for style in [DARK_INK, '48;2;27;34;48', '38;2;75;88;112']:
             ui.wait(style, at)
         at = ui.send(' ')
         fcntl.ioctl(ui.slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
         os.kill(ui.process.pid, signal.SIGWINCH)
-        ui.wait('Drag to copy   space pause', at)
+        ui.wait('Agent topology', at)
+        ui.wait('Latest output', at)
         ui.send('q')
         record('demo', dict(ui.finish(), selection_ms=latencies))
     finally: ui.close()
@@ -296,11 +302,11 @@ def live():
         ui.wait(BACKGROUND_QUERY)
         at = ui.send(b'\x1b]11;rgb:fff/fff/fff\x1b\\')
         ui.wait(LIGHT_INK, at)
-        ui.wait('48;2;248;232;213', at)
+        ui.wait('48;2;220;225;249', at)
         assert CANVAS_CLEAR in ui.data[at:]
         at = ui.send(b'\t')
-        ui.wait('CONSTELLATION', at)
-        ui.wait('48;2;248;232;213', at)
+        ui.wait('Agent topology', at)
+        ui.wait('48;2;220;225;249', at)
         at = ui.send(b'\t')
         ui.wait('READY', at)
         ui.command('/rename 鹈鹕 café', '[SESSION] native-0 · 鹈鹕 café')
@@ -671,17 +677,17 @@ def smoke():
     try:
         ui.wait('READY')
         ui.wait('What would you like to work on?')
-        at = ui.send(b'\x1b[<0;34;6M\x1b[<32;31;6M')
+        at = ui.send(b'\x1b[<0;36;19M\x1b[<32;33;19M')
         ui.wait('\x1b[0;7mWhat', at)
-        at = ui.send(b'\x1b[<0;31;6m')
+        at = ui.send(b'\x1b[<0;33;19m')
         ui.expect_copy('What', at)
         # Starting over a sidebar control must not open it when dragging its label.
-        at = ui.send(b'\x1b[<0;2;4M\x1b[<32;9;4M\x1b[<0;9;4m')
-        ui.expect_copy('Projects', at)
+        at = ui.send(b'\x1b[<0;3;4M\x1b[<32;9;4M\x1b[<0;9;4m')
+        ui.expect_copy('Project', at)
         assert b'Choose project' not in ui.data[at:]
         at = ui.send('鹈鹕')
         ui.wait('鹈鹕▏', at)
-        at = ui.send(b'\x1b[<0;32;46M\x1b[<32;33;46M\x1b[<0;33;46m')
+        at = ui.send(b'\x1b[<0;35;46M\x1b[<32;36;46M\x1b[<0;36;46m')
         ui.expect_copy('鹈鹕', at)
         at = ui.send(b'\x10')
         ui.wait('Choose model', at)
@@ -803,7 +809,7 @@ def session_latency():
         ui.wait(prompt + '▏', at)
         started = time.perf_counter()
         at = ui.send('\r')
-        ui.wait(prompt + '\x1b', at)
+        ui.wait(' ' + prompt + ' ', at)
         echo_ms = round((time.perf_counter() - started) * 1000)
         ui.wait('Thinking…', at)
         thinking_ms = round((time.perf_counter() - started) * 1000)

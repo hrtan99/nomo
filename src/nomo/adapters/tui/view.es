@@ -12,7 +12,6 @@ import std.text.{
     expand_tabs,
     from_usize,
     pad_end,
-    pad_start,
     replace,
     slice_columns,
     truncate_columns
@@ -93,7 +92,7 @@ impl Frame {
             let mid = low + (high - low) / 2;
             let row = view.rows.get(mid).unwrap();
             let key = row.id;
-            if key == id { return if row.text == text { Some(5 + mid - view.start) } else { None() }; }
+            if key == id { return if pad_end("", row.indent, ' ') + row.text == text { Some(5 + mid - view.start) } else { None() }; }
             if key.turn < id.turn || (key.turn == id.turn && (key.paragraph < id.paragraph
                 || (key.paragraph == id.paragraph && key.line < id.line))) { low = mid + 1; }
             else { high = mid; }
@@ -108,8 +107,8 @@ impl Frame {
         if y >= 5 && y - 5 < view.count {
             let row = view.rows.get(view.start + y - 5).unwrap();
             let color = row_color(row, view.activity, view.palette);
-            let style = escape() + (if row.speaker { "0;1;" } else { "0;" }) + color + ";49m";
-            spans = spans.retain(span => span.x < view.x).push(Span { x = view.x, text = row.text, style });
+            let style = escape() + (if row.speaker { "0;1;" } else { "0;" }) + color + ";" + row_surface(row, view.palette) + "m";
+            spans = spans.retain(span => span.x < view.x).push(Span { x = view.x + row.indent, text = row.text, style });
         }
         return spans;
     }
@@ -129,8 +128,14 @@ impl Screen {
 
     public flow panel_columns(self, at: Point, size: Size) -> (usize, usize) {
         if self.base.surface == None() || at.y < 3 || at.y >= size.rows { return (1, size.columns); }
-        let rail: usize = if size.columns >= 100 { 28 } else { 19 };
+        let rail = rail_width(size);
         if at.x < rail { return (1, rail - 1); }
+        match self.base.body {
+            Some(view) => {
+                if at.x >= view.x && at.y >= 5 && at.y - 5 < view.count { return (view.x, size.columns); }
+            },
+            None() => (),
+        }
         if at.x > rail { return (rail + 3, size.columns); }
         return (rail, rail);
     }
@@ -152,7 +157,7 @@ flow escape() -> string {
 
 flow status_color(palette: Palette, status: Status) -> string {
     return match status {
-        Status.Working => palette.copper,
+        Status.Working => palette.accent,
         Status.Complete => palette.jade,
         Status.Blocked => palette.blocked,
         Status.Failed => palette.failed,
@@ -200,8 +205,10 @@ public flow clipped(text: string, columns: usize) -> string {
     };
 }
 
-flow number(value: usize) -> string {
-    return pad_start(from_usize(value), 2, '0');
+flow fitted(text: string, width: usize) -> string {
+    let value = clipped(text, width);
+    let cells = if std.text.is_ascii(value) { value.length } else { display_width(value).unwrap() };
+    return value + pad_end("", width - cells, ' ');
 }
 
 flow key(at: Point) -> string {
@@ -316,8 +323,9 @@ flow cards(state: Dashboard, size: Size, selected: string) -> Array<Card> {
     } else {
         0
     };
-    let width = (available - (shown - 1) * 8) / shown;
-    let height = size.rows - 26;
+    let lane_width = (available - (shown - 1) * 8) / shown;
+    let width = if lane_width > 34 { 34 } else { lane_width };
+    let height = size.rows - 16;
     let vertical_capacity = height / 7;
     var placed: Array<Card> = [];
     for (index, item) in state.agents.iter().enumerate() {
@@ -345,11 +353,11 @@ flow cards(state: Dashboard, size: Size, selected: string) -> Array<Card> {
             Card {
                 value = item,
                 at = Point {
-                    x = 34 + (column - first_column) * (width + 8),
-                    y = 11 + height * (
+                    x = 32 + (column - first_column) * (lane_width + 8) + (lane_width - width) / 2,
+                    y = 6 + height * (
                         (ordinal - first_row) * 2
                             + 1
-                    ) / (count * 2) - 2
+                    ) / (count * 2) - 3
                 },
                 width,
                 ordinal = index + 1,
@@ -489,74 +497,109 @@ flow add_route(grid: Map<string, Wire>, points: Array<Point>) -> Map<string, Wir
     return result;
 }
 
-flow header(input: Painter, state: Dashboard, size: Size) -> Painter {
+// Both workspaces use the same navigation geometry for painting and pointer input.
+flow rail_width(size: Size) -> usize {
+    return if size.columns >= 100 { 28 } else { 19 };
+}
+
+flow reading_left(size: Size) -> usize {
+    let edge = rail_width(size) + 3;
+    let available = size.columns - edge;
+    return edge + (if available > 100 { (available - 100) / 2 } else { 0 });
+}
+
+flow reading_width(size: Size) -> usize {
+    let available = size.columns - reading_left(size);
+    return if available > 100 { 100 } else { available };
+}
+
+flow rail_label(input: Painter, rail: usize, y: usize, label: string, key: string) -> Painter {
     var painter = input;
-    let palette = input.palette;
-    painter.put(1, 1, "▛▀▜", palette.copper);
-    painter.put(1, 2, "▙ ▟", palette.copper);
-    painter.put(7, 1, "n o m o", palette.ink, "49", true);
-    painter.put(7, 3, "N O C T U R N E", palette.quiet);
-    painter.put(34, 1, clipped(state.project, size.columns - 58), palette.ink);
-    painter.put(34, 3, clipped(state.title, size.columns - 52), palette.secondary);
-    painter.put(size.columns - 14, 1, if state.demo {
-        "◇  DEMO SESSION"
-    } else {
-        "◇  LIVE SESSION"
-    }, palette.copper);
-    painter.put(size.columns - 14, 3, "AGENT WORKSPACE", palette.quiet);
-    painter.horizontal(1, 5, size.columns, palette.rule);
+    let colors = painter.palette;
+    painter.put(3, y, label, colors.secondary, colors.panel, true);
+    painter.put(rail - key.length - 1, y, key, colors.quiet, colors.panel);
     return painter;
 }
 
-flow sidebar_agent(input: Painter, item: Agent, index: usize, chosen: bool) -> Painter {
+flow tab(input: Painter, x: usize, label: string, active: bool) -> Painter {
     var painter = input;
-    let palette = input.palette;
-    let y = 19 + index * 3;
-    let surface = if chosen {
-        palette.selected
-    } else {
-        "49"
-    };
-    if chosen {
-        painter.fill(1, y - 1, 26, 3, surface);
-        painter.put(1, y, "▎", palette.copper, surface);
-    }
-    painter.put(2, y, number(index + 1), palette.quiet, surface);
-    painter.put(6, y, clipped(item.label, 17), if chosen {
-        palette.ink
-    } else {
-        palette.secondary
-    }, surface, chosen);
-    painter.put(25, y, status_glyph(item.status), status_color(palette, item.status), surface);
-    painter.put(6, y + 1, status_text(item.status), status_color(palette, item.status), surface);
+    let colors = painter.palette;
+    painter.put(x, 1, label, if active { colors.accent } else { colors.secondary },
+        if active { colors.selected } else { "49" }, active);
+    if active { painter.put(x, 2, pad_end("", label.length, '━'), colors.accent); }
     return painter;
 }
 
-flow sidebar(input: Painter, state: Dashboard, size: Size, selected: string) -> Painter {
+flow logo(input: Painter, x: usize, y: usize, surface: string) -> Painter {
     var painter = input;
-    let palette = input.palette;
-    painter.put(2, 8, "01   MISSION", palette.quiet);
-    painter.put(2, 10, clipped(state.project, 25), palette.ink);
-    painter.put(2, 12, clipped(state.title, 25), palette.secondary);
-    painter.put(2, 16, "ENSEMBLE", palette.quiet);
-    painter.put(24, 16, number(state.agents.len()), palette.copper);
-    let activity_y = size.rows - 8;
-    let capacity = (activity_y - 18) / 3;
-    for (index, item) in state.agents.iter().take(capacity).enumerate() {
-        painter = sidebar_agent(painter, item, index, item.id == selected);
+    painter.put(x, y, "▛▀▜", painter.palette.brand, surface);
+    painter.put(x, y + 1, "▙ ▟", painter.palette.brand, surface);
+    return painter;
+}
+
+flow shell(state: Dashboard, desk: Desk, size: Size, palette: Palette) -> Painter {
+    var painter = Painter { palette, text = TextBuilder.new(), rows = Map.new() };
+    painter.append(escape() + "0;49m" + escape() + "2J");
+    let rail = rail_width(size);
+    let x = rail + 3;
+    if palette.panel == "49" { painter.vertical(rail, 3, size.rows - 3, palette.rule); }
+    else { painter.fill(1, 1, rail - 1, size.rows, palette.panel); }
+    painter = logo(painter, 2, 1, palette.panel);
+    painter.put(7, 1, "n o m o", palette.ink, palette.panel, true);
+    painter.horizontal(rail, 2, size.columns - rail + 1, palette.rule);
+    painter = tab(painter, x, " Conversation ", desk.pane == Pane.Chat);
+    painter = tab(painter, x + 15, " Agents ", desk.pane == Pane.Graph);
+    if size.columns >= 86 {
+        painter = tab(painter, x + 24, " Activity ", desk.pane == Pane.Activity);
     }
-    painter.put(2, activity_y, "LAST SIGNALS", palette.quiet);
-    let skip = if state.activity.len() > 2 {
-        state.activity.len() - 2
-    } else {
-        0
-    };
-    for (index, item) in state.activity.iter().skip(skip).enumerate() {
-        let y = activity_y + 2 + index * 2;
-        painter.put(2, y, clipped(item.time, 5), palette.quiet);
-        painter.put(8, y, clipped(item.text, 19), palette.secondary);
+    let mode = if state.demo { "Demo" } else { "Live" };
+    painter.put(size.columns - 6, 1, mode, palette.quiet);
+    painter = rail_label(painter, rail, 4, "Project", "Ctrl+O");
+    let parts = std.text.split(state.project, "/");
+    let folder = parts.iter().last().unwrap_or(state.project);
+    painter.put(3, 5, clipped(if folder == "" { state.project } else { folder }, rail - 5), palette.ink, palette.panel, true);
+    painter = rail_label(painter, rail, 7, "Sessions", "Ctrl+S");
+    painter.put(3, 8, "+ New", palette.accent, palette.panel);
+    painter.put(rail - 7, 8, "Ctrl+N", palette.quiet, palette.panel);
+    let count = size.rows - 17;
+    let active = desk.sessions.iter().position(item => item.id == desk.session).unwrap_or(0);
+    let first = if active >= count { active + 1 - count } else { 0 };
+    for (index, item) in desk.sessions.iter().enumerate().skip(first).take(count) {
+        let chosen = item.id == desk.session;
+        let surface = if chosen { palette.selected } else { palette.panel };
+        let line = (if chosen { "▎ " } else { "  " }) + item.title;
+        painter.put(2, 10 + index - first, fitted(line, rail - 3),
+            if chosen { palette.accent } else { palette.secondary }, surface, chosen);
     }
-    painter.vertical(29, 8, size.rows - 11, palette.rule);
+    painter = rail_label(painter, rail, size.rows - 6, "Model", "Ctrl+P");
+    painter.put(3, size.rows - 5, clipped(desk.model, rail - 5), palette.ink, palette.panel);
+    painter = rail_label(painter, rail, size.rows - 2, "Activity", "Ctrl+L");
+    return painter;
+}
+
+flow footer(input: Painter, size: Size, hint: string, exit_key: string) -> Painter {
+    var painter = input;
+    let colors = painter.palette;
+    let x = rail_width(size) + 3;
+    let end = size.columns - exit_key.length - 2;
+    var left = x;
+    for action in std.text.split_iter(hint, "   ") {
+        let width = display_width(action).unwrap();
+        if left + width > end { break; }
+        if action == "Drag to copy" {
+            painter.put(left, size.rows, action, colors.quiet);
+        } else {
+            match std.text.split_once(action, " ") {
+                Some((key, label)) => {
+                    painter.put(left, size.rows, key, colors.accent, colors.panel);
+                    painter.put(left + display_width(key).unwrap() + 1, size.rows, label, colors.secondary);
+                },
+                None() => { painter.put(left, size.rows, action, colors.secondary); },
+            }
+        }
+        left = left + width + 3;
+    }
+    painter.put(size.columns - exit_key.length, size.rows, exit_key, colors.secondary, colors.panel);
     return painter;
 }
 
@@ -570,13 +613,17 @@ flow draw_card(input: Painter, card: Card, selected: string) -> Painter {
         palette.panel
     };
     let accent = if chosen {
-        palette.copper
+        palette.accent
     } else {
         palette.rule
     };
     painter.fill(card.at.x, card.at.y, card.width, 6, surface);
-    painter.put(card.at.x, card.at.y, "╶──", accent, surface);
-    painter.put(card.at.x + card.width - 3, card.at.y, number(card.ordinal), palette.quiet, surface);
+    painter.put(card.at.x, card.at.y, "╭" + pad_end("", card.width - 2, '─') + "╮", accent, surface);
+    painter.put(card.at.x, card.at.y + 5, "╰" + pad_end("", card.width - 2, '─') + "╯", accent, surface);
+    for dy in [1, 2, 3, 4] {
+        painter.put(card.at.x, card.at.y + dy, if chosen { "┃" } else { "│" }, accent, surface);
+        painter.put(card.at.x + card.width - 1, card.at.y + dy, "│", accent, surface);
+    }
     painter.put(
         card.at.x + 2,
         card.at.y + 1,
@@ -585,7 +632,7 @@ flow draw_card(input: Painter, card: Card, selected: string) -> Painter {
         surface,
         chosen
     );
-    painter.put(card.at.x + 2, card.at.y + 2, clipped(card.value.model, card.width - 4), palette.quiet, surface);
+    painter.put(card.at.x + 2, card.at.y + 2, clipped(card.value.model, card.width - 4), palette.secondary, surface);
     painter.put(
         card.at.x + 2,
         card.at.y + 3,
@@ -612,7 +659,7 @@ flow draw_card(input: Painter, card: Card, selected: string) -> Painter {
                 card.at.y + 4,
                 pad_end("", filled, '━'),
                 if chosen {
-                    palette.copper
+                    palette.accent
                 } else {
                     palette.jade
                 },
@@ -626,9 +673,7 @@ flow draw_card(input: Painter, card: Card, selected: string) -> Painter {
                 surface
             );
         },
-        None() => {
-            painter.put(card.at.x + 2, card.at.y + 4, "context  —", palette.quiet, surface);
-        },
+        None() => (),
     }
     return painter;
 }
@@ -636,62 +681,41 @@ flow draw_card(input: Painter, card: Card, selected: string) -> Painter {
 flow dossier(input: Painter, state: Dashboard, size: Size, selected: string) -> Painter {
     var painter = input;
     let palette = input.palette;
-    let top = size.rows - 11;
-    let split = 34 + (size.columns - 33) / 2;
-    let left_width = split - 37;
-    painter.horizontal(34, top - 1, size.columns - 33, palette.rule);
-    painter.put(34, top + 1, "03   IN FOCUS", palette.quiet);
-    painter.put(split + 3, top + 1, "RECENT OUTPUT", palette.quiet);
-    painter.vertical(split, top + 3, 6, palette.rule);
+    let x = rail_width(size) + 3;
+    let top = size.rows - 8;
+    let split = x + (size.columns - x) / 2;
+    let left_width = split - x - 2;
+    painter.horizontal(x, top - 1, size.columns - x, palette.rule);
+    painter.put(x, top, "Agent details", palette.quiet);
+    painter.put(split + 2, top, "Latest output", palette.quiet);
     match state.agents.iter().find(item => item.id == selected) {
         Some(item) => {
-            painter.put(34, top + 3, clipped(item.label, left_width), palette.ink, "49", true);
-            painter.put(34, top + 5, clipped(item.task, left_width), palette.secondary);
-            painter.put(34, top + 7, clipped(item.branch, left_width), palette.copper);
-            for (index, line) in item.output.iter().take(3).enumerate() {
-                painter.put(split + 3, top + 3 + index * 2, "›", palette.copper);
-                painter.put(
-                    split + 5,
-                    top + 3 + index * 2,
-                    clipped(line, size.columns - split - 4),
-                    palette.secondary
-                );
+            painter.put(x, top + 2, clipped(item.label, left_width), palette.ink, "49", true);
+            painter.put(x, top + 3, clipped(item.task, left_width), palette.secondary);
+            if item.branch != "" { painter.put(x, top + 5, clipped(item.branch, left_width), palette.accent); }
+            let skip = if item.output.len() > 3 { item.output.len() - 3 } else { 0 };
+            for (index, line) in item.output.iter().skip(skip).enumerate() {
+                painter.put(split + 2, top + 2 + index, "│", palette.rule);
+                painter.put(split + 4, top + 2 + index, clipped(line, size.columns - split - 4), palette.secondary);
             }
+            if item.output.is_empty() { painter.put(split + 2, top + 2, "Awaiting output", palette.secondary); }
         },
-        None() => {
-            painter.put(34, top + 4, "Select an agent to inspect its work.", palette.secondary);
-        },
+        None() => (),
     }
     return painter;
 }
 
-public flow compose(state: Dashboard, size: Size, selected: string, palette: Palette, interactive: bool = false) -> Scene {
-    if size.columns < 100 || size.rows < 44 {
-        return compact(state, size, selected, palette);
+public flow compose(state: Dashboard, desk: Desk, size: Size, selected: string, palette: Palette, interactive: bool = false) -> Scene {
+    if size.columns < 100 || size.rows < 32 {
+        return compact(state, desk, size, selected, palette);
     }
-    var painter = Painter {
-        palette,
-        text = TextBuilder.new(), rows = Map.new()
-    };
-    painter.append(escape() + "0;49m" + escape() + "2J");
-    painter = header(painter, state, size);
-    painter = sidebar(painter, state, size, "");
-    painter.put(34, 8, "02   CONSTELLATION", palette.quiet);
-    let active = state.agents.retain(item => match item.status {
-        Status.Working => true,
-        _ => false
-    }).len();
-    painter.put(size.columns - 14, 8, number(active) + " WORKING / " + number(state.agents.len()), palette.copper);
-    let detail_y = size.rows - 11;
-    var y: usize = 11;
-    while y < detail_y - 3 {
-        var x: usize = 35;
-        while x <= size.columns {
-            painter.put(x, y, "·", palette.grid);
-            x = x + 6;
-        }
-        y = y + 2;
-    }
+    var painter = shell(state, desk { pane = Pane.Graph }, size, palette);
+    let x = rail_width(size) + 3;
+    painter.put(x, 4, "Agent topology", palette.ink, "49", true);
+    let active = state.agents.retain(item => item.status == Status.Working).len();
+    let detail = from_usize(state.agents.len()) + (if state.agents.len() == 1 { " agent" } else { " agents" })
+        + "  ·  " + from_usize(active) + " working";
+    painter.put(size.columns - display_width(detail).unwrap(), 4, detail, palette.secondary);
     let visible = cards(state, size, selected);
     var grid: Map<string, Wire> = Map.new();
     var moving: Array<Array<Point>> = [];
@@ -731,39 +755,20 @@ public flow compose(state: Dashboard, size: Size, selected: string, palette: Pal
     for card in visible {
         painter = draw_card(painter, card, "");
     }
-    painter.put(34, detail_y - 2, "◇ complete   ● working   ○ waiting", palette.quiet);
     if visible.len() < state.agents.len() {
-        painter.put(
-            size.columns - 20,
-            detail_y - 2,
-            "+" + from_usize(state.agents.len() - visible.len()) + " outside viewport",
-            palette.secondary
-        );
+        painter.put(x, size.rows - 10, from_usize(state.agents.len() - visible.len()) + " more agents", palette.secondary);
     }
-    painter.horizontal(1, size.rows - 1, size.columns, palette.rule);
-    painter.put(1, size.rows, if interactive {
-        "LIVE"
-    } else {
-        "PREVIEW"
-    }, palette.copper);
-    painter.put(
-        13,
-        size.rows,
-        if interactive && !state.demo {
-            "Tab conversation   Drag to copy   Ctrl+Q quit"
-        } else if interactive {
-            "↑↓ select   Drag to copy   space pause   ? keys   q quit"
-        } else {
-            "--agent ID  select    --columns / --rows  viewport"
-        },
-        palette.quiet
-    );
-    painter.put(size.columns - 12, size.rows, "NOCTURNE / 01", palette.secondary);
+    painter = footer(painter, size,
+        if interactive && state.demo { "Tab back   ↑↓ select   Drag to copy   space pause   ? keys" }
+        else if interactive { "Tab conversation   Drag to copy" } else { "--agent ID   select" },
+        if state.demo { "q quit" } else { "Ctrl+Q quit" });
+    let canvas = painter.finish();
+    let surface = Some(Surface { project = state.project, session = desk.session, pane = Pane.Graph, picker = Picker.Closed });
     return focus(
         Scene {
             palette,
             background = Frame.empty(),
-            canvas = painter.finish(),
+            canvas = canvas { surface },
             visible,
             trails,
             selected = "",
@@ -777,12 +782,12 @@ public flow compose(state: Dashboard, size: Size, selected: string, palette: Pal
 
 // Selection changes reuse the neutral canvas and routed edges. Re-layout only
 // when a requested card is outside the current viewport or the terminal resized.
-public flow select(scene: Scene, state: Dashboard, size: Size, selected: string) -> Scene {
+public flow select(scene: Scene, state: Dashboard, desk: Desk, size: Size, selected: string) -> Scene {
     if scene.selected == selected {
         return scene;
     }
     if !scene.visible.iter().any(card => card.value.id == selected) {
-        return compose(state, size, selected, scene.palette, true);
+        return compose(state, desk, size, selected, scene.palette, true);
     }
     return focus(scene, state, size, selected);
 }
@@ -796,9 +801,6 @@ flow focus(scene: Scene, state: Dashboard, size: Size, selected: string) -> Scen
     match scene.visible.iter().find(card => card.value.id == selected) {
         Some(card) => {
             painter = draw_card(painter, card, selected);
-            if card.ordinal - 1 < (size.rows - 26) / 3 {
-                painter = sidebar_agent(painter, card.value, card.ordinal - 1, true);
-            }
         },
         None() => (),
     }
@@ -887,7 +889,7 @@ public flow animate(scene: Scene, tick: usize) -> Frame {
     return painter.finish();
 }
 
-flow compact(state: Dashboard, size: Size, selected: string, palette: Palette) -> Scene {
+flow compact(state: Dashboard, desk: Desk, size: Size, selected: string, palette: Palette) -> Scene {
     var painter = Painter {
         palette,
         text = TextBuilder.new(), rows = Map.new()
@@ -895,7 +897,7 @@ flow compact(state: Dashboard, size: Size, selected: string, palette: Palette) -
     painter.append(escape() + "0;49m" + escape() + "2J");
     var pulses: Array<Pulse> = [];
     if size.columns < 64 || size.rows < 18 {
-        painter.put(1, 1, clipped("NOMO · enlarge terminal to 64 × 18", size.columns), palette.copper);
+        painter.put(1, 1, clipped("NOMO · enlarge terminal to 64 × 18", size.columns), palette.accent);
         return Scene {
             palette,
             background = painter.finish(),
@@ -906,75 +908,56 @@ flow compact(state: Dashboard, size: Size, selected: string, palette: Palette) -
             selected,
         };
     }
-    painter.put(1, 1, "n o m o", palette.copper, "49", true);
-    painter.put(23, 1, clipped(state.project, size.columns - 25), palette.ink);
-    painter.vertical(20, 3, size.rows - 3, palette.rule);
-    let capacity = (size.rows - 4) / 2;
+    painter = shell(state, desk { pane = Pane.Graph }, size, palette);
+    let x = rail_width(size) + 3;
+    let available = size.columns - x;
+    let split = x + (if available > 65 { 23 } else { 16 });
+    let detail = split + 2;
+    let width = size.columns - detail;
+    let capacity = (size.rows - 8) / 2;
     let focus = state.agents.iter().position(item => item.id == selected).unwrap_or(0);
-    let first = if focus >= capacity {
-        focus + 1 - capacity
-    } else {
-        0
-    };
+    let first = if focus >= capacity { focus + 1 - capacity } else { 0 };
+    painter.put(x, 4, "Agent topology", palette.ink, "49", true);
+    painter.vertical(split, 6, size.rows - 8, palette.rule);
     for (index, item) in state.agents.iter().enumerate().skip(first).take(capacity) {
-        let y = 4 + (index - first) * 2;
-        painter.put(1, y, status_glyph(item.status), status_color(palette, item.status));
-        painter.put(4, y, clipped(item.label, 15), if item.id == selected {
-            palette.copper
-        } else {
-            palette.secondary
-        });
+        let y = 6 + (index - first) * 2;
+        let chosen = item.id == selected;
+        let surface = if chosen { palette.selected } else { "49" };
+        painter.put(x, y, status_glyph(item.status), status_color(palette, item.status), surface);
+        painter.put(x + 2, y, fitted(item.label, split - x - 3),
+            if chosen { palette.accent } else { palette.secondary }, surface, chosen);
     }
     match state.agents.iter().find(item => item.id == selected) {
         Some(item) => {
-            painter.put(23, 4, status_glyph(item.status), status_color(palette, item.status));
-            painter.put(
-                26,
-                4,
-                clipped(item.label + " / " + status_text(item.status), size.columns - 25),
-                palette.ink
-            );
-            painter.put(23, 6, clipped(item.task, size.columns - 22), palette.secondary);
-            painter.put(23, 8, clipped(item.model, size.columns - 22), palette.quiet);
-            painter.horizontal(23, 10, size.columns - 22, palette.rule);
-            let shown = size.rows - 12;
-            let skip = if item.output.len() > shown {
-                item.output.len() - shown
-            } else {
-                0
-            };
+            painter.put(detail, 6, clipped(item.label, width), palette.ink, "49", true);
+            painter.put(detail, 7, clipped(item.model, width), palette.quiet);
+            painter.put(detail, 9, status_glyph(item.status), status_color(palette, item.status));
+            painter.put(detail + 2, 9, status_text(item.status), status_color(palette, item.status));
+            painter.put(detail, 10, clipped(item.task, width), palette.secondary);
+            let parents: Array<string> = state.links.retain(link => link.target == selected).iter().map(link => link.source).collect();
+            if !parents.is_empty() {
+                painter.put(detail, 11, clipped("From " + std.text.join(parents, ", "), width), palette.quiet);
+            }
+            painter.put(detail, 13, "Latest output", palette.quiet);
+            let shown = size.rows - 15;
+            let skip = if item.output.len() > shown { item.output.len() - shown } else { 0 };
             for (index, line) in item.output.iter().skip(skip).enumerate() {
-                painter.put(23, 12 + index, clipped(line, size.columns - 22), palette.secondary);
+                painter.put(detail, 14 + index, clipped(line, width), palette.secondary);
             }
             if item.status == Status.Working {
-                pulses = [Pulse {
-                    at = Point {
-                        x = 23,
-                        y = 4
-                    },
-                    surface = "49",
-                    phase = 0
-                }];
+                pulses = [Pulse { at = Point { x = detail, y = 9 }, surface = "49", phase = 0 }];
             }
         },
         None() => (),
     }
-    painter.put(
-        1,
-        size.rows,
-        clipped(
-            if state.demo {
-                "↑↓ select   Drag to copy   space pause   ? keys   q quit"
-            } else {
-                "Tab conversation   Drag to copy   Ctrl+Q quit"
-            },
-            size.columns
-        ),
-        palette.quiet
-    );
+    painter = footer(painter, size,
+        if state.demo { "Tab back   ↑↓ select   Drag to copy   space pause" } else { "Tab conversation   Drag to copy" },
+        if state.demo { "q quit" } else { "Ctrl+Q quit" });
+    let canvas = painter.finish();
+    let surface = Some(Surface { project = state.project, session = desk.session, pane = Pane.Graph, picker = Picker.Closed });
     return Scene {
         palette,
-        background = painter.finish(),
+        background = canvas { surface },
         canvas = Frame.empty(),
         visible = [],
         trails = [],
@@ -998,7 +981,7 @@ public flow help(size: Size, palette: Palette) -> Frame {
     };
     painter.fill(3, 3, width, 12, palette.selected);
     let lines = [
-        "NOCTURNE / KEYBOARD",
+        "Agent controls",
         "",
         "↑ ↓ / j k           Select an agent",
         "1–9 / home / end    Jump to an agent",
@@ -1006,8 +989,7 @@ public flow help(size: Size, palette: Palette) -> Frame {
         "?                  Close this help",
         "q / esc / Ctrl+C    Exit demo",
         "",
-        "The graph follows your selection and window size.",
-        "Agent state changes only with application events."
+        "Tab                Return to conversation"
     ];
     for (index, line) in lines.iter().enumerate() {
         painter.put(5, 4 + index, clipped(line, width - 4), palette.ink, palette.selected);
@@ -1096,10 +1078,26 @@ flow wrap_line(raw: string, columns: usize, prose: bool) -> Array<string> {
     return rows.push(line.build());
 }
 
+// The prompt has a compact, right-aligned surface; the response owns the reading column.
+flow prompt_width(turn: Turn, width: usize) -> usize {
+    let maximum = width * 3 / 4 - 2;
+    if turn.text.length <= maximum && !std.text.contains(turn.text, "\n") {
+        match display_width(turn.text) {
+            Ok(cells) => { return if cells < 5 { 5 } else { cells }; },
+            Err(_) => (),
+        }
+    }
+    return maximum;
+}
+
 flow body_rows(turn: Turn, paragraph: usize, text: string, width: usize) -> Array<ChatRow> {
-    return wrap_line(text, width, true).iter().enumerate().map(pair => {
-        let (line, text) = pair;
-        return ChatRow { id = RowId { turn = turn.id, paragraph, line }, text, speaker = false, role = turn.role };
+    let user = turn.role == "user";
+    let measure = if user { prompt_width(turn, width) } else { width };
+    return wrap_line(text, measure, true).iter().enumerate().map(pair => {
+        let (line, body) = pair;
+        let indent = if user { width - measure - 2 } else { 0 };
+        let text = if user { " " + body + pad_end("", measure - display_width(body).unwrap() + 1, ' ') } else { body };
+        return ChatRow { id = RowId { turn = turn.id, paragraph, line }, text, indent, speaker = false, role = turn.role };
     }).collect();
 }
 
@@ -1111,7 +1109,7 @@ flow wrapped(lines: Array<string>, columns: usize) -> Array<string> {
     return result;
 }
 
-type ChatRow = { id: RowId, text: string, speaker: bool, role: string };
+type ChatRow = { id: RowId, text: string, indent: usize, speaker: bool, role: string };
 type TranscriptRows = {
     rows: Array<ChatRow>,
     remaining_turns: usize,
@@ -1155,8 +1153,8 @@ impl TranscriptCache {
         if same && ((self.layout.remaining_turns == 0 && self.layout.remaining_lines == 0) || self.layout.rows.len() >= needed) {
             return self;
         }
-        let x: usize = if size.columns >= 100 { 31 } else { 22 };
-        let width = size.columns - x;
+        let x = reading_left(size);
+        let width = reading_width(size);
         let prose_width = if width > 94 { 94 } else { width };
         let append_prompt = same_turns && self.pending == "" && desk.pending != "" && desk.pending.length <= needed * width
             && ((self.layout.remaining_turns == 0 && self.layout.remaining_lines == 0) || self.layout.rows.len() >= needed);
@@ -1171,13 +1169,16 @@ impl TranscriptCache {
         };
         // Every row starts on a UTF-8 boundary. Scroll with a single byte slice
         // and keep the sidebar, title, input field and status line on screen.
-        let next_line = escape() + "K" + escape() + "1E" + escape() + from_usize(x) + "G";
+        let next_line = escape() + "0;49m" + escape() + "K" + escape() + "1E" + escape() + from_usize(x) + "G";
         var paint = TextBuilder.new();
         let base = if append_prompt { self.painted } else { "".utf8 };
         var offsets: Array<usize> = if append_prompt { self.offsets } else { [0] };
         for row in (if append_prompt { added } else { layout.rows }) {
             let color = row_color(row, activity, colors);
-            paint.append(escape() + (if row.speaker { "0;1;" } else { "0;" }) + color + ";49m" + row.text + next_line);
+            if row.indent > 0 {
+                paint.append(escape() + "0;49m" + pad_end("", row.indent, ' '));
+            }
+            paint.append(escape() + (if row.speaker { "0;1;" } else { "0;" }) + color + ";" + row_surface(row, colors) + "m" + row.text + next_line);
             offsets = offsets.push(base.length + paint.len_bytes());
         }
         return TranscriptCache {
@@ -1217,11 +1218,11 @@ impl TranscriptCache {
 
     public flow viewport(self, size: Size, scroll: usize, palette: Palette, base: Frame) -> (bytes, Frame) {
         let (start, end) = self.window(size, scroll);
-        let x: usize = if size.columns >= 100 { 31 } else { 22 };
+        let x = reading_left(size);
         let view = Viewport { rows = self.layout.rows, start, count = end - start, x, activity = self.activity, palette };
         let from = self.offsets.get(start).unwrap();
         let until = self.offsets.get(end).unwrap();
-        let home = if size.columns >= 100 { "\u{1b}[5;31H" } else { "\u{1b}[5;22H" };
+        let home = escape() + "5;" + from_usize(x) + "H";
         return (home.utf8 + self.painted[from, until)?.unwrap(), base { body = Some(view) });
     }
 }
@@ -1229,13 +1230,17 @@ impl TranscriptCache {
 flow activity_rows(lines: Array<string>, partial: string, width: usize) -> Array<ChatRow> {
     return wrapped(lines.push(partial), width).iter().enumerate().map(pair => {
         let (line, text) = pair;
-        return ChatRow { id = RowId { turn = 0, paragraph = 0, line }, text, speaker = false, role = "" };
+        return ChatRow { id = RowId { turn = 0, paragraph = 0, line }, text, indent = 0, speaker = false, role = "" };
     }).collect();
+}
+
+flow row_surface(row: ChatRow, palette: Palette) -> string {
+    return if row.role == "user" && !row.speaker && row.text != "" { palette.selected } else { "49" };
 }
 
 flow row_color(row: ChatRow, activity: bool, palette: Palette) -> string {
     return if row.role == "error" { palette.failed }
-        else if row.speaker { if row.role == "assistant" { palette.jade } else { palette.copper } }
+        else if row.speaker { if row.role == "assistant" { palette.accent } else { palette.secondary } }
         else if activity && std.text.starts_with(row.text, "[ERROR") { palette.failed }
         else { palette.ink };
 }
@@ -1245,22 +1250,23 @@ flow pending_turn(desk: Desk) -> Turn {
         role = "user", text = desk.pending, elapsed = None() };
 }
 
-flow heading(turn: Turn) -> ChatRow {
+flow heading(turn: Turn, width: usize) -> ChatRow {
     return ChatRow {
-        text = (match turn.role { "error" => "Model error", "assistant" => "Nomo", _ => "You" }) + match turn.elapsed {
+        text = (match turn.role { "error" => "×  Model error", "assistant" => "◆  Nomo", _ => "›  You" }) + match turn.elapsed {
             Some(value) => "  ·  " + duration_text(value),
             None() => "",
         },
+        indent = if turn.role == "user" { width - prompt_width(turn, width) - 2 } else { 0 },
         id = RowId { turn = turn.id, paragraph = 0, line = 0 }, speaker = true, role = turn.role,
     };
 }
 
 flow separator(turn: Turn, count: usize) -> ChatRow {
-    return ChatRow { id = RowId { turn = turn.id, paragraph = count + 1, line = 0 }, text = "", speaker = false, role = turn.role };
+    return ChatRow { id = RowId { turn = turn.id, paragraph = count + 1, line = 0 }, text = "", indent = 0, speaker = false, role = turn.role };
 }
 
 flow turn_rows(turn: Turn, width: usize) -> Array<ChatRow> {
-    var rows = [heading(turn)];
+    var rows = [heading(turn, width)];
     let parts = std.text.split(turn.text, "\n");
     for (index, part) in parts.iter().enumerate() {
         rows = rows.extend(body_rows(turn, index + 1, part, width));
@@ -1283,7 +1289,7 @@ flow transcript(desk: Desk, width: usize, needed: usize, previous: Option<Transc
         let line = layout.remaining_lines - 1;
         let body = body_rows(turn, line + 1, layout.paragraphs.get(line).unwrap(), width);
         layout = layout { remaining_lines = line, rows = body.extend(layout.rows) };
-        if line == 0 { layout = layout { paragraphs = [], rows = [heading(turn)].extend(layout.rows) }; }
+        if line == 0 { layout = layout { paragraphs = [], rows = [heading(turn, width)].extend(layout.rows) }; }
     }
     return layout;
 }
@@ -1310,7 +1316,7 @@ flow picker_view(input: Painter, desk: Desk, x: usize, top: usize, width: usize,
     if recovery {
         painter.put(x, top + 1, clipped("The previous model turn has no saved completion.", width), colors.secondary);
         painter.put(x, top + 2, clipped("Inspect Activity /runs for unfinished tool work.", width), colors.secondary);
-        painter.put(x, top + 3, clipped("Enter closes this record. The outcome stays unknown.", width), colors.copper);
+        painter.put(x, top + 3, clipped("Enter closes this record. The outcome stays unknown.", width), colors.accent);
         painter.put(x, top + 4, clipped("Your draft stays here. Enter again to send it later.", width), colors.secondary);
     }
     if folder || custom {
@@ -1328,13 +1334,13 @@ flow picker_view(input: Painter, desk: Desk, x: usize, top: usize, width: usize,
             } else if model && item.id == desk.model { "  ·  current" }
             else { "" };
             let line = (if selected { "› " } else { "  " }) + item.title + detail;
-            painter.put(x, top + inset + index - first, pad_end(clipped(line, width), width, ' '), colors.ink, surface, selected);
+            painter.put(x, top + inset + index - first, fitted(line, width), colors.ink, surface, selected);
         }
     }
     painter.put(x, top + height - 1, clipped(if recovery { "Enter close record   Esc cancel" }
         else if custom { "Enter use ID   Esc cancel" }
         else if model { "↑↓ select   Enter switch   Esc cancel" }
-        else if folder { "Enter open   Esc cancel" } else { "↑↓ select   Enter open   Esc cancel" }, width), colors.copper);
+        else if folder { "Enter open   Esc cancel" } else { "↑↓ select   Enter open   Esc cancel" }, width), colors.accent);
     return painter;
 }
 
@@ -1348,52 +1354,27 @@ public flow conversation(
     right: string,
     status: string,
     scroll: usize,
-    tick: usize,
     palette: Palette,
     transcript_cache: Option<TranscriptCache> = None()
 ) -> Frame {
     if size.columns < 64 || size.rows < 18 {
-        return compact(state, size, "nomo", palette).background;
+        return compact(state, desk, size, "nomo", palette).background;
     }
-    var painter = Painter { palette, text = TextBuilder.new(), rows = Map.new() };
-    painter.append(escape() + "0;49m" + escape() + "2J");
-    let rail: usize = if size.columns >= 100 { 28 } else { 19 };
-    let x = rail + 3;
-    let width = size.columns - x;
+    var painter = shell(state, desk, size, palette);
+    let x = reading_left(size);
+    let width = reading_width(size);
     let activity = desk.pane == Pane.Activity;
-    painter.put(2, 1, "n o m o", palette.copper, "49", true);
-    painter.put(x, 1, if activity { "Run activity" } else { "Conversation" }, palette.ink, "49", true);
-    painter.put(x + 15, 1, clipped(state.project, width - 16), palette.secondary);
-    painter.horizontal(1, 2, size.columns, palette.rule);
-    painter.vertical(rail, 3, size.rows - 3, palette.rule);
-    painter.put(2, 4, "Projects  Ctrl+O", palette.copper);
-    let parts = std.text.split(state.project, "/");
-    let folder = parts.iter().last().unwrap_or(state.project);
-    painter.put(2, 5, clipped(if folder == "" { state.project } else { folder }, rail - 3), palette.ink, "49", true);
-    painter.put(2, 7, "Sessions  Ctrl+S", palette.copper);
-    painter.put(2, 8, clipped("+ New     Ctrl+N", rail - 3), palette.secondary);
-    let count = size.rows - 17;
-    let active = desk.sessions.iter().position(item => item.id == desk.session).unwrap_or(0);
-    let first_session = if active >= count { active + 1 - count } else { 0 };
-    for (index, item) in desk.sessions.iter().enumerate().skip(first_session).take(count) {
-        let chosen = item.id == desk.session;
-        let row = (if chosen { "› " } else { "  " }) + item.title;
-        painter.put(2, 10 + index - first_session, pad_end(clipped(row, rail - 3), rail - 3, ' '),
-            if chosen { palette.ink } else { palette.secondary },
-            if chosen { palette.selected } else { "49" }, chosen);
-    }
-    painter.put(2, size.rows - 6, "Model     Ctrl+P", palette.copper);
-    painter.put(2, size.rows - 5, clipped(desk.model, rail - 3), palette.ink);
-    painter.put(2, size.rows - 3, "Topology  Tab", palette.secondary);
-    painter.put(2, size.rows - 2, "Activity  Ctrl+L", palette.secondary);
     let surface = Some(Surface { project = state.project, session = desk.session, pane = desk.pane, picker = desk.picker });
-    let active_title = desk.title + (if desk.session == "" { "" } else { "  ·  " + desk.session });
-    painter.put(x, 3, clipped(active_title, width), palette.secondary);
+    let title = if activity { "Run activity" } else { desk.title };
     if desk.picker != Picker.Closed {
         painter = picker_view(painter, desk, x, 5, width, size.rows - 6);
         let frame = painter.finish();
         return frame { surface };
     }
+    let meta = clipped(desk.session, width / 3);
+    let meta_width = display_width(meta).unwrap();
+    painter.put(x, 3, clipped(title, width - meta_width - 2), palette.ink, "49", true);
+    painter.put(x + width - meta_width, 3, meta, palette.quiet);
     let top: usize = 5;
     let capacity = size.rows - top - 4;
     let rows = match transcript_cache {
@@ -1410,50 +1391,59 @@ public flow conversation(
         0
     };
     if rows.is_empty() && !activity {
-        painter.put(x, top + 1, clipped(if status == "Opening conversation…" { status }
-            else { "What would you like to work on?" }, width), palette.secondary);
+        let intro = top + capacity / 3;
+        painter = logo(painter, x + 2, intro - 2, "49");
+        painter.put(x + 2, intro + 1, clipped(if status == "Opening conversation…" { status }
+            else { "What would you like to work on?" }, width - 2), palette.ink, "49", true);
     }
     for (index, row) in rows.iter().skip(start).take(end - start).enumerate() {
         let color = row_color(row, activity, palette);
-        painter.put(x, top + index, row.text, color, "49", row.speaker);
+        painter.put(x + row.indent, top + index, row.text, color, row_surface(row, palette), row.speaker);
     }
     painter.horizontal(x, size.rows - 4, width, palette.rule);
-    painter.put(x, size.rows - 3, if std.text.starts_with(status, "READY") && !desk.unresolved.is_empty() {
-        clipped("RECOVERY REQUIRED  ·  Ctrl+R", width)
-    } else { status }, palette.copper);
+    let label = if std.text.starts_with(status, "READY") && !desk.unresolved.is_empty() {
+        "RECOVERY REQUIRED  ·  Ctrl+R"
+    } else { status };
+    painter = input_status(painter, size, label);
     painter = composer(painter, size, left, right, status, state.demo);
-    painter.put(
-        1,
-        size.rows,
-        clipped(if state.demo { "Drag to copy   Wheel scroll   Tab topology   Ctrl+O projects   q quit" } else { "Enter send   Drag to copy   Wheel scroll   Tab topology   Ctrl+Q quit" }, size.columns),
-        palette.quiet
-    );
+    painter = footer(painter, size, if state.demo { "Tab switch view   Drag to copy" }
+        else { "Enter send   Drag to copy   Tab switch view" }, if state.demo { "q quit" } else { "Ctrl+Q quit" });
     let view = Viewport { rows, start, count = end - start, x, activity, palette };
-    let frame = painter.finish().over(live_tick(size, tick, palette));
+    let frame = painter.finish();
     return frame { surface, body = Some(view) };
 }
 
 // Coordinates here are painter cells (one based), shared by live and demo input.
 public flow point(desk: Desk, size: Size, x: usize, y: usize, ready: bool) -> (Desk, Action) {
     if size.columns < 64 || size.rows < 18 { return (desk, Action.Handled); }
-    let rail: usize = if size.columns >= 100 { 28 } else { 19 };
+    let rail = rail_width(size);
+    let tabs = rail + 3;
+    if y == 1 || y == 2 {
+        if x >= tabs && x < tabs + 14 { return (desk { pane = Pane.Chat, picker = Picker.Closed }, Action.Handled); }
+        if x >= tabs + 15 && x < tabs + 23 { return (desk { pane = Pane.Graph, picker = Picker.Closed }, Action.Handled); }
+        if size.columns >= 86 && x >= tabs + 24 && x < tabs + 34 {
+            return (desk { pane = Pane.Activity, picker = Picker.Closed }, Action.Handled);
+        }
+    }
+    if desk.pane == Pane.Graph && desk.picker == Picker.Closed && y == size.rows && x >= tabs && x < tabs + 8 {
+        return (desk { pane = Pane.Chat }, Action.Handled);
+    }
     if x < rail {
         if y == 4 || y == 5 { return navigate(desk, KeyCode.Char('o'), true, ready); }
         if y == 7 { return navigate(desk, KeyCode.Char('s'), true, ready); }
         if y == 8 { return navigate(desk, KeyCode.Char('n'), true, ready); }
         if y == size.rows - 6 || y == size.rows - 5 { return navigate(desk, KeyCode.Char('p'), true, ready); }
-        if y == size.rows - 3 { return navigate(desk, KeyCode.Tab, false, ready); }
         if y == size.rows - 2 { return navigate(desk, KeyCode.Char('l'), true, ready); }
         let count = size.rows - 17;
         let active = desk.sessions.iter().position(item => item.id == desk.session).unwrap_or(0);
         let first = if active >= count { active + 1 - count } else { 0 };
         if ready && y >= 10 && y < 10 + count {
             match desk.sessions.get(first + y - 10) {
-                Some(item) => { return (desk { picker = Picker.Closed }, Action.Resume(item.id)); },
+                Some(item) => { return (desk { picker = Picker.Closed, pane = Pane.Chat }, Action.Resume(item.id)); },
                 None() => (),
             }
         }
-    } else if x >= rail + 3 && desk.picker != Picker.Closed {
+    } else if x >= reading_left(size) && x < reading_left(size) + reading_width(size) && desk.picker != Picker.Closed {
         if desk.picker == Picker.Folder || desk.picker == Picker.ModelName {
             if y == size.rows - 2 { return navigate(desk, KeyCode.Enter, false, ready); }
             return (desk, Action.Handled);
@@ -1473,29 +1463,37 @@ public flow point(desk: Desk, size: Size, x: usize, y: usize, ready: bool) -> (D
 
 public flow agent_at(scene: Scene, state: Dashboard, size: Size, x: usize, y: usize) -> Option<string> {
     if size.columns < 64 || size.rows < 18 { return None(); }
-    if size.columns < 100 || size.rows < 44 {
-        let capacity = (size.rows - 4) / 2;
+    if size.columns < 100 || size.rows < 32 {
+        let left = rail_width(size) + 3;
+        let split = left + (if size.columns - left > 65 { 23 } else { 16 });
+        let capacity = (size.rows - 8) / 2;
         let focus = state.agents.iter().position(item => item.id == scene.selected).unwrap_or(0);
         let first = if focus >= capacity { focus + 1 - capacity } else { 0 };
-        if x < 20 && y >= 4 {
-            return state.agents.get(first + (y - 4) / 2).map(item => item.id);
+        if x >= left && x < split && y >= 6 && y < 6 + capacity * 2 {
+            return state.agents.get(first + (y - 6) / 2).map(item => item.id);
         }
     } else {
-        if x <= 26 && y >= 18 && y < 18 + ((size.rows - 26) / 3) * 3 {
-            return state.agents.get((y - 18) / 3).map(item => item.id);
-        }
         return scene.visible.iter().find(card => x >= card.at.x && x < card.at.x + card.width
             && y >= card.at.y && y < card.at.y + 6).map(card => card.value.id);
     }
     return None();
 }
 
-public flow progress(size: Size, status: string, tick: usize, palette: Palette) -> Frame {
+flow input_status(input: Painter, size: Size, status: string) -> Painter {
+    var painter = input;
+    let palette = painter.palette;
+    let width = reading_width(size);
+    let color = if std.text.starts_with(status, "READY") { palette.jade }
+        else if std.text.starts_with(status, "RECOVERY") || status == "INPUT REQUESTED" { palette.blocked }
+        else { palette.accent };
+    painter.put(reading_left(size), size.rows - 3, fitted("  " + status, width), color, palette.panel);
+    return painter;
+}
+
+public flow progress(size: Size, status: string, palette: Palette) -> Frame {
     if size.columns < 64 || size.rows < 18 { return Frame.empty(); }
-    var painter = Painter { palette, text = TextBuilder.new(), rows = Map.new() };
-    let x: usize = if size.columns >= 100 { 31 } else { 22 };
-    painter.put(x, size.rows - 3, pad_end(clipped(status, size.columns - x), size.columns - x, ' '), palette.copper);
-    return painter.finish().over(live_tick(size, tick, palette));
+    let painter = Painter { palette, text = TextBuilder.new(), rows = Map.new() };
+    return input_status(painter, size, status).finish();
 }
 
 flow composer(
@@ -1503,8 +1501,8 @@ flow composer(
 ) -> Painter {
     var painter = input;
     let palette = input.palette;
-    let x: usize = if size.columns >= 100 { 31 } else { 22 };
-    let width = size.columns - x;
+    let x = reading_left(size);
+    let width = reading_width(size) - 3;
     let text = replace(left, "\n", " ↵ ");
     let (before, caret) = match display_width(text) {
         Ok(width) => (text, width),
@@ -1525,7 +1523,8 @@ flow composer(
     } else {
         shown + "▏" + replace(right, "\n", " ↵ ")
     };
-    painter.put(x, size.rows - 2, pad_end(clipped(draft, width), width, ' '), palette.ink, palette.selected);
+    painter.put(x, size.rows - 2, " ▸ ", palette.accent, palette.panel);
+    painter.put(x + 3, size.rows - 2, fitted(draft, width), palette.ink, palette.panel);
     return painter;
 }
 
@@ -1537,8 +1536,8 @@ public flow editor(
     }
     var painter = Painter { palette, text = TextBuilder.new(), rows = Map.new() };
     if desk.picker == Picker.Folder || desk.picker == Picker.ModelName {
-        let x: usize = if size.columns >= 100 { 31 } else { 22 };
-        painter = folder_editor(painter, desk.path, x, if desk.picker == Picker.ModelName { 12 } else { 8 }, size.columns - x);
+        let x = reading_left(size);
+        painter = folder_editor(painter, desk.path, x, if desk.picker == Picker.ModelName { 12 } else { 8 }, reading_width(size));
     } else if desk.picker == Picker.Closed {
         painter = composer(painter, size, left, right, status, false);
     }
@@ -1547,20 +1546,7 @@ public flow editor(
 
 flow folder_editor(input: Painter, path: string, x: usize, y: usize, width: usize) -> Painter {
     var painter = input;
-    painter.put(x, y, pad_end(clipped(path + "▏", width), width, ' '),
+    painter.put(x, y, fitted(path + "▏", width),
         input.palette.ink, input.palette.selected);
     return painter;
-}
-
-public flow live_tick(size: Size, tick: usize, palette: Palette) -> Frame {
-    if size.columns < 64 || size.rows < 18 {
-        return Frame.empty();
-    }
-    var painter = Painter {
-        palette,
-        text = TextBuilder.new(), rows = Map.new()
-    };
-    let symbols = ["·", "•", "●", "•"];
-    painter.put(size.columns, 1, symbols.get(tick / 3 % 4).unwrap(), palette.copper);
-    return painter.finish();
 }

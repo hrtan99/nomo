@@ -237,7 +237,8 @@ public flow main(args: Array<string>) -> i32 ![Console, Error<IOError>, Error<In
         print(nomo.adapters.tui.samples.render(desk, dashboard { project = "reading-room" }, config.size, colors).ansi + "\u{1b}[0m\n");
         return 0;
     }
-    let scene = compose(example(), config.size, config.selected, colors);
+    let sample = example();
+    let scene = compose(sample { project = "reading-room" }, nomo.adapters.tui.samples.workspace("reading-room"), config.size, config.selected, colors);
     let count = if config.export_frames {
         config.frames
     } else {
@@ -283,7 +284,7 @@ public flow interactive(args: Array<string>) -> i32 {
                 desk = desk { pane = Pane.Graph };
             }
             var selected = dashboard.agents.iter().position(item => item.id == config.selected).unwrap();
-            var scene = compose(dashboard, size, config.selected, palette(theme.appearance), true);
+            var scene = compose(dashboard, desk, size, config.selected, palette(theme.appearance), true);
             var tick: usize = 0;
             var paused = false;
             var focused = true;
@@ -363,14 +364,20 @@ public flow interactive(args: Array<string>) -> i32 {
                         let x = mouse.column + 1;
                         let y = mouse.row + 1;
                         let graph = desk.pane == Pane.Graph && desk.picker == Picker.Closed;
-                        if graph {
+                        let (hit, action) = if click { nomo.adapters.tui.view.point(desk, size, x, y, true) }
+                            else { (desk, Action.Pass) };
+                        if click && action != Action.Pass {
+                            let (changed, project) = nomo.adapters.tui.samples.apply(hit, dashboard, action);
+                            relayout = true;
+                            dashboard = project;
+                            desk = changed;
+                            if action != Action.Handled { scroll = 0; }
+                            redraw = true;
+                        } else if graph {
                             if click {
-                                if y == size.rows { desk = desk { pane = Pane.Chat }; }
-                                else {
-                                    match nomo.adapters.tui.view.agent_at(scene, dashboard, size, x, y) {
-                                        Some(id) => { selected = dashboard.agents.iter().position(item => item.id == id).unwrap(); },
-                                        None() => (),
-                                    }
+                                match nomo.adapters.tui.view.agent_at(scene, dashboard, size, x, y) {
+                                    Some(id) => { selected = dashboard.agents.iter().position(item => item.id == id).unwrap(); },
+                                    None() => (),
                                 }
                                 redraw = true;
                             }
@@ -392,11 +399,11 @@ public flow interactive(args: Array<string>) -> i32 {
                                     scroll = if rows < 0 { scroll + 3 } else if scroll > 3 { scroll - 3 } else { 0 };
                                     (desk, Action.Handled)
                                 }
-                            } else if click { nomo.adapters.tui.view.point(desk, size, x, y, true) }
+                            } else if click { (hit, action) }
                             else { (desk, Action.Handled) };
                             if click || (desk.picker != Picker.Closed && wheel != None()) {
                                 let (changed, project) = nomo.adapters.tui.samples.apply(next, dashboard, action);
-                                relayout = relayout || project.project != dashboard.project;
+                                relayout = relayout || project.project != dashboard.project || changed.session != desk.session || changed.model != desk.model;
                                 dashboard = project;
                                 desk = changed;
                                 if action != Action.Pass && action != Action.Handled { scroll = 0; }
@@ -415,7 +422,7 @@ public flow interactive(args: Array<string>) -> i32 {
                         let (next, action) = navigate(desk, key.code, ctrl, true);
                         if action != Action.Pass {
                             let (changed, project) = nomo.adapters.tui.samples.apply(next, dashboard, action);
-                            relayout = relayout || project.project != dashboard.project;
+                            relayout = relayout || project.project != dashboard.project || changed.session != desk.session || changed.model != desk.model;
                             dashboard = project;
                             desk = changed;
                             redraw = true;
@@ -493,15 +500,15 @@ public flow interactive(args: Array<string>) -> i32 {
                     screen = Screen.new(next);
                     selection.present(terminal, next.ansi.utf8, screen);
                     if relayout {
-                        scene = compose(dashboard, size, dashboard.agents.get(selected).unwrap().id, palette(theme.appearance), true);
+                        scene = compose(dashboard, desk, size, dashboard.agents.get(selected).unwrap().id, palette(theme.appearance), true);
                     }
                 } else if redraw {
                     let id = dashboard.agents.get(selected).unwrap().id;
                     scene = if relayout {
-                        compose(dashboard, size, id, palette(theme.appearance), true)
+                        compose(dashboard, desk, size, id, palette(theme.appearance), true)
                     }
                     else {
-                        nomo.adapters.tui.view.select(scene, dashboard, size, id)
+                        nomo.adapters.tui.view.select(scene, dashboard, desk, size, id)
                     };
                     var overlay = animate(scene, tick);
                     if help { overlay = overlay.over(nomo.adapters.tui.view.help(size, palette(theme.appearance))); }
