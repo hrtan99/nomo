@@ -5,7 +5,7 @@ import nomo.adapters.tui.state.{Agent, Dashboard, Status};
 import nomo.adapters.tui.workspace.{Desk, Pane, Picker, Action, navigate, receive, single_line};
 import nomo.adapters.tui.theme.{AutoTheme, Palette, palette};
 import nomo.adapters.tui.view.{ComposerLayout, Frame, Scene, Screen, Size, TranscriptCache, animate, compose};
-import nomo.application.conversation.ports.{ApplicationEvent, ApplicationEvents, ApplicationRequests, TurnControl, TranscriptReader, TranscriptPageSize, WorkspaceSnapshot};
+import nomo.application.conversation.ports.{ApplicationEvent, ApplicationEvents, ApplicationRequests, ToolProgress, TurnControl, TranscriptReader, TranscriptPageSize, WorkspaceSnapshot};
 import nomo.domain.commands.Command as Request;
 import nomo.adapters.cli.input.command as parse_command;
 import nomo.application.scope.NativeInteraction;
@@ -195,6 +195,7 @@ type Session = {
     restart: Option<string>,
     remember_model: bool,
     progress: Progress,
+    tool_progress: ToolProgress,
 };
 
 flow option(args: Array<string>, name: string, fallback: string) -> string {
@@ -248,7 +249,7 @@ flow initial(project: string, args: Array<string>, draft: Draft) -> Session {
             models = nomo.adapters.tui.workspace.model_list(model, service, option(args, "--gui-models", "")),
         },
         restart = None(), remember_model = false,
-        progress = Progress.Idle,
+        progress = Progress.Idle, tool_progress = ToolProgress.Waiting,
     };
 }
 
@@ -267,7 +268,12 @@ flow status(state: Session, tick: usize) -> string {
         if match state.progress { Progress.Opening(_, _) => true, _ => false } { return "Opening conversation…"; }
         let frames = ["◐", "◓", "◑", "◒"];
         let text = match state.progress {
-            Progress.Thinking(start) => "Thinking…  ·  " + nomo.adapters.tui.workspace.duration_text(elapsed(start)),
+            Progress.Thinking(start) => (match state.tool_progress {
+                ToolProgress.Waiting => "Thinking…",
+                ToolProgress.Requested(label) => "Running " + label,
+                ToolProgress.Returned(label) => "Thinking… · returned from " + label,
+            })
+                + "  ·  " + nomo.adapters.tui.workspace.duration_text(elapsed(start)),
             Progress.Stopping => "Stopping…",
             Progress.Working(start) => "Working…  ·  " + nomo.adapters.tui.workspace.duration_text(elapsed(start)),
             _ => label(state.input),
@@ -340,7 +346,8 @@ flow append_output(state: Session, text: string) -> Session {
 flow turn(entry: nomo.application.conversation.ports.TranscriptMessage) -> nomo.adapters.tui.workspace.Turn {
     let item = entry.message;
     return nomo.adapters.tui.workspace.Turn { sent_at = entry.sent_at, id = std.text.parse_usize(item.id).unwrap(),
-        role = if item.role == "error" && item.name == "operation" { "operation_error" } else { item.role },
+        role = if item.role == "error" && item.name == "operation" { "operation_error" }
+            else if item.role == "error" && item.name == "command" { "tool_error" } else { item.role },
         text = item.text, elapsed = None() };
 }
 
@@ -449,7 +456,7 @@ flow send(state: Session) -> (Session, Option<Request>) {
                 else if state.input == InputMode.Prompt { state.desk { pane = Pane.Activity } }
                 else { state.desk },
             scroll = 0,
-            progress = if prompt { Progress.Thinking(monotonic()) } else { Progress.Working(monotonic()) },
+            tool_progress = ToolProgress.Waiting, progress = if prompt { Progress.Thinking(monotonic()) } else { Progress.Working(monotonic()) },
             lines = state.lines.push(
                 "› "
                     + text
@@ -626,6 +633,9 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore, F ~ ProjectFileSource>(i
         state = events(state, incoming);
         if state.input != previous_input && (state.input == InputMode.Reply || previous_input == InputMode.Reply) {
             edits = DraftEdits.empty();
+        }
+        if state.input == InputMode.Running {
+            state = state { tool_progress = control.progress() };
         }
         for event in incoming {
             match event {
@@ -1116,6 +1126,7 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore, F ~ ProjectFileSource>(i
         match after_paint {
             Some(request) => {
                 control.set(false);
+                control.clear_activity();
                 std.io.eprintln("NOMO_TUI_REQUEST");
                 perform InterfaceInbox.submit(request);
                 after_paint = None();

@@ -167,7 +167,7 @@ public flow main_run(args: Array<string>, mode: EntryMode) -> i32
         NativeInteraction.begin() => ();
         NativeInteraction.end() => ();
     };
-    return ((application_run(args, mode, "", TurnControl { stopped = false, permission_denied = false }) with input) with output) with interaction;
+    return ((application_run(args, mode, "", TurnControl { stopped = false, permission_denied = false, activity = nomo.application.conversation.ports.ToolProgress.Waiting }) with input) with output) with interaction;
 }
 
 public flow application_run(args: Array<string>, mode: EntryMode, host: string, control: TurnControl) -> i32

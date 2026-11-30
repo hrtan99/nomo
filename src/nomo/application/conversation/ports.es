@@ -318,9 +318,24 @@ public enum ApplicationEvent {
 }
 
 // The UI and the active generation share this agent by identity within one Host.
-public agent TurnControl = { stopped: bool, permission_denied: bool };
+public enum ToolProgress { Waiting, Requested(string), Returned(string) }
+
+public agent TurnControl = { stopped: bool, permission_denied: bool, activity: ToolProgress };
 
 impl TurnControl {
+    public flow tools_requested(var self, label: string) -> unit {
+        self.activity = ToolProgress.Requested(label);
+    }
+
+    public flow waiting_for_model(var self) -> unit {
+        match self.activity {
+            ToolProgress.Requested(label) => { self.activity = ToolProgress.Returned(label); },
+            _ => (),
+        }
+    }
+
+    public flow clear_activity(var self) -> unit { self.activity = ToolProgress.Waiting; }
+    public flow progress(self) -> ToolProgress { return self.activity; }
     public flow deny(var self) -> unit { self.permission_denied = true; }
     public flow reset_permission(var self) -> unit { self.permission_denied = false; }
     public flow denied(self) -> bool { return self.permission_denied; }

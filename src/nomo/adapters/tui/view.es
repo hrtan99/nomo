@@ -1266,7 +1266,7 @@ flow row_surface(row: ChatRow, palette: Palette) -> string {
 }
 
 flow row_color(row: ChatRow, activity: bool, palette: Palette) -> string {
-    return if row.role == "error" || row.role == "operation_error" { palette.failed }
+    return if row.role == "error" || row.role == "operation_error" || row.role == "tool_error" { palette.failed }
         else if row.speaker { if row.role == "assistant" { palette.accent } else { palette.secondary } }
         else if activity && std.text.starts_with(row.text, "[ERROR") { palette.failed }
         else { palette.ink };
@@ -1278,7 +1278,17 @@ flow pending_turn(desk: Desk) -> Turn {
 }
 
 flow heading(turn: Turn, width: usize, offset: i128) -> ChatRow {
-    let label = (match turn.role { "error" => "×  Model error", "operation_error" => "×  Request stopped", "assistant" => "◆  Nomo", _ => "›  You" }) + "  ·  " + match turn.sent_at {
+    let speaker = match turn.role {
+        "observation_call" => "↳  Tool requested",
+        "tool_call" => "↳  Tool requested",
+        "tool" => "↳  Tool returned",
+        "tool_error" => "×  Tool error",
+        "error" => "×  Model error",
+        "operation_error" => "×  Request stopped",
+        "assistant" => "◆  Nomo",
+        _ => "›  You",
+    };
+    let label = speaker + "  ·  " + match turn.sent_at {
             Some(time) => nomo.adapters.tui.workspace.timestamp(time, offset),
             None() => "Time unavailable",
         } + match turn.elapsed {

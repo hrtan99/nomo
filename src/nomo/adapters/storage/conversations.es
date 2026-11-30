@@ -40,8 +40,35 @@ public let Copies = std.memory.region<CopySchema>(
 alias TimeSchema = MemoryRegion<{ SentAt: Store<string, i128> }>;
 let Times = std.memory.region<TimeSchema>(stable_id = "nomo-message-times-v1", store = "message-times");
 
+flow tool_event(role: string) -> bool {
+    return role == "tool" || role == "tool_call" || role == "observation_call";
+}
+
 flow visible_message(role: string, name: string) -> bool {
-    return role == "user" || role == "assistant" || (role == "error" && (name == "model" || name == "operation"));
+    return role == "user" || role == "assistant" || tool_event(role)
+        || (role == "error" && (name == "model" || name == "operation" || name == "command"));
+}
+
+flow tool_summary(event_key: string, event: StoredEvent) -> string {
+    if event.chunks != 1 { return event.name; }
+    let path = event.role == "observation_call" && (event.name == "read_file" || event.name == "list_directory"
+        || event.name == "stat_file" || event.name == "project_instructions");
+    if !path && event.name != "command" { return event.name; }
+    let chunk = Data.Chunks.get(event_key + ":0").unwrap_or("");
+    if chunk.length > 4096 { return event.name; }
+    let detail = match std.json.parse(chunk) {
+        Ok(JsonValue.String(value)) => if path { value } else { "" },
+        Ok(JsonValue.Object(fields)) => match (event.role, fields.get("program"), fields.get("exit_code")) {
+            ("tool_call", Some(JsonValue.String(program)), _) => program,
+            ("tool", _, Some(JsonValue.Number(code))) => {
+                let number = std.json.stringify(JsonValue.Number(code)).unwrap();
+                "exit " + std.text.strip_suffix(number, ".0").unwrap_or(number)
+            },
+            _ => "",
+        },
+        _ => "",
+    };
+    return if detail == "" { event.name } else { event.name + " · " + detail };
 }
 
 flow message_time() -> Option<i128> {
@@ -197,7 +224,10 @@ impl NativeHistory ~ TranscriptReader {
             match Data.Events.get(event_key) {
                 Some(event) => {
                     if event.complete && visible_message(event.role, event.name) {
-                        let message = materialize(event_key, earlier, event);
+                        let message = if tool_event(event.role) {
+                            ChatMessage { id = from_i64(earlier), role = event.role, name = event.name,
+                                text = tool_summary(event_key, event) }
+                        } else { materialize(event_key, earlier, event) };
                         let readable = if message.role == "assistant" {
                             message { text = nomo.domain.conversation.answer_text(message.text) }
                         } else { message };

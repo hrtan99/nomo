@@ -177,7 +177,7 @@ the message, using the terminal’s UTC offset at launch. Timestamps are saved w
 the conversation. Messages saved without a timestamp show `Time unavailable`.
 
 Sending a prompt immediately displays an animated `Thinking…` indicator and a
-live elapsed time. Commands display `Working…`. After completion, the status and
+live elapsed time. When the model requests a tool, the indicator shows its name and relevant path or executable. It switches back to thinking when the tool batch has returned. The conversation also shows recorded tool requests and returns, including after reopening a session. Activity contains detailed output. Commands display `Working…`. After completion, the status and
 assistant heading also show the turn’s duration, including tool and approval waits.
 This elapsed timer uses the monotonic clock and lasts for the current interface instance.
 

@@ -93,7 +93,7 @@ public flow run(argv: Array<string>) -> i32 ![
     var keep_model = false;
     while true {
         let current = startup;
-        let control = TurnControl { stopped = false, permission_denied = false };
+        let control = TurnControl { stopped = false, permission_denied = false, activity = nomo.application.conversation.ports.ToolProgress.Waiting };
         let application: ApplicationTask = () => application_run(current, EntryMode.Workbench, host, control);
         let worker: WorkerTask = () => bind_ui(application, history, (session: string) => {
             record_interruption(NativeAttempts { host }, history, session, "You stopped this turn. Completed tool actions are recorded in Activity.");

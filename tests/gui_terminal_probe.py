@@ -571,6 +571,7 @@ def tool():
         ui.wait('Type `yes` to approve:', at)
         assert b'"program":"/bin/sh"' in ui.data[at:]
         assert b'printf model-tool-ok' in ui.data[at:]
+        assert 'Running run_command · /bin/sh'.encode() in ui.data[at:]
         ui.command('yes', 'MODEL_TOOL_VERIFIED')
         assert len(server.requests) == 2
         assert 'model-tool-ok' in json.dumps(server.requests[-1])
@@ -627,6 +628,8 @@ def tool():
         ui.command('yes', 'Model error')
         assert len(server.requests) == 4
         assert 'model-tool-ok' in json.dumps(server.requests[-1]['messages'])
+        assert b'Tool requested' in ui.data[at:] and b'Tool returned' in ui.data[at:]
+        assert 'returned from run_command'.encode() in ui.data
         ui.send(b'\x11')
         record('tool', dict(ui.finish(), model_requests=4, native_approvals=2,
                            failure_after_tool=True,
