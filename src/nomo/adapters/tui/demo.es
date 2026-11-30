@@ -502,7 +502,7 @@ public flow interactive(args: Array<string>) -> i32 {
                 let graph = desk.pane == Pane.Graph && desk.picker == Picker.Closed;
                 if !graph && desk.picker == Picker.Closed && (redraw || scroll != displayed_scroll) {
                     cache = cache.project(desk, size, scroll, nomo.adapters.tui.samples.ActivityLines, "", palette(theme.appearance));
-                    scroll = cache.limit(size, scroll);
+                    scroll = cache.limit(size, scroll, 1);
                 }
                 if redraw && !graph {
                     let next = nomo.adapters.tui.samples.render(desk, dashboard, size, palette(theme.appearance), scroll, Some(cache));
@@ -524,7 +524,7 @@ public flow interactive(args: Array<string>) -> i32 {
                     screen = screen { base = scene.background, status = overlay };
                     selection.present(terminal, (scene.background.ansi + overlay.ansi).utf8, screen);
                 } else if !graph && scroll != displayed_scroll && desk.picker == Picker.Closed {
-                    let (output, next) = cache.viewport(size, scroll, palette(theme.appearance), screen.base);
+                    let (output, next) = cache.viewport(size, scroll, palette(theme.appearance), screen.base, 1);
                     screen = screen { base = next };
                     selection.present(terminal, output, screen);
                 } else if frame && graph {
