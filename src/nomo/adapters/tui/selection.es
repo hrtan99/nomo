@@ -1,9 +1,9 @@
 module nomo.adapters.tui.selection;
 
-import nomo.adapters.tui.view.{Point, Size};
+import nomo.adapters.tui.view.{Frame, Point, Size};
 import std.collections.Map;
 import std.terminal.{MouseButton, MouseEvent, MouseKind, TerminalEvent, TerminalSession};
-import std.text.{ColumnBias, TextBuilder, column_to_byte, display_width, from_usize, get_byte_slice, pad_end, split_once};
+import std.text.{ColumnBias, TextBuilder, column_to_byte, display_width, from_usize, get_byte_slice, pad_end};
 
 flow ordered(a: Point, b: Point) -> bool {
     return a.y < b.y || (a.y == b.y && a.x <= b.x);
@@ -13,76 +13,127 @@ flow smaller(a: usize, b: usize) -> usize {
     return if a < b { a } else { b };
 }
 
-// Read only the cursor positions and styled text emitted by view.Painter.put.
-// Capture once on the first drag, without rebuilding the screen for a click or wheel event.
-flow screen(frame: string, size: Size) -> Map<usize, string> {
-    var lines: Map<usize, string> = Map.new();
-    var x: usize = 0;
-    var y: usize = 0;
-    for command in std.text.split_iter(frame, "\u{1b}[") {
-        match split_once(command, "m") {
-            Some((_, text)) => {
-                if text == "" || x == 0 || x > size.columns || y == 0 || y > size.rows { continue; }
-                let previous = lines.get(y).unwrap_or("");
-                let width = display_width(previous).unwrap();
-                let start = x - 1;
-                let end = start + display_width(text).unwrap();
-                let left = column_to_byte(previous, smaller(start, width), ColumnBias.Before).unwrap();
-                let right = column_to_byte(previous, smaller(end, width), ColumnBias.After).unwrap();
-                let prefix = get_byte_slice(previous, [0, left)).unwrap();
-                let suffix = get_byte_slice(previous, [right, previous.length)).unwrap();
-                let padding = if start > width { pad_end("", start - width, ' ') } else { "" };
-                lines = lines.insert(y, prefix + padding + text + suffix);
-            },
-            None() => match std.text.strip_suffix(command, "H") {
-                Some(position) => match split_once(position, ";") {
-                    Some((row, col)) => {
-                        y = std.text.parse_usize(row).unwrap();
-                        x = std.text.parse_usize(col).unwrap();
-                    },
-                    None() => (),
-                },
-                None() => (),
-            },
-        }
-    }
-    return lines;
+flow larger(a: usize, b: usize) -> usize {
+    return if a > b { a } else { b };
 }
 
-flow clipboard(text: string) -> string {
-    let alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let bytes = std.bytes.to_array(text.utf8);
-    var encoded = TextBuilder.new();
-    encoded.append("\u{1b}]52;;");
+flow cursor(x: usize, y: usize) -> string {
+    return "\u{1b}[" + from_usize(y) + ";" + from_usize(x) + "H";
+}
+
+// When a pane boundary cuts through a wide glyph, keep its physical columns
+// as spaces. Following text must stay at its original screen position.
+flow cells(text: string, start: usize, stop: usize) -> string {
+    if start == stop { return ""; }
+    let a = column_to_byte(text, start, ColumnBias.After).unwrap();
+    let b = column_to_byte(text, stop, ColumnBias.Before).unwrap();
+    if a > b { return pad_end("", stop - start, ' '); }
+    let first = display_width(get_byte_slice(text, [0, a)).unwrap()).unwrap();
+    let last = display_width(get_byte_slice(text, [0, b)).unwrap()).unwrap();
+    return pad_end("", first - start, ' ') + get_byte_slice(text, [a, b)).unwrap() + pad_end("", stop - last, ' ');
+}
+
+type CellEdge = { byte_start: usize, byte_end: usize, column: usize };
+type Row = { text: string, width: usize, ascii: bool, boundaries: Array<CellEdge>, tail: CellEdge, restore: string };
+
+impl Row {
+    flow boundary(self, column: usize) -> CellEdge {
+        if self.ascii { return CellEdge { byte_start = column, byte_end = column, column }; }
+        return self.boundaries.get(column).unwrap_or(self.tail);
+    }
+
+    // Extend the cell-to-byte index only as far as the pointer has visited.
+    flow through(self, column: usize) -> Row {
+        if self.ascii || self.boundaries.len() > column || self.tail.byte_end == self.text.length { return self; }
+        var columns = self.boundaries;
+        var edge = self.tail;
+        let offset = edge.byte_end;
+        let remaining = get_byte_slice(self.text, [offset, self.text.length)).unwrap();
+        for (at, glyph) in std.text.unicode.grapheme_indices(remaining) {
+            let width = display_width(glyph).unwrap();
+            let index = offset + at;
+            let end = index + glyph.length;
+            if width == 0 {
+                edge = edge { byte_end = end };
+            } else {
+                columns = columns.push(edge);
+                if width == 2 { columns = columns.push(CellEdge { byte_start = index, byte_end = end, column = edge.column }); }
+                edge = CellEdge { byte_start = end, byte_end = end, column = edge.column + width };
+                if edge.column > column { break; }
+            }
+        }
+        return self { boundaries = columns, tail = edge };
+    }
+
+    // Only touched rows are materialized. Most conversation rows have a single
+    // span in this panel, so their text can be used directly.
+    flow read(frame: Frame, y: usize, left: usize, right: usize) -> Row {
+        var text = "";
+        var width: usize = 0;
+        var restore = TextBuilder.new();
+        for span in frame.spans(y) {
+            if span.x > right { continue; }
+            // A rendered span occupies at most one column per UTF-8 byte.
+            if span.x + span.text.length <= left { continue; }
+            let ascii = std.text.is_ascii(span.text);
+            let columns = if ascii { span.text.length } else { display_width(span.text).unwrap() };
+            if span.x + columns <= left || columns == 0 { continue; }
+            let x = larger(span.x, left);
+            let end = smaller(right + 1, span.x + columns);
+            let part = if x == span.x && end == span.x + columns { span.text }
+                else { cells(span.text, x - span.x, end - span.x) };
+            restore.append(cursor(x, y) + span.style + part);
+            let start = x - left;
+            if start >= width {
+                text = text + (if start > width { pad_end("", start - width, ' ') } else { "" }) + part;
+            } else {
+                text = cells(text, 0, start) + part + cells(text, smaller(width, end - left), width);
+            }
+            width = larger(width, end - left);
+        }
+        return Row { text, width, ascii = std.text.is_ascii(text), boundaries = [],
+            tail = CellEdge { byte_start = 0, byte_end = 0, column = 0 }, restore = restore.build() };
+    }
+}
+
+flow clipboard(text: string) -> bytes {
+    let alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".utf8;
+    let data = text.utf8;
+    var encoded = std.bytes.BytesBuilder.new();
+    encoded.append("\u{1b}]52;;".utf8);
     var i: usize = 0;
-    while i < bytes.len() {
-        let a = bytes.get(i).unwrap();
-        let b = bytes.get(i + 1).unwrap_or(0);
-        let c = bytes.get(i + 2).unwrap_or(0);
-        encoded.append_char(std.text.char_get(alphabet, a / 4).unwrap());
-        encoded.append_char(std.text.char_get(alphabet, a % 4 * 16 + b / 16).unwrap());
-        encoded.append_char(if i + 1 < bytes.len() { std.text.char_get(alphabet, b % 16 * 4 + c / 64).unwrap() } else { '=' });
-        encoded.append_char(if i + 2 < bytes.len() { std.text.char_get(alphabet, c % 64).unwrap() } else { '=' });
+    while i < data.length {
+        let a = data.get(i).unwrap();
+        let b = data.get(i + 1).unwrap_or(0);
+        let c = data.get(i + 2).unwrap_or(0);
+        encoded.append(bytes { data = [
+            alphabet.get(a / 4).unwrap(), alphabet.get(a % 4 * 16 + b / 16).unwrap(),
+            if i + 1 < data.length { alphabet.get(b % 16 * 4 + c / 64).unwrap() } else { 61 },
+            if i + 2 < data.length { alphabet.get(c % 64).unwrap() } else { 61 },
+        ] });
         i = i + 3;
     }
-    encoded.append("\u{1b}\\");
+    encoded.append("\u{1b}\\".utf8);
     return encoded.build();
 }
 
 public type Pointer = {
     private anchor: Option<Point>,
     private end: Point,
-    private frame: string,
-    private lines: Map<usize, string>,
+    private frame: Option<Frame>,
+    private painted: Option<Point>,
+    private lines: Map<usize, Row>,
+    private left: usize,
+    private right: usize,
 };
 
 impl Pointer {
     public flow idle() -> Pointer {
-        return Pointer { anchor = None(), end = Point { x = 0, y = 0 }, frame = "", lines = Map.new() };
+        return Pointer { anchor = None(), end = Point { x = 0, y = 0 }, frame = None(), painted = None(), lines = Map.new(), left = 1, right = 1 };
     }
 
     public flow dragging(self) -> bool {
-        return self.frame != "";
+        return self.frame != None();
     }
 
     public flow interrupted(self, event: TerminalEvent) -> bool {
@@ -102,43 +153,85 @@ impl Pointer {
             && (self.end.x != event.column + 1 || self.end.y != event.row + 1);
     }
 
-    flow range(self, size: Size, panels: bool, copy: bool) -> string {
+    flow interval(self, end: Point, y: usize) -> (usize, usize) {
         let anchor = self.anchor.unwrap();
-        let forwards = ordered(anchor, self.end);
-        let first = if forwards { anchor } else { self.end };
-        let last = if forwards { self.end } else { anchor };
-        let rail: usize = if size.columns >= 100 { 28 } else { 19 };
-        let split = panels && size.columns >= 64 && size.rows >= 18 && anchor.y >= 3 && anchor.y < size.rows;
-        let left: usize = if split && anchor.x > rail { rail + 3 } else { 1 };
-        let right = if split && anchor.x < rail { rail - 1 } else { size.columns };
+        let forward = ordered(anchor, end);
+        let first = if forward { anchor } else { end };
+        let last = if forward { end } else { anchor };
+        if y < first.y || y > last.y { return (0, 0); }
+        let start = if y == first.y { larger(self.left, first.x) } else { self.left };
+        let stop = if y == last.y { smaller(self.right, last.x) } else { self.right };
+        if start > stop { return (0, 0); }
+        return (start - self.left, stop - self.left + 1);
+    }
+
+    flow row(self, y: usize) -> Row {
+        return match self.lines.get(y) {
+            Some(row) => row,
+            None() => Row.read(self.frame.unwrap(), y, self.left, self.right),
+        };
+    }
+
+    public flow paint(self, terminal: TerminalSession) -> Pointer {
+        if !self.dragging() || self.painted == Some(self.end) { return self; }
+        var next = self;
+        let previous = self.painted.unwrap_or(self.anchor.unwrap());
+        var y = smaller(previous.y, self.end.y);
         var output = TextBuilder.new();
-        var y = first.y;
-        while y <= smaller(size.rows, last.y) {
-            let row = self.lines.get(y).unwrap_or("");
-            let width = display_width(row).unwrap();
-            let start = if y == first.y && first.x > left { first.x } else { left };
-            let finish = if y == last.y { smaller(last.x, right) } else { right };
-            if start <= finish && start <= width {
-                let from = column_to_byte(row, start - 1, ColumnBias.Before).unwrap();
-                let until = column_to_byte(row, smaller(width, finish), ColumnBias.After).unwrap();
-                let part = get_byte_slice(row, [from, until)).unwrap();
-                if copy {
-                    output.append(if y == last.y { part } else { std.text.trim_end(part) });
-                } else {
-                    let col = display_width(get_byte_slice(row, [0, from)).unwrap()).unwrap() + 1;
-                    output.append("\u{1b}[" + from_usize(y) + ";" + from_usize(col) + "H\u{1b}[0;7m" + part + "\u{1b}[0m");
+        while y <= larger(previous.y, self.end.y) {
+            let (old_start, old_stop) = if self.painted != None() { self.interval(previous, y) } else { (0, 0) };
+            let (start, stop) = self.interval(self.end, y);
+            if start != old_start || stop != old_stop {
+                let source = next.row(y);
+                let row = source.through(smaller(source.width, stop));
+                next = next { lines = next.lines.insert(y, row) };
+                let shrank = old_stop > old_start && (start > old_start || stop < old_stop);
+                if shrank && row.width > 0 {
+                    output.append(cursor(self.left, y) + "\u{1b}[0m\u{1b}[" + from_usize(row.width) + "X" + row.restore);
+                }
+                let from = if !shrank && old_stop > old_start && start == old_start { old_stop } else { start };
+                let until = smaller(row.width, if !shrank && old_stop > old_start && start < old_start { old_start } else { stop });
+                if from < until {
+                    let first = row.boundary(from);
+                    let last = row.boundary(until);
+                    output.append(cursor(self.left + first.column, y) + "\u{1b}[0;7m"
+                        + get_byte_slice(row.text, [first.byte_start, last.byte_end)).unwrap() + "\u{1b}[0m");
                 }
             }
-            if copy && y < last.y { output.append("\n"); }
+            y = y + 1;
+        }
+        if !output.is_empty() {
+            std.terminal.write(terminal, output.build().utf8);
+            std.terminal.flush(terminal);
+        }
+        return next { painted = Some(self.end) };
+    }
+
+    flow selected_text(self) -> string {
+        let anchor = self.anchor.unwrap();
+        var y = smaller(anchor.y, self.end.y);
+        let last = larger(anchor.y, self.end.y);
+        var output = TextBuilder.new();
+        while y <= last {
+            let (start, stop) = self.interval(self.end, y);
+            let source = self.row(y);
+            let row = source.through(smaller(source.width, stop));
+            if start < stop && start < row.width {
+                let a = row.boundary(start).byte_start;
+                let b = row.boundary(smaller(stop, row.width)).byte_end;
+                let part = get_byte_slice(row.text, [a, b)).unwrap();
+                output.append(if y == last { part } else { std.text.trim_end(part) });
+            }
+            if y < last { output.append("\n"); }
             y = y + 1;
         }
         return output.build();
     }
 
     // Navigation only fires for a press and release without a drag.
-    public flow mouse(self, terminal: TerminalSession, event: MouseEvent, size: Size, panels: bool, frame: string) -> (Pointer, bool, bool) {
+    public flow mouse(self, terminal: TerminalSession, event: MouseEvent, size: Size, panels: bool, frame: Option<Frame>) -> (Pointer, bool, bool) {
         var pointer = self;
-        let at = Point { x = event.column + 1, y = event.row + 1 };
+        let at = Point { x = smaller(size.columns, event.column + 1), y = smaller(size.rows, event.row + 1) };
         if event.kind == MouseKind.Down && event.button == Some(MouseButton.Left) {
             let next = Pointer.idle();
             return (next { anchor = Some(at), end = at }, false, false);
@@ -147,26 +240,23 @@ impl Pointer {
             || (event.button != None() && event.button != Some(MouseButton.Left)) {
             return (pointer, false, false);
         }
-        if frame != "" { pointer = pointer { frame, lines = screen(frame, size) }; }
+        if frame != None() {
+            let anchor = pointer.anchor.unwrap();
+            let rail: usize = if size.columns >= 100 { 28 } else { 19 };
+            let split = panels && size.columns >= 64 && size.rows >= 18 && anchor.y >= 3 && anchor.y < size.rows;
+            pointer = pointer { frame, left = if split && anchor.x > rail { rail + 3 } else { 1 },
+                right = if split && anchor.x < rail { rail - 1 } else { size.columns } };
+        }
         if event.kind == MouseKind.Up {
             let dragged = pointer.dragging();
             let click = !dragged && pointer.anchor == Some(at);
             if dragged {
                 pointer = pointer { end = at };
-                let text = pointer.range(size, panels, true);
-                if text != "" { std.terminal.write(terminal, clipboard(text).utf8); }
+                let text = pointer.selected_text();
+                if text != "" { std.terminal.write(terminal, clipboard(text)); }
             }
             return (Pointer.idle(), click, dragged);
         }
-        if pointer.dragging() && pointer.end != at {
-            let anchor = pointer.anchor.unwrap();
-            let extends = (ordered(anchor, pointer.end) && ordered(pointer.end, at))
-                || (ordered(at, pointer.end) && ordered(pointer.end, anchor));
-            let restore = if extends { "" } else { pointer.frame };
-            pointer = pointer { end = at };
-            std.terminal.write(terminal, (restore + pointer.range(size, panels, false)).utf8);
-            std.terminal.flush(terminal);
-        }
-        return (pointer, false, false);
+        return (pointer { end = at }, false, false);
     }
 }

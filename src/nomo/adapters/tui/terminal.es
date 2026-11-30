@@ -10,11 +10,26 @@ public flow wheel(kind: std.terminal.MouseKind) -> Option<i32> {
     };
 }
 
-// Display the first wheel event immediately, then share the cost of a frame
+flow left_drag(event: TerminalEvent) -> bool {
+    return match event {
+        TerminalEvent.Mouse(mouse) => mouse.kind == std.terminal.MouseKind.Drag
+            && (mouse.button == Some(std.terminal.MouseButton.Left) || mouse.button == None()),
+        _ => false,
+    };
+}
+
+// Once the gesture is established, only the final endpoint in a frame matters.
+// Press, release, wheel, and other input always keep their place in the queue.
+public flow superseded_drag(event: TerminalEvent, following: Option<TerminalEvent>) -> bool {
+    return left_drag(event) && match following { Some(next) => left_drag(next), None() => false };
+}
+
+// Display the first motion immediately, then share the cost of a frame
 // across a small batch while the terminal has more input ready.
 public flow frame_limit(event: std.terminal.TerminalEvent, scrolling: bool, previous: usize) -> usize {
     return match event {
         std.terminal.TerminalEvent.Mouse(mouse) => match mouse.kind {
+            std.terminal.MouseKind.Drag => if scrolling { 16 } else { 1 },
             std.terminal.MouseKind.Scroll { columns, rows } => if scrolling { 8 } else { 1 },
             _ => previous,
         },

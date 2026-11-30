@@ -4,11 +4,10 @@ import nomo.adapters.tui.selection.Pointer;
 import nomo.adapters.tui.state.{Agent, Dashboard, Status};
 import nomo.adapters.tui.workspace.{Desk, Pane, Picker, Action, navigate, receive, single_line};
 import nomo.adapters.tui.theme.{AutoTheme, Palette, palette};
-import nomo.adapters.tui.view.{Scene, Size, TranscriptCache, animate, compose};
+import nomo.adapters.tui.view.{Frame, Scene, Size, TranscriptCache, animate, compose};
 import nomo.application.conversation.ports.{ApplicationEvent, ApplicationEvents, ApplicationRequests, WorkspaceSnapshot};
 import nomo.domain.commands.Command as Request;
 import nomo.adapters.cli.input.command as parse_command;
-import std.codec.text.utf8_encode;
 import nomo.application.scope.NativeInteraction;
 import nomo.application.resources.{ProjectRoot, LaunchRoot};
 import std.effects.{Command, Fs, Terminal};
@@ -430,7 +429,7 @@ flow visible_desk(state: Session) -> Desk {
     } else { state.desk };
 }
 
-flow render(state: Session, size: Size, tick: usize, colors: Palette, cache: TranscriptCache) -> string {
+flow render(state: Session, size: Size, tick: usize, colors: Palette, cache: TranscriptCache) -> Frame {
     return nomo.adapters.tui.view.conversation(
         state.dashboard,
         visible_desk(state),
@@ -470,7 +469,11 @@ flow interact(initial: Session) -> Session {
     let input_batch_limit = terminal_defaults.max_pending_events;
     var scrolling = false;
     var transcript_cache = TranscriptCache.empty().project(visible_desk(state), size, state.scroll, state.lines, state.partial, colors);
-    std.terminal.write(terminal, utf8_encode(render(state, size, tick, colors, transcript_cache)));
+    let opening = render(state, size, tick, colors, transcript_cache);
+    var displayed = opening;
+    var editor_frame = Frame.empty();
+    var status_frame = Frame.empty();
+    std.terminal.write(terminal, opening.ansi.utf8);
     var scene: Option<Scene> = None();
     while true {
         let incoming = perform InterfaceInbox.drain();
@@ -519,6 +522,7 @@ flow interact(initial: Session) -> Session {
             event = if input_count < batch_limit {
                 std.terminal.read_event(terminal, Some(Duration { millis = 0 }))
             } else { None() };
+            if pointer.dragging() && nomo.adapters.tui.terminal.superseded_drag(current, event) { continue; }
             let (next_selection, consumed) = nomo.adapters.tui.terminal.selection_input(terminal, current, selecting, size.columns, size.rows);
             if pointer.interrupted(current) {
                 redraw = redraw || pointer.dragging();
@@ -572,24 +576,16 @@ flow interact(initial: Session) -> Session {
                         None() => {
                             let panels = visible_desk(state).pane != Pane.Graph || state.desk.picker != Picker.Closed;
                             let frame = if pointer.needs_frame(mouse) {
-                                if panels { render(state, size, tick, colors, transcript_cache) }
-                                else {
-                                    let current = match scene {
-                                        Some(value) => value,
-                                        None() => compose(state.dashboard, size, "nomo", colors, true),
-                                    };
-                                    current.background + animate(current, tick)
-                                }
-                            } else { "" };
+                                Some(displayed.over(editor_frame).over(status_frame))
+                            } else { None() };
                             let (next_pointer, click, restore) = pointer.mouse(terminal, mouse, size, panels, frame);
                             pointer = next_pointer;
                             redraw = redraw || restore;
-                            if click {
-                                if panels {
-                                    let (desk, action) = nomo.adapters.tui.view.point(state.desk, size, x, y, state.input == InputMode.Prompt);
-                                    state = dispatch(state, desk, action);
-                                } else if y == size.rows { state = state { desk = state.desk { pane = Pane.Chat } }; }
-                            }
+                            if !click { continue; }
+                            if panels {
+                                let (desk, action) = nomo.adapters.tui.view.point(state.desk, size, x, y, state.input == InputMode.Prompt);
+                                state = dispatch(state, desk, action);
+                            } else if y == size.rows { state = state { desk = state.desk { pane = Pane.Chat } }; }
                         },
                     }
                 },
@@ -720,7 +716,11 @@ flow interact(initial: Session) -> Session {
             edit = true;
         }
         if input_count < batch_limit { scrolling = false; }
-        if selecting || pointer.dragging() { continue; }
+        if selecting { continue; }
+        if pointer.dragging() {
+            pointer = pointer.paint(terminal);
+            continue;
+        }
         redraw = redraw || state.input != before.input
             || state.desk.pane != before.desk.pane || state.desk.picker != before.desk.picker
             || state.desk.cursor != before.desk.cursor
@@ -735,28 +735,35 @@ flow interact(initial: Session) -> Session {
         let graph = state.desk.pane == Pane.Graph && state.desk.picker == Picker.Closed
             && state.input != InputMode.Reply && state.input != InputMode.Ended;
         if redraw {
-            if graph {
+            let next = if graph {
                 let current = compose(state.dashboard, size, "nomo", colors, true);
                 scene = Some(current);
-                std.terminal.write(terminal, utf8_encode(current.background + animate(current, tick)));
-            } else {
-                std.terminal.write(terminal, utf8_encode(render(state, size, tick, colors, transcript_cache)));
-            }
+                current.background.over(animate(current, tick))
+            } else { render(state, size, tick, colors, transcript_cache) };
+            displayed = next;
+            editor_frame = Frame.empty();
+            status_frame = Frame.empty();
+            std.terminal.write(terminal, next.ansi.utf8);
         } else if graph {
-            std.terminal.write(terminal, utf8_encode(animate(scene.unwrap(), tick)));
+            let current = scene.unwrap();
+            let movement = animate(current, tick);
+            displayed = current.background;
+            status_frame = movement;
+            std.terminal.write(terminal, movement.ansi.utf8);
         } else if state.scroll != before.scroll && state.desk.picker == Picker.Closed && size.columns >= 64 && size.rows >= 18 {
-            std.terminal.write(terminal, transcript_cache.viewport(size, state.scroll));
+            let (output, next) = transcript_cache.viewport(size, state.scroll, colors, displayed);
+            displayed = next;
+            std.terminal.write(terminal, output);
             if edit && state.draft != before.draft {
-                std.terminal.write(terminal, utf8_encode(nomo.adapters.tui.view.editor(
-                    state.desk, size, state.draft.left, state.draft.right, status(state, tick), colors
-                )));
+                editor_frame = nomo.adapters.tui.view.editor(state.desk, size, state.draft.left, state.draft.right, status(state, tick), colors);
+                std.terminal.write(terminal, editor_frame.ansi.utf8);
             }
         } else if edit {
-            std.terminal.write(terminal, utf8_encode(nomo.adapters.tui.view.editor(
-                state.desk, size, state.draft.left, state.draft.right, status(state, tick), colors
-            )));
+            editor_frame = nomo.adapters.tui.view.editor(state.desk, size, state.draft.left, state.draft.right, status(state, tick), colors);
+            std.terminal.write(terminal, editor_frame.ansi.utf8);
         } else if state.input == InputMode.Running || state.input == InputMode.Starting {
-            std.terminal.write(terminal, utf8_encode(nomo.adapters.tui.view.progress(size, status(state, tick), tick, colors)));
+            status_frame = nomo.adapters.tui.view.progress(size, status(state, tick), tick, colors);
+            std.terminal.write(terminal, status_frame.ansi.utf8);
         }
         std.terminal.flush(terminal);
     }

@@ -56,7 +56,7 @@ public flow apply(desk: Desk, dashboard: Dashboard, action: Action) -> (Desk, Da
 }
 
 public flow render(desk: Desk, dashboard: Dashboard, size: nomo.adapters.tui.view.Size, colors: nomo.adapters.tui.theme.Palette, scroll: usize = 0,
-    cache: Option<nomo.adapters.tui.view.TranscriptCache> = None()) -> string {
+    cache: Option<nomo.adapters.tui.view.TranscriptCache> = None()) -> nomo.adapters.tui.view.Frame {
     return nomo.adapters.tui.view.conversation(dashboard, desk, size,
         ActivityLines, "",
         "", "", "DEMO   ·   Tab for agent topology", scroll, 0, colors, cache);

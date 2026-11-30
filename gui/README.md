@@ -197,7 +197,9 @@ Input is processed in bounded batches before painting; a long trackpad gesture
 can span multiple frames rather than delaying every frame until input stops.
 The live interface caches wrapped conversation rows by message content, pending
 text and column width. Menu clicks reuse that layout; new replies and resized
-columns invalidate it. A body click starts dragging without rebuilding history.
+columns invalidate it. Drag selection reads text and styles from the painted rows.
+While the button is held, consecutive motion events share a highlight update.
+A direction change restores the affected rows, and release copies the final range.
 The earlier capacity workaround is recorded in [mouse-0273.json](mouse-0273.json);
 current default-capacity delivery and latency evidence is in
 [backpressure-0275.json](backpressure-0275.json).

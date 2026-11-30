@@ -432,6 +432,10 @@ def tool():
         at = ui.send(b'\x1b[<64;45;20M')
         ui.wait('Interaction transcript line 043', at)
         assert b'MODEL_TOOL_VERIFIED' not in ui.data[at:]
+        top = re.search(rb'\x1b\[5;31H\x1b\[[0-9;]*mInteraction transcript line (\d+)', ui.data[at:])
+        assert top, 'missing first visible row after scrolling'
+        at = ui.send(b'\x1b[<0;59;5M\x1b[<32;61;5M\x1b[<0;61;5m')
+        ui.expect_copy(top[1].decode(), at)
         at = ui.send(b'\x1b[<65;45;20M')
         ui.wait('MODEL_TOOL_VERIFIED', at)
         at = ui.send(b'\x1b[<0;31;12M\x1b[<32;41;12M\x1b[<0;41;12m')
@@ -680,9 +684,56 @@ def smoke():
         ui.close()
 
 
+def drag():
+    line = 'Drag ' + 'abcdefghijklmnopqrstuvwxyz' * 2 + '012345!'
+    chinese = '选择这段文字，保留格式。' * 2 + '终'
+    packet = {'format': 'nomo-native-conversation-1',
+              'session': {'id': 'source', 'workspace': 'test', 'title': 'Drag latency', 'metadata': '{}'},
+              'events': [{'id': '0', 'role': 'assistant', 'name': '',
+                          'text': '\n'.join([line, chinese] * 16)}]}
+    Path('/project/history.json').write_text(json.dumps(packet))
+    ui = Terminal('drag', 'live', ['--workspace', '/project', '--import', 'history.json'])
+    def measured(data, marker):
+        started = time.perf_counter()
+        at = ui.send(data)
+        ui.wait(marker, at)
+        return round((time.perf_counter() - started) * 1000, 1), at
+    try:
+        ui.wait('READY')
+        ui.wait(line)
+        first, _ = measured(b'\x1b[<0;31;6M\x1b[<32;32;6M', 'Dr\x1b[0m')
+        last = 30 + len(line)
+        sweep = b''.join(f'\x1b[<32;{x};6M'.encode() for x in range(33, last + 1))
+        follow, at = measured(sweep, '!\x1b[0m')
+        frames = ui.data[at:].count(b'\x1b[0;7m')
+        release, _ = measured(f'\x1b[<0;{last};6m'.encode(),
+                              '\x1b]52;;' + base64.b64encode(line.encode()).decode() + '\x1b\\')
+        assert frames < (last - 32) // 2, 'drag motion was painted cell by cell'
+        ui.wait('Drag to copy', at)
+        wide_first, _ = measured(b'\x1b[<0;31;7M\x1b[<32;32;7M', '选\x1b[0m')
+        edge = 30 + len(chinese) * 2
+        wide_steps = []
+        for n, char in enumerate(chinese[1:5], start=2):
+            elapsed, _ = measured(f'\x1b[<32;{30 + 2*n};7M'.encode(), char + '\x1b[0m')
+            wide_steps.append(elapsed)
+        wide_follow, _ = measured(b''.join(f'\x1b[<32;{x};7M'.encode() for x in range(41, edge + 1)), '终\x1b[0m')
+        # Retract back across the row boundary; the first Chinese character and
+        # the tail of the ASCII row must agree with the clipboard on release.
+        cross, at = measured(f'\x1b[<32;{last};6M'.encode(), '!\x1b[0m')
+        at_up = ui.send(f'\x1b[<0;{last};6m')
+        ui.expect_copy('!\n选', at_up)
+        assert b'\x1b[2J' not in ui.data[at:at_up], 'reversing a drag cleared the entire screen'
+        ui.send(b'\x11')
+        record('drag', dict(ui.finish(), first_ms=first, follow_ms=follow, release_ms=release,
+                            motion_events=last - 32, highlight_runs=frames, wide_first_ms=wide_first,
+                            wide_step_ms=wide_steps, wide_follow_ms=wide_follow, cross_row_ms=cross))
+    finally:
+        ui.close()
+
+
 def inside(mode):
     try:
-        {'demo': demo, 'live': live, 'recovery': recovery, 'models': models, 'smoke': smoke, 'tool': tool, 'busy': busy, 'startup': startup_inside}[mode]()
+        {'drag': drag, 'demo': demo, 'live': live, 'recovery': recovery, 'models': models, 'smoke': smoke, 'tool': tool, 'busy': busy, 'startup': startup_inside}[mode]()
     finally:
         record('resources', {name: (Path('/sys/fs/cgroup') / name).read_text()
                             for name in ['memory.max', 'memory.peak', 'memory.events']})

@@ -58,12 +58,40 @@ type Pulse = {
     phase: usize
 };
 
+// Keep the text and style at their painted coordinates so hit testing and
+// selection can use the same layout that was written to the terminal.
+public type Span = { x: usize, text: string, style: string };
+type Viewport = { rows: Array<ChatRow>, start: usize, count: usize, x: usize, activity: bool, palette: Palette };
+public type Frame = { ansi: string, private layers: Array<Map<usize, Array<Span>>>, private body: Option<Viewport> };
+
+impl Frame {
+    public flow empty() -> Frame { return Frame { ansi = "", layers = [], body = None() }; }
+
+    public flow over(self, next: Frame) -> Frame {
+        if next.layers.is_empty() { return self; }
+        return self { ansi = self.ansi + next.ansi, layers = self.layers.extend(next.layers) };
+    }
+
+    public flow spans(self, y: usize) -> Array<Span> {
+        var spans: Array<Span> = [];
+        for layer in self.layers { spans = spans.extend(layer.get(y).unwrap_or([])); }
+        let view = match self.body { Some(value) => value, None() => { return spans; } };
+        if y >= 5 && y - 5 < view.count {
+            let row = view.rows.get(view.start + y - 5).unwrap();
+            let color = row_color(row, view.activity, view.palette);
+            let style = escape() + (if row.speaker { "0;1;" } else { "0;" }) + color + ";49m";
+            spans = spans.retain(span => span.x < view.x).push(Span { x = view.x, text = row.text, style });
+        }
+        return spans;
+    }
+}
+
 public type Scene = {
-    background: string,
+    background: Frame,
     private palette: Palette,
     private trails: Array<Trail>,
     private pulses: Array<Pulse>,
-    private canvas: string,
+    private canvas: Frame,
     private visible: Array<Card>,
     private selected: string,
 };
@@ -132,10 +160,15 @@ flow key(at: Point) -> string {
 
 type Painter = {
     palette: Palette,
-    text: TextBuilder
+    text: TextBuilder,
+    rows: Map<usize, Array<Span>>
 };
 
 impl Painter {
+    flow finish(self) -> Frame {
+        return Frame { ansi = self.text.build(), layers = [self.rows], body = None() };
+    }
+
     flow append(var self, value: string) -> unit {
         var text = self.text;
         text.append(value);
@@ -153,15 +186,11 @@ impl Painter {
         surface: string = "49",
         bold: bool = false
     ) -> unit {
-        self.append(
-            escape() + from_usize(y) + ";" + from_usize(x) + "H"
-                + escape() + "0;" + color + ";" + surface + "m"
-                + (if bold {
-                escape() + "1m"
-            } else {
-                ""
-            }) + text
-        );
+        let style = escape() + "0;" + color + ";" + surface + "m" + (if bold { escape() + "1m" } else { "" });
+        let row = self.rows.get(y).unwrap_or([]);
+        var output = self.text;
+        output.append(escape() + from_usize(y) + ";" + from_usize(x) + "H" + style + text);
+        self = self { rows = self.rows.insert(y, row.push(Span { x, text, style })), text = output };
     }
 
     flow fill(var self, x: usize, y: usize, width: usize, height: usize, surface: string) -> unit {
@@ -592,7 +621,7 @@ public flow compose(state: Dashboard, size: Size, selected: string, palette: Pal
     }
     var painter = Painter {
         palette,
-        text = TextBuilder.new()
+        text = TextBuilder.new(), rows = Map.new()
     };
     painter.append(escape() + "0;49m" + escape() + "2J");
     painter = header(painter, state, size);
@@ -683,8 +712,8 @@ public flow compose(state: Dashboard, size: Size, selected: string, palette: Pal
     return focus(
         Scene {
             palette,
-            background = "",
-            canvas = painter.text.build(),
+            background = Frame.empty(),
+            canvas = painter.finish(),
             visible,
             trails,
             selected = "",
@@ -712,9 +741,8 @@ flow focus(scene: Scene, state: Dashboard, size: Size, selected: string) -> Scen
     let palette = scene.palette;
     var painter = Painter {
         palette,
-        text = TextBuilder.new()
+        text = TextBuilder.new(), rows = Map.new()
     };
-    painter.append(scene.canvas);
     match scene.visible.iter().find(card => card.value.id == selected) {
         Some(card) => {
             painter = draw_card(painter, card, selected);
@@ -747,7 +775,7 @@ flow focus(scene: Scene, state: Dashboard, size: Size, selected: string) -> Scen
         }
     ).collect();
     return scene {
-        background = painter.text.build(),
+        background = scene.canvas.over(painter.finish()),
         pulses,
         selected
     };
@@ -757,11 +785,11 @@ flow head(trail: Trail, tick: usize) -> usize {
     return (tick + trail.phase) % (trail.cells.len() + 8);
 }
 
-public flow animate(scene: Scene, tick: usize) -> string {
+public flow animate(scene: Scene, tick: usize) -> Frame {
     let palette = scene.palette;
     var painter = Painter {
         palette,
-        text = TextBuilder.new()
+        text = TextBuilder.new(), rows = Map.new()
     };
     // Restore all trails before painting any new particles, including crossings.
     if tick > 0 {
@@ -806,13 +834,13 @@ public flow animate(scene: Scene, tick: usize) -> string {
         };
         painter.put(pulse.at.x, pulse.at.y, "●", palette.breath.get(level).unwrap(), pulse.surface);
     }
-    return painter.text.build();
+    return painter.finish();
 }
 
 flow compact(state: Dashboard, size: Size, selected: string, palette: Palette) -> Scene {
     var painter = Painter {
         palette,
-        text = TextBuilder.new()
+        text = TextBuilder.new(), rows = Map.new()
     };
     painter.append(escape() + "0;49m" + escape() + "2J");
     var pulses: Array<Pulse> = [];
@@ -820,8 +848,8 @@ flow compact(state: Dashboard, size: Size, selected: string, palette: Palette) -
         painter.put(1, 1, clipped("NOMO · enlarge terminal to 64 × 18", size.columns), palette.copper);
         return Scene {
             palette,
-            background = painter.text.build(),
-            canvas = "",
+            background = painter.finish(),
+            canvas = Frame.empty(),
             visible = [],
             trails = [],
             pulses,
@@ -896,8 +924,8 @@ flow compact(state: Dashboard, size: Size, selected: string, palette: Palette) -
     );
     return Scene {
         palette,
-        background = painter.text.build(),
-        canvas = "",
+        background = painter.finish(),
+        canvas = Frame.empty(),
         visible = [],
         trails = [],
         pulses,
@@ -905,13 +933,13 @@ flow compact(state: Dashboard, size: Size, selected: string, palette: Palette) -
     };
 }
 
-public flow help(size: Size, palette: Palette) -> string {
+public flow help(size: Size, palette: Palette) -> Frame {
     if size.columns < 64 || size.rows < 18 {
-        return "";
+        return Frame.empty();
     }
     var painter = Painter {
         palette,
-        text = TextBuilder.new()
+        text = TextBuilder.new(), rows = Map.new()
     };
     let width = if size.columns > 70 {
         62
@@ -934,7 +962,7 @@ public flow help(size: Size, palette: Palette) -> string {
     for (index, line) in lines.iter().enumerate() {
         painter.put(5, 4 + index, clipped(line, width - 4), palette.ink, palette.selected);
     }
-    return painter.text.build();
+    return painter.finish();
 }
 
 flow wrapped(lines: Array<string>, columns: usize, prose: bool = false) -> Array<string> {
@@ -1049,13 +1077,20 @@ impl TranscriptCache {
         return if requested > max_scroll { max_scroll } else { requested };
     }
 
-    public flow viewport(self, size: Size, scroll: usize) -> bytes {
+    flow window(self, size: Size, scroll: usize) -> (usize, usize) {
         let end = self.layout.rows.len() - self.limit(size, scroll);
         let start = if end > size.rows - 9 { end - (size.rows - 9) } else { 0 };
+        return (start, end);
+    }
+
+    public flow viewport(self, size: Size, scroll: usize, palette: Palette, base: Frame) -> (bytes, Frame) {
+        let (start, end) = self.window(size, scroll);
+        let x: usize = if size.columns >= 100 { 31 } else { 22 };
+        let view = Viewport { rows = self.layout.rows, start, count = end - start, x, activity = self.activity, palette };
         let from = self.offsets.get(start).unwrap();
         let until = self.offsets.get(end).unwrap();
         let home = if size.columns >= 100 { "\u{1b}[5;31H" } else { "\u{1b}[5;22H" };
-        return home.utf8 + self.painted[from, until)?.unwrap();
+        return (home.utf8 + self.painted[from, until)?.unwrap(), base { body = Some(view) });
     }
 }
 
@@ -1161,11 +1196,11 @@ public flow conversation(
     tick: usize,
     palette: Palette,
     transcript_cache: Option<TranscriptCache> = None()
-) -> string {
+) -> Frame {
     if size.columns < 64 || size.rows < 18 {
         return compact(state, size, "nomo", palette).background;
     }
-    var painter = Painter { palette, text = TextBuilder.new() };
+    var painter = Painter { palette, text = TextBuilder.new(), rows = Map.new() };
     painter.append(escape() + "0;49m" + escape() + "2J");
     let rail: usize = if size.columns >= 100 { 28 } else { 19 };
     let x = rail + 3;
@@ -1200,7 +1235,7 @@ public flow conversation(
     painter.put(x, 3, clipped(active_title, width), palette.secondary);
     if desk.picker != Picker.Closed {
         painter = picker_view(painter, desk, x, 5, width, size.rows - 6);
-        return painter.text.build();
+        return painter.finish();
     }
     let top: usize = 5;
     let capacity = size.rows - top - 4;
@@ -1235,7 +1270,7 @@ public flow conversation(
         clipped(if state.demo { "Drag to copy   Wheel scroll   Tab topology   Ctrl+O projects   q quit" } else { "Enter send   Drag to copy   Wheel scroll   Tab topology   Ctrl+Q quit" }, size.columns),
         palette.quiet
     );
-    return painter.text.build() + live_tick(size, tick, palette);
+    return painter.finish().over(live_tick(size, tick, palette));
 }
 
 // Coordinates here are painter cells (one based), shared by live and demo input.
@@ -1295,12 +1330,12 @@ public flow agent_at(scene: Scene, state: Dashboard, size: Size, x: usize, y: us
     return None();
 }
 
-public flow progress(size: Size, status: string, tick: usize, palette: Palette) -> string {
-    if size.columns < 64 || size.rows < 18 { return ""; }
-    var painter = Painter { palette, text = TextBuilder.new() };
+public flow progress(size: Size, status: string, tick: usize, palette: Palette) -> Frame {
+    if size.columns < 64 || size.rows < 18 { return Frame.empty(); }
+    var painter = Painter { palette, text = TextBuilder.new(), rows = Map.new() };
     let x: usize = if size.columns >= 100 { 31 } else { 22 };
     painter.put(x, size.rows - 3, pad_end(clipped(status, size.columns - x), size.columns - x, ' '), palette.copper);
-    return painter.text.build() + live_tick(size, tick, palette);
+    return painter.finish().over(live_tick(size, tick, palette));
 }
 
 flow composer(
@@ -1336,18 +1371,18 @@ flow composer(
 
 public flow editor(
     desk: Desk, size: Size, left: string, right: string, status: string, palette: Palette
-) -> string {
+) -> Frame {
     if size.columns < 64 || size.rows < 18 {
-        return "";
+        return Frame.empty();
     }
-    var painter = Painter { palette, text = TextBuilder.new() };
+    var painter = Painter { palette, text = TextBuilder.new(), rows = Map.new() };
     if desk.picker == Picker.Folder || desk.picker == Picker.ModelName {
         let x: usize = if size.columns >= 100 { 31 } else { 22 };
         painter = folder_editor(painter, desk.path, x, if desk.picker == Picker.ModelName { 12 } else { 8 }, size.columns - x);
     } else if desk.picker == Picker.Closed {
         painter = composer(painter, size, left, right, status, false);
     }
-    return painter.text.build();
+    return painter.finish();
 }
 
 flow folder_editor(input: Painter, path: string, x: usize, y: usize, width: usize) -> Painter {
@@ -1357,15 +1392,15 @@ flow folder_editor(input: Painter, path: string, x: usize, y: usize, width: usiz
     return painter;
 }
 
-public flow live_tick(size: Size, tick: usize, palette: Palette) -> string {
+public flow live_tick(size: Size, tick: usize, palette: Palette) -> Frame {
     if size.columns < 64 || size.rows < 18 {
-        return "";
+        return Frame.empty();
     }
     var painter = Painter {
         palette,
-        text = TextBuilder.new()
+        text = TextBuilder.new(), rows = Map.new()
     };
     let symbols = ["·", "•", "●", "•"];
     painter.put(size.columns, 1, symbols.get(tick / 3 % 4).unwrap(), palette.copper);
-    return painter.text.build();
+    return painter.finish();
 }
