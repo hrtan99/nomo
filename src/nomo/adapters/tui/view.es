@@ -59,7 +59,7 @@ type Pulse = {
 
 // Keep the text and style at their painted coordinates so hit testing and
 // selection can use the same layout that was written to the terminal.
-public type Span = { x: usize, text: string, style: string };
+public type Span = { x: usize, text: string, style: string, erased: usize };
 type Viewport = { rows: Array<ChatRow>, start: usize, count: usize, x: usize, activity: bool, palette: Palette };
 public type RowId = { turn: usize, paragraph: usize, line: usize };
 public type Surface = { project: string, session: string, pane: Pane, picker: Picker };
@@ -108,7 +108,7 @@ impl Frame {
             let row = view.rows.get(view.start + y - 5).unwrap();
             let color = row_color(row, view.activity, view.palette);
             let style = escape() + (if row.speaker { "0;1;" } else { "0;" }) + color + ";" + row_surface(row, view.palette) + "m";
-            spans = spans.retain(span => span.x < view.x).push(Span { x = view.x + row.indent, text = row.text, style });
+            spans = spans.retain(span => span.x < view.x).push(Span { x = view.x + row.indent, text = row.text, style, erased = 0 });
         }
         return spans;
     }
@@ -241,13 +241,15 @@ impl Painter {
         text: string,
         color: string,
         surface: string = "49",
-        bold: bool = false
+        bold: bool = false,
+        erased: usize = 0
     ) -> unit {
         let style = escape() + "0;" + color + ";" + surface + "m" + (if bold { escape() + "1m" } else { "" });
         let row = self.rows.get(y).unwrap_or([]);
         var output = self.text;
         output.append(escape() + from_usize(y) + ";" + from_usize(x) + "H" + style + text);
-        self = self { rows = self.rows.insert(y, row.push(Span { x, text, style })), text = output };
+        if erased > 0 { output.append(escape() + from_usize(erased) + "X"); }
+        self = self { rows = self.rows.insert(y, row.push(Span { x, text, style, erased })), text = output };
     }
 
     flow fill(var self, x: usize, y: usize, width: usize, height: usize, surface: string) -> unit {
@@ -1674,14 +1676,13 @@ public type DraftSurface = { left: string, right: string, layout: ComposerLayout
 impl DraftSurface {
     // Convert a displayed cell to an original UTF-8 boundary, skipping the
     // synthetic caret and keeping every tab and wide glyph indivisible.
-    flow byte_at(self, size: Size, point: Point, include_cell: bool, printable_ascii: bool) -> usize {
+    flow byte_at(self, size: Size, point: Point, end_edge: bool, printable_ascii: bool) -> usize {
         let width = reading_width(size) - 3;
         let first_column = reading_left(size) + 3;
         let wanted_row = self.layout.first + point.y - (size.rows - 1 - self.layout.height);
         let wanted_column = if point.x < first_column { 0 } else { point.x - first_column };
         if printable_ascii {
-            let end = if include_cell && point.x >= first_column { wanted_column + 1 } else { wanted_column };
-            let position = wanted_row * width + std.math.min(end, width);
+            let position = wanted_row * width + std.math.min(wanted_column, width);
             let offset = if position > self.left.length { position - 1 } else { position };
             return std.math.min(offset, self.left.length + self.right.length);
         }
@@ -1709,7 +1710,8 @@ impl DraftSurface {
                             column = 0;
                         }
                         if row == wanted_row && wanted_column < column + step {
-                            return if include_cell && point.x >= first_column { next } else { byte };
+                            let inside = wanted_column > column || (tab && count < cells);
+                            return if end_edge && inside { next } else { byte };
                         }
                         column = column + step;
                         count = count - 1;
@@ -1745,7 +1747,9 @@ flow composer(input: Painter, size: Size, layout: ComposerLayout, placeholder: s
             else if i + 1 == layout.height && layout.first + layout.height < layout.rows.len() { " ↓ " }
             else if i == 0 { " ▸ " } else { "   " };
         painter.put(x, top + i, prefix, painter.palette.accent, painter.palette.panel);
-        painter.put(x + 3, top + i, fitted(if placeholder == "" { row } else { placeholder }, width), painter.palette.ink, if layout.selected { painter.palette.selected } else { painter.palette.panel });
+        let value = clipped(if placeholder == "" { row } else { placeholder }, width);
+        painter.put(x + 3, top + i, value, painter.palette.ink, if layout.selected { painter.palette.selected } else { painter.palette.panel },
+            false, width - display_width(value).unwrap());
     }
     return painter;
 }

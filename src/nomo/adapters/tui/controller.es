@@ -779,7 +779,7 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore, F ~ ProjectFileSource>(i
                 _ => (),
             }
             let draft_surface = match current {
-                TerminalEvent.Mouse(mouse) => if mouse.kind == std.terminal.MouseKind.Up && state.desk.picker == Picker.Closed
+                TerminalEvent.Mouse(mouse) => if (mouse.kind == std.terminal.MouseKind.Down || mouse.kind == std.terminal.MouseKind.Up) && state.desk.picker == Picker.Closed
                     && state.desk.pane != Pane.Graph && measured == state.draft && measured_size == size {
                         Some(DraftSurface { left = measured.left, right = measured.right, layout })
                     }

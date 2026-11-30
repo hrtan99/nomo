@@ -74,15 +74,19 @@ impl Row {
         for span in frame.spans(y) {
             if span.x > right { continue; }
             // A rendered span occupies at most one column per UTF-8 byte.
-            if span.x + span.text.length <= left { continue; }
+            if span.x + span.text.length + span.erased <= left { continue; }
             let ascii = std.text.is_ascii(span.text);
             let columns = if ascii { span.text.length } else { display_width(span.text).unwrap() };
-            if span.x + columns <= left || columns == 0 { continue; }
+            let span_end = span.x + columns + span.erased;
+            if span_end <= left || span_end == span.x { continue; }
             let x = larger(span.x, left);
-            let end = smaller(right + 1, span.x + columns);
-            let part = if x == span.x && end == span.x + columns { span.text }
-                else { cells(span.text, x - span.x, end - span.x) };
-            restore.append(cursor(x, y) + span.style + part);
+            let end = smaller(right + 1, span_end);
+            let text_end = smaller(end, span.x + columns);
+            let printed = if x == span.x && text_end == span.x + columns { span.text }
+                else if x >= text_end { "" } else { cells(span.text, x - span.x, text_end - span.x) };
+            let erased = end - larger(x, text_end);
+            restore.append(cursor(x, y) + span.style + printed + (if erased > 0 { "\u{1b}[" + from_usize(erased) + "X" } else { "" }));
+            let part = if erased > 0 { printed + pad_end("", erased, ' ') } else { printed };
             let start = x - left;
             if start >= width {
                 text = text + (if start > width { pad_end("", start - width, ' ') } else { "" }) + part;
@@ -125,11 +129,12 @@ type Pointer = {
     private lines: Map<usize, Row>,
     private left: usize,
     private right: usize,
+    private draft: bool,
 };
 
 impl Pointer {
     flow idle() -> Pointer {
-        return Pointer { anchor = None(), end = Point { x = 0, y = 0 }, frame = None(), painted = None(), lines = Map.new(), left = 1, right = 1 };
+        return Pointer { anchor = None(), end = Point { x = 0, y = 0 }, frame = None(), painted = None(), lines = Map.new(), left = 1, right = 1, draft = false };
     }
 
     flow dragging(self) -> bool {
@@ -160,9 +165,11 @@ impl Pointer {
         let last = if forward { end } else { anchor };
         if y < first.y || y > last.y { return (0, 0); }
         let start = if y == first.y { larger(self.left, first.x) } else { self.left };
-        let stop = if y == last.y { smaller(self.right, last.x) } else { self.right };
-        if start > stop { return (0, 0); }
-        return (start - self.left, stop - self.left + 1);
+        // Draft coordinates denote insertion points. The last point is the
+        // boundary immediately after the selected text in either direction.
+        let stop = if y == last.y { smaller(self.right + 1, if self.draft { last.x } else { last.x + 1 }) } else { self.right + 1 };
+        if start >= stop { return (0, 0); }
+        return (start - self.left, stop - self.left);
     }
 
     flow row(self, y: usize) -> Row {
@@ -368,7 +375,8 @@ impl Selection {
         var pointer = self.pointer;
         if press {
             pointer = Pointer.idle();
-            let next = pointer { anchor = Some(at), end = at };
+            let in_draft = match draft { Some(editor) => editor.layout.contains(size, at.x, at.y), None() => false };
+            let next = pointer { anchor = Some(at), end = at, draft = in_draft };
             return result { state = self { pointer = next, retained = None() } };
         }
         if pointer.anchor == None() || (mouse.kind != MouseKind.Drag && mouse.kind != MouseKind.Up)
