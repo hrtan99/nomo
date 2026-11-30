@@ -164,7 +164,8 @@ Read the operation preview in the conversation, then enter your decision at the 
 | PageUp / PageDown | Page through an overflowing draft, otherwise scroll the conversation |
 | Left click | Open the project/session/model picker, choose an item, create a conversation or switch panels |
 | Mouse wheel / trackpad | Scroll the draft when pointing at the input box, scroll history over the conversation, or move the highlight inside a picker |
-| Left drag | Highlight visible text in a panel. Release to copy and keep it highlighted. Click or press Esc to clear |
+| Option-drag, then ⌘C in iTerm2 | Select and copy visible message text with iTerm2's standard Copy command |
+| Left drag | Highlight text in a Nomo panel. On release, Nomo asks the terminal to copy it. Click or press Esc to clear |
 | Ctrl+Y with nothing to redo | Use the terminal’s own selection. Drag, use the terminal's Copy command, then press Esc to return. |
 | Click a demo topology card or an agent in the compact list | Select the agent; wheel moves between agents |
 | Click the back hint in the topology footer | Return to the conversation |
@@ -181,18 +182,21 @@ live elapsed time. When the model requests a tool, the indicator shows its name 
 assistant heading also show the turn’s duration, including tool and approval waits.
 This elapsed timer uses the monotonic clock and lasts for the current interface instance.
 
-Dragging selects text directly in conversations, pickers and the topology. On release,
-Nomo asks the terminal to write the selection to the clipboard using OSC 52.
-In iTerm2, enable **Settings → General → Selection → Applications in terminal
-may access clipboard** for this gesture. Dragging inside the draft selects the
-original text, including tabs and newlines. Dragging in the conversation selects
-read-only text. [iTerm2 clipboard settings](https://iterm2.com/documentation-preferences-general.html)
+**Copy a message in iTerm2.** In the default profile, hold **Option (⌥)** while
+dragging across the text, release the mouse, then press **⌘C**. Option gives
+iTerm2 the drag for this gesture. Nomo normally handles the mouse so you can
+click sessions and scroll individual panels. [iTerm2 mouse gestures](https://iterm2.com/documentation-general-usage.html)
 
-For **⌘C / ⌘X** on Nomo selections, use a dedicated iTerm2 profile and import
+**Optional app-managed selection.** An ordinary drag selects text in a Nomo
+panel. On release, Nomo asks iTerm2 to copy it using OSC 52. This path uses
+**Settings → General → Selection → Applications in terminal may access
+clipboard**. A selection inside the draft preserves its original tabs and
+newlines and can be cut with **Ctrl+X**. [iTerm2 clipboard settings](https://iterm2.com/documentation-preferences-general.html)
+
+To bind **⌘C / ⌘X** to Nomo's own selections, use a dedicated iTerm2 profile and import
 [Nomo.itermkeymap](Nomo.itermkeymap) under **Settings → Profiles → Keys → Key
 Mappings → Presets → Import**. Open the profile and start Nomo. The two bindings
-forward the Command keys to the workbench. To copy using a default iTerm2 profile
-with its native Edit menu, hold **Option** while dragging and press **⌘C**.
+forward the Command keys to the workbench.
 [iTerm2 key mappings](https://iterm2.com/documentation-preferences-profiles-keys.html)
 
 Mouse input uses the existing Etas `TerminalEvent.Mouse` decoder. The VT adapter
