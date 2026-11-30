@@ -12,7 +12,6 @@ import nomo.application.scope.NativeInteraction;
 import nomo.application.workspace.ports.ProjectFileSource;
 import nomo.application.resources.{ProjectRoot, LaunchRoot};
 import std.effects.{Command, Fs, Terminal};
-import std.collections.Set;
 import std.task.Async;
 import std.effects.Clock;
 import std.command.DefaultCommandSandbox;
@@ -616,8 +615,7 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore, F ~ ProjectFileSource>(i
     let input_batch_limit = terminal_defaults.max_pending_events;
     var scrolling = false;
     var edits = DraftEdits.empty();
-    var cut_text: Option<string> = None();
-    var pressed_button: Option<char> = None();
+    var clipboard_text: Option<string> = None();
     var measured = state.draft;
     var layout = ComposerLayout.measure(measured.left, measured.right, size);
     var measured_size = size;
@@ -638,8 +636,7 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore, F ~ ProjectFileSource>(i
         state = events(state, incoming);
         if state.input != previous_input && (state.input == InputMode.Reply || previous_input == InputMode.Reply) {
             edits = DraftEdits.empty();
-            cut_text = None();
-            pressed_button = None();
+            clipboard_text = None();
         }
         if state.input == InputMode.Running {
             state = state { tool_progress = control.progress() };
@@ -653,8 +650,7 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore, F ~ ProjectFileSource>(i
                         let draft = store.load(frame.session).unwrap_or(if first { initial.draft } else { Draft { left = "", right = "" } });
                         active_session = frame.session;
                         edits = DraftEdits.empty();
-                        cut_text = None();
-                        pressed_button = None();
+                        clipboard_text = None();
                         std.io.eprintln("NOMO_TUI_SESSION " + active_session);
                         let model = if first && first_override { initial.desk.model }
                             else { store.model(active_session, state.desk.service).unwrap_or(default_model) };
@@ -744,36 +740,10 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore, F ~ ProjectFileSource>(i
                 std.terminal.read_event(terminal, Some(Duration { millis = 0 }))
             } else { None() };
             match current {
-                TerminalEvent.Mouse(mouse) => {
-                    let down = mouse.kind == std.terminal.MouseKind.Down && mouse.button == Some(std.terminal.MouseButton.Left);
-                    let up = mouse.kind == std.terminal.MouseKind.Up && (mouse.button == Some(std.terminal.MouseButton.Left) || mouse.button == None());
-                    if down || (up && pressed_button != None()) {
-                        let hit = if state.desk.picker == Picker.Closed && state.desk.pane != Pane.Graph && state.desk.queued.is_empty() {
-                            nomo.adapters.tui.view.draft_button_at(size, layout.height, mouse.column + 1, mouse.row + 1)
-                        } else { None() };
-                        let button = if hit != None() && starts_with(status(state, tick), "READY")
-                            && !nomo.adapters.tui.workspace.completions(state.draft.left, state.draft.right).is_empty() { None() } else { hit };
-                        if down {
-                            pressed_button = button;
-                            if button != None() { continue; }
-                        } else {
-                            let armed = pressed_button;
-                            pressed_button = None();
-                            if button != armed { continue; }
-                            let modifiers: Set<KeyModifier> = Set.new();
-                            current = TerminalEvent.Key(std.terminal.KeyEvent { code = KeyCode.Char(button.unwrap()),
-                                modifiers = modifiers.insert(KeyModifier.Ctrl), kind = KeyKind.Press, text = None() });
-                        }
-                    } else if pressed_button != None() && mouse.kind == std.terminal.MouseKind.Drag { continue; }
-                    else { pressed_button = None(); }
-                },
-                _ => { pressed_button = None(); },
-            }
-            match current {
                 TerminalEvent.Key(key) => {
                     if key.kind != KeyKind.Release && key.code == KeyCode.Char('v') && key.modifiers.contains(KeyModifier.Ctrl)
-                        && state.desk.picker == Picker.Closed && state.desk.pane != Pane.Graph && cut_text != None() {
-                        current = TerminalEvent.Paste(cut_text.unwrap());
+                        && state.desk.picker == Picker.Closed && state.desk.pane != Pane.Graph && clipboard_text != None() {
+                        current = TerminalEvent.Paste(clipboard_text.unwrap());
                     }
                 },
                 _ => (),
@@ -786,13 +756,14 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore, F ~ ProjectFileSource>(i
                     else { None() },
                 _ => None(),
             };
-            let input = selection.input(terminal, current, event, size, screen, !edits.future.is_empty(), draft_surface);
+            let input = selection.input(terminal, current, event, size, screen, draft_surface);
             selection = input.state;
             redraw = redraw || input.redraw;
+            if input.copied != None() { clipboard_text = input.copied; }
             match input.cut {
                 Some(slice) => {
                     if slice.text != "" && state.draft.left + state.draft.right == slice.prefix + slice.text + slice.suffix {
-                        cut_text = Some(slice.text);
+                        clipboard_text = Some(slice.text);
                         std.terminal.write(terminal, nomo.adapters.tui.selection.clipboard(slice.text));
                         edits = edits.record(state.draft, EditGroup.Separate);
                         state = state { draft = Draft { left = slice.prefix, right = slice.suffix }, recall = None(), completion = 0 };
@@ -824,7 +795,14 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore, F ~ ProjectFileSource>(i
                     if (state.desk.picker == Picker.Folder || state.desk.picker == Picker.ModelName || state.desk.picker == Picker.Models || state.desk.picker == Picker.Files) && single_line(text) {
                         state = state { desk = state.desk { path = state.desk.path + text, cursor = 0 } };
                     } else if state.desk.picker == Picker.Closed {
-                        let base = if edits.selected { Draft { left = "", right = "" } } else { state.draft };
+                        let base = if edits.selected { Draft { left = "", right = "" } } else {
+                            match input.paste_over {
+                                Some(slice) => if state.draft.left + state.draft.right == slice.prefix + slice.text + slice.suffix {
+                                    Draft { left = slice.prefix, right = slice.suffix }
+                                } else { state.draft },
+                                None() => state.draft,
+                            }
+                        };
                         edits = edits.record(state.draft, EditGroup.Separate);
                         state = state {
                             desk = state.desk { pane = if state.desk.pane == Pane.Graph { Pane.Chat } else { state.desk.pane } },
@@ -866,9 +844,10 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore, F ~ ProjectFileSource>(i
                             continue;
                         }
                         if command && edits.selected && (key.code == KeyCode.Char('c') || key.code == KeyCode.Char('x')) {
-                            std.terminal.write(terminal, nomo.adapters.tui.selection.clipboard(state.draft.left + state.draft.right));
+                            let text = state.draft.left + state.draft.right;
+                            clipboard_text = Some(text);
+                            std.terminal.write(terminal, nomo.adapters.tui.selection.clipboard(text));
                             if key.code == KeyCode.Char('x') {
-                                cut_text = Some(state.draft.left + state.draft.right);
                                 edits = edits.record(state.draft, EditGroup.Separate);
                                 state = state { draft = Draft { left = "", right = "" }, recall = None(), completion = 0 };
                             }

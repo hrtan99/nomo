@@ -155,20 +155,19 @@ Read the operation preview in the conversation, then enter your decision at the 
 | Ctrl+R | Inspect an unfinished model turn and explicitly close its record; the draft stays unsent |
 | Enter | Send prompt or answer the current native input request |
 | Shift+Enter | Insert a newline, when supported by the terminal's keyboard protocol |
-| ⌘V in iTerm2, or the terminal’s Paste action | Insert text or code at the caret, preserving indentation and newlines. Enter sends the complete draft |
+| ⌘V in macOS Terminal or iTerm2 | Paste the system clipboard into the draft, replacing any selected draft text and preserving indentation and newlines |
 | Left / Right, Home / End | Move the draft caret; Unicode grapheme boundaries are preserved |
-| Ctrl+A, Ctrl+C, Ctrl+X | Select the whole draft, copy a highlighted range, or cut the highlighted part of the draft. Ctrl+Z restores the cut |
+| Ctrl+A, Ctrl+C, Ctrl+X, Ctrl+V | Select the whole draft, copy, cut, or paste the last text explicitly copied or cut in this conversation. Ordinary dragging selects a range |
 | Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y | Undo or redo a draft edit, including paste and cut. Shift+Z requires a terminal that reports modified keys |
 | Backspace / Delete, Ctrl+U | Edit the draft or clear it |
 | Tab or the Conversation / Agents tabs | Switch views within the current project and session |
 | PageUp / PageDown | Page through an overflowing draft, otherwise scroll the conversation |
 | Left click | Open the project/session/model picker, choose an item, create a conversation or switch panels |
 | Mouse wheel / trackpad | Scroll the draft when pointing at the input box, scroll history over the conversation, or move the highlight inside a picker |
-| Copy text (or Ctrl+G), then drag and ⌘C in macOS Terminal | Copy visible text using Terminal's native selection. Press Esc to resume Nomo, then ⌘V to paste |
-| Cut, Paste cut, Undo | Edit the current draft with the mouse. Cut takes the highlighted range. Paste cut inserts the most recent cut from this conversation at the caret |
+| Fn-drag, then ⌘C in macOS Terminal | Select visible text with Terminal and copy it to the system clipboard |
 | Option-drag, then ⌘C in iTerm2 | Select and copy visible message text with iTerm2's standard Copy command |
 | Left drag | Highlight text in a Nomo panel. On release, Nomo asks the terminal to copy it. Click or press Esc to clear |
-| Ctrl+Y with nothing to redo | Use the terminal’s own selection. Drag, use the terminal's Copy command, then press Esc to return. |
+| Ctrl+G | Temporarily hand drag selection to the terminal. Esc returns to Nomo. Typing or pasting resumes editing |
 | Click a demo topology card or an agent in the compact list | Select the agent; wheel moves between agents |
 | Click the back hint in the topology footer | Return to the conversation |
 | Esc or Ctrl+C during generation | Stop the current turn and continue chatting. Completed tool actions remain in Activity |
@@ -184,18 +183,16 @@ live elapsed time. When the model requests a tool, the indicator shows its name 
 assistant heading also show the turn’s duration, including tool and approval waits.
 This elapsed timer uses the monotonic clock and lasts for the current interface instance.
 
-**Copy a message in the macOS Terminal app.** Click **Copy text** above the
-draft or press **Ctrl+G**. Once the footer reads **Select text**, drag across the message
-and use **⌘C**. Press **Esc** to return to the draft and **⌘V** to paste.
-Terminal owns the selection during this gesture. [Apple Terminal keyboard shortcuts](https://support.apple.com/guide/terminal/trmlshtcts/mac)
+**System clipboard on macOS.** In Apple's Terminal, hold **Fn** while dragging over a
+message or draft, then press **⌘C**. **⌘V** pastes into the draft. Fn gives that
+gesture to Terminal while leaving ordinary clicks and scrolling available to Nomo.
+[Terminal mouse gestures](https://apple.stackexchange.com/a/195340)
 
-**Cut or undo a draft edit.** In the normal editor, drag across part of the draft
-and click **Cut**. **Undo** restores the text and caret. **Paste cut** inserts
-the cut text from Nomo's temporary buffer, even when the terminal declines its
-clipboard write request. **⌘V** uses the macOS clipboard. The keyboard equivalents
-for the three editor buttons are **Control+X**, **Control+Z** and **Control+V**.
-The buttons share the guide row with slash-command completions and the queued
-prompt preview.
+**Draft editing.** Drag normally to select draft text. Press **Control+X** to cut,
+**Control+Z** to undo, and **Control+Y** to redo. **Control+C** copies the current
+selection and **Control+V** pastes the last explicit copy or cut from this conversation.
+Terminal.app assigns **⌘X** and **⌘Z** to its own Edit menu. The Nomo editor handles
+the Control keys delivered through the PTY.
 
 **Copy a message in iTerm2.** In the default profile, hold **Option (⌥)** while
 dragging across the text, release the mouse, then press **⌘C**. Option gives

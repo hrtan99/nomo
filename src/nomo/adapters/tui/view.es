@@ -1451,7 +1451,7 @@ public flow conversation(
         let color = row_color(row, activity, palette);
         painter.put(x + row.indent, top + index, row.text, color, row_surface(row, palette), row.speaker);
     }
-    painter = composer_guide(painter, desk, size, left, right, status, completion, layout.height, !state.demo);
+    painter = composer_guide(painter, desk, size, left, right, status, completion, layout.height);
     let label = if std.text.starts_with(status, "READY") && !desk.unresolved.is_empty() {
         "RECOVERY REQUIRED  ·  Ctrl+R"
     } else { status };
@@ -1566,21 +1566,7 @@ public flow progress(desk: Desk, size: Size, status: string, palette: Palette, h
     return input_status(painter, desk, size, status, height).finish();
 }
 
-flow draft_buttons() -> Array<(string, char)> {
-    return [("Copy text", 'g'), ("Cut", 'x'), ("Paste cut", 'v'), ("Undo", 'z')];
-}
-
-public flow draft_button_at(size: Size, height: usize, column: usize, row: usize) -> Option<char> {
-    if size.columns < 64 || size.rows < 18 || row != size.rows - 3 - height { return None(); }
-    var x = reading_left(size);
-    for (label, key) in draft_buttons() {
-        if column >= x && column < x + label.length + 2 { return Some(key); }
-        x = x + label.length + 3;
-    }
-    return None();
-}
-
-flow composer_guide(input: Painter, desk: Desk, size: Size, left: string, right: string, status: string, selection: usize, height: usize, editable: bool = true) -> Painter {
+flow composer_guide(input: Painter, desk: Desk, size: Size, left: string, right: string, status: string, selection: usize, height: usize) -> Painter {
     var painter = input;
     let x = reading_left(size);
     let width = reading_width(size);
@@ -1592,13 +1578,6 @@ flow composer_guide(input: Painter, desk: Desk, size: Size, left: string, right:
             painter.palette.accent, painter.palette.panel);
     } else if matches.is_empty() {
         painter.horizontal(x, size.rows - 3 - height, width, painter.palette.rule);
-        if editable {
-            var button_x = x;
-            for (label, _) in draft_buttons() {
-                painter.put(button_x, size.rows - 3 - height, " " + label + " ", painter.palette.secondary, painter.palette.panel);
-                button_x = button_x + label.length + 3;
-            }
-        }
     } else {
         let index = selection % matches.len();
         let name = matches.get(index).unwrap();

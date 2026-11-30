@@ -226,7 +226,7 @@ def demo():
         at = ui.send(b'\x1b')
         ui.wait('Agent topology', at)
         assert CANVAS_CLEAR in ui.data and b'\x1b[0;39;49m' in ui.data
-        at = ui.send(b'\x19')
+        at = ui.send(b'\x07')
         ui.wait('Select text: drag, then copy', at)
         at = ui.send(b'\x1b')
         ui.wait('Agent topology', at)
@@ -338,36 +338,6 @@ def live():
         ui.wait('? Conversation number or ID', at)
         ui.wait('▏ Your answer…', at)
         ui.command('1')
-        # Replay the Terminal.app drag in a 237 × 49 window; use only mouse
-        # gestures for editing so this also covers intercepted Command keys.
-        at = len(ui.data)
-        fcntl.ioctl(ui.slave, termios.TIOCSWINSZ, struct.pack('HHHH', 49, 237, 0, 0))
-        ui.wait(' Copy text ', at)
-        def button(x):
-            return ui.send(f'\x1b[<0;{x};45M\x1b[<0;{x};45m')
-        at = ui.paste('abc123abc')
-        ui.wait('abc123abc▏', at)
-        assert re.search('abc123abc▏'.encode() + rb'\x1b\[\d+X', ui.data[at:]), 'draft padding was printed as spaces'
-        at = ui.send(b'\x1b[<0;90;47M\x1b[<32;91;47M\x1b[<32;92;47M\x1b[<32;93;47M\x1b[<0;93;47m')
-        ui.expect_copy('123', at)
-        at = ui.send(b'\x1b[<0;93;47M\x1b[<32;92;47M\x1b[<32;91;47M\x1b[<32;90;47M\x1b[<0;90;47m')
-        ui.expect_copy('123', at)
-        at = button(97)
-        ui.wait('abc▏abc', at)
-        at = button(115)
-        ui.wait('abc123abc▏', at)
-        at = button(104)
-        ui.wait('abc123abc123▏', at)
-        at = button(87)
-        ui.wait('Select text: drag, then copy', at)
-        at = ui.send(b'\x1b')
-        ui.wait('READY', at)
-        at = ui.send(b'\x15')
-        ui.wait('▏ Message Nomo', at)
-        at = len(ui.data)
-        fcntl.ioctl(ui.slave, termios.TIOCSWINSZ, struct.pack('HHHH', 48, 132, 0, 0))
-        ui.wait(' Copy text ', at)
-        record('draft_mouse_actions', {'cut': True, 'undo': True, 'paste_cut': True, 'native_copy_mode': True})
         # Select the second of two identical words by its displayed position.
         at = ui.paste('abc abc tail')
         ui.wait('abc abc tail▏', at)
@@ -417,8 +387,8 @@ def live():
         assert b'\x1b[45;31H' in ui.data[at:] and b'\x1b[46;31H' in ui.data[at:]
         at = ui.send(b'\x15')
         ui.wait('▏ Message Nomo', at)
-        ui.send(b'\x19')
-        ui.wait('Select text: drag, then copy')
+        at = ui.send(b'\x07')
+        ui.wait('Select text: drag, then copy', at)
         at = ui.paste(PROMPT.replace('\n', '\r\n', 1).replace('\n    line_1', '\r    line_1'))
         ui.wait('不要修改文件。▏', at)
         assert not server.requests
@@ -1005,7 +975,7 @@ def smoke():
         ui.wait('ark-code-latest  ·  Ark console selection', at)
         ui.wait('glm-latest  ·  alias of glm-5.3', at)
         ui.wait('kimi-k3.1-pro', at)
-        at = ui.send(b'\x19')
+        at = ui.send(b'\x07')
         ui.wait('Select text: drag, then copy', at)
         assert b'\x1b[?1002l' in ui.data[at:] and b'\x1b[?1006l' in ui.data[at:]
         at = ui.send(b'\x1b')
@@ -1335,6 +1305,44 @@ def finish_launcher(ui, evidence, failed=0):
             'containers_removed': True, 'launches': len(runs)}
 
 
+def draft_shortcuts(ui):
+    at = ui.paste('abc123abc')
+    ui.wait('abc123abc▏', at)
+    assert re.search('abc123abc▏'.encode() + rb'\x1b\[\d+X', ui.data[at:]), 'draft padding was printed as spaces'
+    # Both gestures were captured on Terminal.app. Send actual control bytes to
+    # the public launcher, including its host PTY and Docker Compose transport.
+    at = ui.send(b'\x1b[<0;90;47M\x1b[<32;91;47M\x1b[<32;92;47M\x1b[<32;93;47M\x1b[<0;93;47m')
+    ui.expect_copy('123', at)
+    at = ui.send(b'\x03')  # Ctrl+C
+    ui.expect_copy('123', at)
+    at = ui.send(b'\x1b[F\x16')  # End, Ctrl+V
+    ui.wait('abc123abc123▏', at)
+    at = ui.send(b'\x1a')  # Ctrl+Z
+    ui.wait('abc123abc▏', at)
+    at = ui.send(b'\x1b[<0;93;47M\x1b[<32;92;47M\x1b[<32;91;47M\x1b[<32;90;47M\x1b[<0;90;47m')
+    ui.expect_copy('123', at)
+    at = ui.send(b'\x18')  # Ctrl+X
+    ui.wait('abc▏abc', at)
+    at = ui.send(b'\x07')  # Native selection mode must let the next undo through.
+    ui.wait('Select text: drag, then copy', at)
+    at = ui.send(b'\x1a')
+    ui.wait('abc123abc▏', at)
+    at = ui.send(b'\x19')
+    ui.wait('abc▏abc', at)
+    at = ui.send(b'\x19\x16')  # An empty redo stack must not capture later keys.
+    ui.wait('abc123▏abc', at)
+    # System clipboard paste over a mouse range is a single undoable edit.
+    at = ui.send(b'\x1b[<0;90;47M\x1b[<32;93;47M\x1b[<0;93;47m')
+    ui.expect_copy('123', at)
+    at = ui.paste('X')
+    ui.wait('abcX▏abc', at)
+    at = ui.send(b'\x1a')
+    ui.wait('abc123▏abc', at)
+    at = ui.send(b'\x15')
+    ui.wait('▏ Message Nomo', at)
+    record('draft_shortcuts', {'copy': True, 'cut': True, 'paste': True, 'undo': True, 'redo': True})
+
+
 def launcher(interrupt=False):
     global OUT
     root = Path(__file__).resolve().parents[1]
@@ -1344,7 +1352,7 @@ def launcher(interrupt=False):
     ui = object.__new__(Terminal)
     ui.name = 'launcher'
     ui.master, ui.slave = pty.openpty()
-    fcntl.ioctl(ui.slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
+    fcntl.ioctl(ui.slave, termios.TIOCSWINSZ, struct.pack('HHHH', 49, 237, 0, 0))
     ui.before = termios.tcgetattr(ui.slave)
     ui.data = bytearray()
     ui.queries = ui.keyboard_queries = 0
@@ -1356,6 +1364,8 @@ def launcher(interrupt=False):
                  NOMO_NATIVE_STATE=str(evidence / 'state'), NOMO_GUI_CACHE_DIR=str(evidence / 'cache'), NOMO_GUI_TRACE='1'))
     try:
         ui.wait('READY')
+        if not interrupt:
+            draft_shortcuts(ui)
         record('typing_launcher', typing(ui))
         record('typing_long_draft', long_draft(ui))
         if interrupt:

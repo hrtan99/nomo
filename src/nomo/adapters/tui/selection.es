@@ -284,16 +284,14 @@ flow superseded_drag(event: TerminalEvent, following: Option<TerminalEvent>) -> 
     return left_drag(event) && match following { Some(next) => left_drag(next), None() => false };
 }
 
-flow native_mode(active: bool, event: TerminalEvent, redo: bool) -> (bool, bool) {
+flow native_mode(active: bool, event: TerminalEvent) -> (bool, bool) {
     return match event {
         TerminalEvent.Key(key) => {
             let ctrl = key.modifiers.contains(KeyModifier.Ctrl);
             if key.kind == KeyKind.Release { (active, active) }
             else if ctrl && key.code == KeyCode.Char('g') { (!active, true) }
-            else if ctrl && key.code == KeyCode.Char('y') && (active || !redo) { (!active, true) }
             else if active && key.code == KeyCode.Escape { (false, true) }
-            else if ctrl && (key.code == KeyCode.Char('c') || key.code == KeyCode.Char('q')) { (false, false) }
-            else { (active, active) }
+            else { (false, false) }
         },
         TerminalEvent.Resize(_) => (false, false),
         TerminalEvent.Paste(_) => (false, false),
@@ -302,7 +300,7 @@ flow native_mode(active: bool, event: TerminalEvent, redo: bool) -> (bool, bool)
 }
 
 public type Selection = { private pointer: Pointer, private retained: Option<Range>, private native: bool };
-public type SelectionInput = { state: Selection, consumed: bool, click: bool, redraw: bool, cut: Option<DraftSlice> };
+public type SelectionInput = { state: Selection, consumed: bool, click: bool, redraw: bool, copied: Option<string>, cut: Option<DraftSlice>, paste_over: Option<DraftSlice> };
 
 impl Selection {
     public flow empty() -> Selection {
@@ -311,9 +309,9 @@ impl Selection {
 
     // Like xterm.js, releasing the mouse ends tracking but keeps the selection.
     public flow input(self, terminal: TerminalSession, event: TerminalEvent, following: Option<TerminalEvent>,
-        size: Size, screen: Screen, redo: bool = false, draft: Option<DraftSurface> = None()) -> SelectionInput {
-        let (native, consumed) = native_mode(self.native, event, redo);
-        var result = SelectionInput { state = self, consumed, click = false, redraw = false, cut = None() };
+        size: Size, screen: Screen, draft: Option<DraftSurface> = None()) -> SelectionInput {
+        let (native, consumed) = native_mode(self.native, event);
+        var result = SelectionInput { state = self, consumed, click = false, redraw = false, copied = None(), cut = None(), paste_over = None() };
         if native != self.native {
             if native && self.retained != None() {
                 std.terminal.write(terminal, self.retained.unwrap().overlay(screen.snapshot(), true));
@@ -337,13 +335,14 @@ impl Selection {
                         && (key.modifiers.contains(KeyModifier.Ctrl) || key.modifiers.contains(KeyModifier.Super));
                     if edit_key && (key.code == KeyCode.Char('c') || key.code == KeyCode.Char('C')) {
                         std.terminal.write(terminal, clipboard(range.text));
-                        return result { consumed = true };
+                        return result { consumed = true, copied = Some(range.text) };
                     }
                     if edit_key && (key.code == KeyCode.Char('x') || key.code == KeyCode.Char('X')) {
                         if range.draft == None() { return result { consumed = true }; }
                         return result { consumed = true, cut = range.draft, state = Selection.empty() };
                     }
                 },
+                TerminalEvent.Paste(_) => { result = result { paste_over = range.draft }; },
                 _ => (),
             }
         }
