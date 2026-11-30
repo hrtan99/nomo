@@ -127,12 +127,13 @@ if [[ -z "$task_default_model" ]]; then
     *) task_default_model=MiniMax-M3.1-Flash ;;
   esac
 fi
-task_previous_workspace=""
 while true; do
   task_arguments=()
   task_requested_model=""
+  task_host_model=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
+      --session-host-model) task_host_model="$2"; shift 2 ;;
       --model) task_requested_model="$2"; shift 2 ;;
       --model=*) task_requested_model="${1#*=}"; shift ;;
       --once|--id|--title|--import|--export)
@@ -146,24 +147,28 @@ while true; do
   if [[ "$task_project" == "~/"* ]]; then task_project="$HOME/${task_project:2}"; fi
   export NOMO_NATIVE_WORKSPACE="$(cd -- "$task_project" && pwd -P)"
   if [[ "$task_gui" == true ]]; then
-    # The Host reads its model at launch. Scope a remembered choice to this
-    # endpoint and canonical project, including when /open changes projects.
+    # Existing project preferences remain the fallback for conversations without
+    # a choice. The last Host is only a startup hint; Etas resolves the actual session.
     task_key="$(printf '%s\0%s' "$NOMO_NATIVE_WORKSPACE" "${task_service%/}" | shasum -a 256)"
     task_preferences="$NOMO_NATIVE_STATE/model-preferences"
     task_preference="$task_preferences/${task_key%% *}"
+    task_fallback="$task_default_model"
+    if [[ -s "$task_preference" ]]; then IFS= read -r task_fallback < "$task_preference"; fi
+    task_override=false
     if [[ -n "$task_requested_model" ]]; then
       export NOMO_MODEL_NAME="$task_requested_model"
-      if [[ "$task_previous_workspace" == "$NOMO_NATIVE_WORKSPACE" ]]; then
-        mkdir -p -- "$task_preferences"
-        task_temp="$(mktemp "$task_preferences/.model-XXXXXXXX")"
-        printf '%s\n' "$task_requested_model" > "$task_temp"
-        mv -f -- "$task_temp" "$task_preference"
-      fi
-    elif [[ -s "$task_preference" ]]; then
-      IFS= read -r NOMO_MODEL_NAME < "$task_preference"
+      task_override=true
+    elif [[ -n "$task_host_model" ]]; then
+      export NOMO_MODEL_NAME="$task_host_model"
+      mkdir -p -- "$task_preferences"
+      task_temp="$(mktemp "$task_preferences/.host-XXXXXXXX")"
+      printf '%s\n' "$task_host_model" > "$task_temp"
+      mv -f -- "$task_temp" "$task_preference.host"
+    elif [[ -s "$task_preference.host" ]]; then
+      IFS= read -r NOMO_MODEL_NAME < "$task_preference.host"
       export NOMO_MODEL_NAME
     else
-      export NOMO_MODEL_NAME="$task_default_model"
+      export NOMO_MODEL_NAME="$task_fallback"
     fi
   else
     export NOMO_MODEL_NAME="${task_requested_model:-${NOMO_MODEL_NAME:-$task_default_model}}"
@@ -215,7 +220,8 @@ while true; do
       --max-tool-rounds "${NOMO_NATIVE_MAX_TOOL_ROUNDS:-256}" \
       --trace-out /native-evidence/trace.json \
       --args --workspace "$NOMO_NATIVE_WORKSPACE" "$@" \
-      --gui-model "$NOMO_MODEL_NAME" \
+      --gui-model "$NOMO_MODEL_NAME" --gui-default-model "$task_fallback" --gui-override "$task_override" \
+      --gui-utc-offset "$(date +%z)" \
       --gui-service "$task_service" \
       --gui-models "${NOMO_MODEL_CHOICES:-}")
     task_offline=true
@@ -263,7 +269,6 @@ while true; do
   else
     python3 "$task_root/scripts/native-worker-transport.py" --handoff "$NOMO_NATIVE_EVIDENCE/next-project" > "$NOMO_NATIVE_EVIDENCE/launch.argv"
   fi
-  task_previous_workspace="$NOMO_NATIVE_WORKSPACE"
   task_first=true
   set --
   while IFS= read -r -d '' task_value; do

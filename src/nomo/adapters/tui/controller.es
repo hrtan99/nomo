@@ -74,14 +74,16 @@ public type Draft = {
     left: string,
     right: string,
 };
-public spec DraftStore {
-    flow load(self, workspace: string) -> Draft ![Memory, Error<StorageError>];
-    flow save(self, workspace: string, draft: Draft) -> unit ![Memory, Error<StorageError>, Error<MemoryConflict>];
+public spec WorkbenchStore {
+    flow model(self, session: string, service: string) -> Option<string> ![Memory, Error<StorageError>];
+    flow set_model(self, session: string, service: string, model: string) -> unit ![Memory, Error<StorageError>, Error<MemoryConflict>];
+    flow load(self, key: string) -> Option<Draft> ![Memory, Error<StorageError>];
+    flow save(self, key: string, draft: Draft) -> unit ![Memory, Error<StorageError>, Error<MemoryConflict>];
 }
 
 public enum Outcome {
     Exited(i32),
-    Restart(string, string),
+    Restart(string, string, bool),
 }
 
 public enum Event {
@@ -157,6 +159,7 @@ type Session = {
     scroll: usize,
     desk: Desk,
     restart: Option<string>,
+    remember_model: bool,
     progress: Progress,
 };
 
@@ -173,7 +176,7 @@ public flow application_args(args: Array<string>) -> Array<string> {
     var at: usize = 0;
     while at < args.len() {
         let value = args.get(at).unwrap();
-        if value == "--gui-model" || value == "--gui-service" || value == "--gui-models" {
+        if value == "--gui-model" || value == "--gui-service" || value == "--gui-models" || value == "--gui-utc-offset" || value == "--gui-default-model" || value == "--gui-override" {
             at = at + 2;
         } else {
             result = result.push(value);
@@ -216,10 +219,10 @@ flow initial(args: Array<string>, draft: Draft) -> Session {
         exit = None(),
         scroll = 0,
         desk = desk {
-            model, service,
+            model, service, utc_offset = nomo.adapters.tui.workspace.zone_minutes(option(args, "--gui-utc-offset", "+0000")),
             models = nomo.adapters.tui.workspace.model_list(model, service, option(args, "--gui-models", "")),
         },
-        restart = None(),
+        restart = None(), remember_model = false,
         progress = Progress.Idle,
     };
 }
@@ -304,8 +307,9 @@ flow append_output(state: Session, text: string) -> Session {
     return state { lines, partial };
 }
 
-flow turn(item: nomo.domain.conversation.ChatMessage) -> nomo.adapters.tui.workspace.Turn {
-    return nomo.adapters.tui.workspace.Turn { id = std.text.parse_usize(item.id).unwrap(), role = item.role,
+flow turn(entry: nomo.application.conversation.ports.TranscriptMessage) -> nomo.adapters.tui.workspace.Turn {
+    let item = entry.message;
+    return nomo.adapters.tui.workspace.Turn { sent_at = entry.sent_at, id = std.text.parse_usize(item.id).unwrap(), role = item.role,
         text = item.text, elapsed = None() };
 }
 
@@ -321,7 +325,7 @@ flow events(state: Session, incoming: Array<Event>) -> Session {
                     reset = frame.reset, earlier = frame.earlier,
                     messages = frame.messages.iter().map(turn).collect(),
                 });
-                let failed = !frame.reset && frame.messages.iter().last().map(item => item.role == "error").unwrap_or(false);
+                let failed = !frame.reset && frame.messages.iter().last().map(item => item.message.role == "error").unwrap_or(false);
                 next = next { desk = if failed { desk { pane = Pane.Chat } } else { desk },
                     scroll = if frame.reset || failed { 0 } else { next.scroll },
                     progress = if failed { Progress.Idle } else { next.progress },
@@ -381,7 +385,7 @@ flow send(state: Session) -> (Session, Option<Request>) {
                 left = "",
                 right = ""
             },
-            desk = if prompt { state.desk { pending = text, pane = Pane.Chat } }
+            desk = if prompt { state.desk { pending = text, pending_at = Some(std.runtime.time.now().unix_millis), pane = Pane.Chat } }
                 else if state.input == InputMode.Prompt { state.desk { pane = Pane.Activity } }
                 else { state.desk },
             scroll = 0,
@@ -398,7 +402,7 @@ flow send(state: Session) -> (Session, Option<Request>) {
     ), request);
 }
 
-flow dispatch(state: Session, desk: Desk, action: Action) -> Session {
+flow dispatch<S ~ WorkbenchStore>(state: Session, desk: Desk, action: Action, store: S) -> Session {
     let request = match action {
         Action.Open(path) => Some(Request.Open(path)),
         Action.Resume(id) => if id == state.desk.session { None() } else { Some(Request.Resume(Some(id))) },
@@ -407,6 +411,12 @@ flow dispatch(state: Session, desk: Desk, action: Action) -> Session {
         Action.Model(name) => if name != state.desk.model { Some(Request.Quit) } else { None() },
         _ => None(),
     };
+    match action {
+        Action.Model(name) => {
+            if name == state.desk.model { store.set_model(desk.session, desk.service, name); }
+        },
+        _ => (),
+    }
     let next = state { desk, scroll = if desk.pane != state.desk.pane { 0 } else { state.scroll } };
     return match request {
         Some(value) => {
@@ -414,12 +424,7 @@ flow dispatch(state: Session, desk: Desk, action: Action) -> Session {
             observed(next {
                 desk = desk { pane = Pane.Chat },
                 restart = match action { Action.Model(name) => Some(name), _ => state.restart },
-                draft = match action {
-                    Action.Resolve(_) => state.draft,
-                    Action.Model(_) => state.draft,
-                    Action.Open(_) => state.draft,
-                    _ => Draft { left = "", right = "" },
-                },
+                remember_model = match action { Action.Model(_) => true, _ => state.remember_model },
                 scroll = 0,
                 progress = match action {
                     Action.Resume(id) => Progress.Opening(id, monotonic()),
@@ -457,7 +462,7 @@ effect InterfaceLifetime {
     action close(state: Session) -> Session;
 }
 
-flow interact<R ~ TranscriptReader>(initial: Session, history: R) -> Session {
+flow interact<R ~ TranscriptReader, S ~ WorkbenchStore>(initial: Session, history: R, store: S, default_model: string, first_override: bool) -> Session {
     var terminal = nomo.adapters.tui.terminal.open();
     let dimensions = std.terminal.size(terminal);
     var opened = true;
@@ -466,6 +471,7 @@ flow interact<R ~ TranscriptReader>(initial: Session, history: R) -> Session {
     var theme = AutoTheme.open(terminal);
     var colors = palette(theme.appearance);
     var state = initial;
+    var active_session = "";
     var after_paint: Option<Request> = None();
     var size = Size {
         columns = dimensions.cols,
@@ -487,6 +493,29 @@ flow interact<R ~ TranscriptReader>(initial: Session, history: R) -> Session {
         var redraw = !incoming.is_empty();
         let displayed_session = state.desk.session;
         state = events(state, incoming);
+        for event in incoming {
+            match event {
+                Event.Workspace(frame) => {
+                    if frame.reset && frame.session != active_session {
+                        let first = active_session == "";
+                        if !first { store.save(active_session, state.draft); }
+                        let draft = store.load(frame.session).unwrap_or(if first { initial.draft } else { Draft { left = "", right = "" } });
+                        active_session = frame.session;
+                        let model = if first && first_override { initial.desk.model }
+                            else { store.model(active_session, state.desk.service).unwrap_or(default_model) };
+                        state = state { draft };
+                        if model != initial.desk.model {
+                            perform InterfaceInbox.submit(Request.Quit);
+                            state = state { restart = Some(model), remember_model = false };
+                        }
+                    }
+                },
+                _ => (),
+            }
+        }
+        if state.restart != None() && state.exit == None() {
+            state = state { input = InputMode.Running };
+        }
         if state.desk.session != displayed_session {
             let target = if state.desk.session == previous_session { previous_layout } else { TranscriptCache.empty() };
             previous_session = displayed_session;
@@ -494,6 +523,10 @@ flow interact<R ~ TranscriptReader>(initial: Session, history: R) -> Session {
             transcript_cache = target;
         }
         if state.exit != None() { break; }
+        if state.restart != None() {
+            sleep(Duration.from_millis(10));
+            continue;
+        }
         let handoff = perform InterfaceInbox.requested_handoff();
         if handoff && opened {
             selection = Selection.empty();
@@ -577,7 +610,7 @@ flow interact<R ~ TranscriptReader>(initial: Session, history: R) -> Session {
                         Some(rows) => {
                             if state.desk.picker != Picker.Closed {
                                 let (desk, action) = navigate(state.desk, if rows < 0 { KeyCode.Up } else { KeyCode.Down }, false, state.input == InputMode.Prompt);
-                                state = dispatch(state, desk, action);
+                                state = dispatch(state, desk, action, store);
                             } else if rows < 0 { state = state { scroll = state.scroll + 3 }; }
                             else if rows > 0 { state = state { scroll = if state.scroll > 3 { state.scroll - 3 } else { 0 } }; }
                             continue;
@@ -585,7 +618,7 @@ flow interact<R ~ TranscriptReader>(initial: Session, history: R) -> Session {
                         None() => {
                             if !input.click { continue; }
                             let (desk, action) = nomo.adapters.tui.view.point(state.desk, size, x, y, state.input == InputMode.Prompt);
-                            state = dispatch(state, desk, action);
+                            state = dispatch(state, desk, action, store);
                         },
                     }
                 },
@@ -603,7 +636,7 @@ flow interact<R ~ TranscriptReader>(initial: Session, history: R) -> Session {
                         }
                     } else {
                         let (desk, action) = navigate(state.desk, key.code, ctrl, state.input == InputMode.Prompt);
-                        state = dispatch(state, desk, action);
+                        state = dispatch(state, desk, action, store);
                         if action != Action.Pass {
                             edit = true;
                         } else if ctrl && key.code == KeyCode.Char('u') {
@@ -761,7 +794,7 @@ flow interact<R ~ TranscriptReader>(initial: Session, history: R) -> Session {
             let (body, next) = transcript_cache.viewport(size, state.scroll, colors, screen.base);
             let label = status(state, tick);
             let editor = nomo.adapters.tui.view.editor(state.desk, size, state.draft.left, state.draft.right, label, colors);
-            let progress = nomo.adapters.tui.view.progress(size, label, colors);
+            let progress = nomo.adapters.tui.view.progress(visible_desk(state), size, label, colors);
             screen = Screen { base = next, editor, status = progress };
             selection.present(terminal, body + editor.ansi.utf8 + progress.ansi.utf8, screen);
         } else if redraw {
@@ -791,7 +824,7 @@ flow interact<R ~ TranscriptReader>(initial: Session, history: R) -> Session {
             screen = screen { editor };
             selection.present(terminal, editor.ansi.utf8, screen);
         } else if state.input == InputMode.Running || state.input == InputMode.Starting {
-            let status = nomo.adapters.tui.view.progress(size, status(state, tick), colors);
+            let status = nomo.adapters.tui.view.progress(visible_desk(state), size, status(state, tick), colors);
             screen = screen { status };
             selection.present(terminal, status.ansi.utf8, screen);
         }
@@ -808,7 +841,7 @@ flow interact<R ~ TranscriptReader>(initial: Session, history: R) -> Session {
     return state;
 }
 
-public flow run<S ~ DraftStore, R ~ TranscriptReader>(args: Array<string>, body: WorkerTask, drafts: S, history: R) -> Outcome ![
+public flow run<S ~ WorkbenchStore, R ~ TranscriptReader>(args: Array<string>, body: WorkerTask, drafts: S, history: R) -> Outcome ![
     Command,
     Async,
     Clock,
@@ -834,7 +867,7 @@ public flow run<S ~ DraftStore, R ~ TranscriptReader>(args: Array<string>, body:
     Error<std.terminal.TerminalError>
 ] {
     let project = option(args, "--workspace", ".");
-    let draft = drafts.load(project);
+    let draft = drafts.load(project).unwrap_or(Draft { left = "", right = "" });
     drafts.save(project, Draft { left = "", right = "" });
     return std.resource.scope(() => {
         var queue: Array<Event> = [];
@@ -893,19 +926,20 @@ public flow run<S ~ DraftStore, R ~ TranscriptReader>(args: Array<string>, body:
                     return status;
                 };
                 let worker = task_start(work);
-                let state = interact(initial(args, draft), history) with from_ui;
+                let state = interact(initial(args, draft), history, drafts,
+                    option(args, "--gui-default-model", option(args, "--gui-model", "MiniMax-M3.1-Flash")),
+                    option(args, "--gui-override", "false") == "true") with from_ui;
                 perform InterfaceLifetime.close(state)
             })
         } with {
             InterfaceLifetime.close(state) => finish state;
         } with from_worker;
+        drafts.save(if state.desk.session == "" { project } else { state.desk.session }, state.draft);
         match state.restart {
             Some(model) => {
-                drafts.save(project, state.draft);
-                return Outcome.Restart(model, state.desk.session);
+                return Outcome.Restart(model, state.desk.session, state.remember_model);
             },
             None() => {
-                drafts.save(project, state.draft);
                 return Outcome.Exited(state.exit.unwrap_or(0));
             },
         }

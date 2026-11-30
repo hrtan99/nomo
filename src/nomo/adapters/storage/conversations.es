@@ -1,7 +1,7 @@
 module nomo.adapters.storage.conversations;
 
 import nomo.domain.archives.{CopyKind, CopyPhase};
-import nomo.application.conversation.ports.{ConversationCatalog, TranscriptReader, TranscriptPage, ConversationReader, ConversationWriter, GenerationReservation, ResultPublication};
+import nomo.application.conversation.ports.{ConversationCatalog, TranscriptReader, TranscriptPage, TranscriptMessage, ConversationReader, ConversationWriter, GenerationReservation, ResultPublication};
 import nomo.application.editing.ports.MutationHistoryStore;
 import nomo.application.scope.SessionContext;
 import nomo.application.transfer.ports.CopyRepository;
@@ -35,6 +35,21 @@ public let Copies = std.memory.region<CopySchema>(
     stable_id = "nomo-native-conversation-copies-v1",
     store = "native-conversation-copies"
 );
+
+// Presentation metadata has its own identity so existing archives keep their storage schema.
+alias TimeSchema = MemoryRegion<{ SentAt: Store<string, i128> }>;
+let Times = std.memory.region<TimeSchema>(stable_id = "nomo-message-times-v1", store = "message-times");
+
+flow visible_message(role: string, name: string) -> bool {
+    return role == "user" || role == "assistant" || (role == "error" && name == "model");
+}
+
+flow message_time() -> Option<i128> {
+    return match std.runtime.time.now()? {
+        Ok(value) => Some(value.unix_millis),
+        Err(_) => None(),
+    };
+}
 
 public type NativeHistory = {};
 
@@ -175,18 +190,18 @@ impl NativeHistory ~ ConversationReader {
 impl NativeHistory ~ TranscriptReader {
     flow transcript(self, id: string, first: i64, end: i64, count: Option<usize>) -> TranscriptPage {
         var earlier = end;
-        var messages: Array<ChatMessage> = [];
+        var messages: Array<TranscriptMessage> = [];
         while earlier > first && Some(messages.len()) != count {
             earlier = earlier - 1;
             let event_key = key(id, earlier);
             match Data.Events.get(event_key) {
                 Some(event) => {
-                    if event.complete && (event.role == "user" || event.role == "assistant"
-                        || (event.role == "error" && event.name == "model")) {
+                    if event.complete && visible_message(event.role, event.name) {
                         let message = materialize(event_key, earlier, event);
-                        messages = messages.push(if message.role == "assistant" {
+                        let readable = if message.role == "assistant" {
                             message { text = nomo.domain.conversation.answer_text(message.text) }
-                        } else { message });
+                        } else { message };
+                        messages = messages.push(TranscriptMessage { message = readable, sent_at = Times.SentAt.get(event_key) });
                     }
                 },
                 None() => (),
@@ -318,7 +333,7 @@ flow reserve_event(id: string, role: string, name: string, call: i64, live: bool
     return index;
 }
 
-flow write_event(id: string, index: i64, role: string, name: string, text: string, call: i64) -> unit {
+flow write_event(id: string, index: i64, role: string, name: string, text: string, call: i64, sent_at: Option<i128>) -> unit {
     let event_key = key(id, index);
     Data.Events.put(event_key, StoredEvent {
         role,
@@ -344,6 +359,10 @@ flow write_event(id: string, index: i64, role: string, name: string, text: strin
         offset = end;
         parts = parts + 1;
     }
+    match sent_at {
+        Some(value) => { Times.SentAt.put(event_key, value); },
+        None() => (),
+    }
     Data.Events.put(event_key, StoredEvent {
         role,
         name,
@@ -355,7 +374,7 @@ flow write_event(id: string, index: i64, role: string, name: string, text: strin
 
 flow append_event(id: string, role: string, name: string, text: string, call: i64, live: bool) -> i64 {
     let index = reserve_event(id, role, name, call, live);
-    write_event(id, index, role, name, text, call);
+    write_event(id, index, role, name, text, call, if live && visible_message(role, name) { message_time() } else { None() });
     return index;
 }
 
@@ -432,7 +451,8 @@ public flow complete_result(id: string, index: i64, text: string) -> unit
         None() => abort("reserved result not found"),
     };
     if !event.complete {
-        write_event(id, index, event.role, event.name, text, event.call);
+        write_event(id, index, event.role, event.name, text, event.call,
+            if visible_message(event.role, event.name) { message_time() } else { None() });
     }
 }
 
@@ -710,7 +730,11 @@ public flow copy_event(id: string, index: i64, role: string, name: string, text:
     }
     // Only an unfinished copy uses deterministic slot repair. Ordinary live
     // events keep their reserved gaps; they are never replayed by this path.
-    write_event(id, index, role, name, text, -1);
+    let sent_at = if visible_message(role, name) && index > 0 {
+        let job = copy_job(id);
+        if job.kind == CopyKind.Fork { Times.SentAt.get(key(job.source, index - 1)) } else { None() }
+    } else { None() };
+    write_event(id, index, role, name, text, -1, sent_at);
 }
 
 public flow sealed_copy_source(id: string) -> Option<string> ![

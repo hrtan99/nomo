@@ -142,7 +142,7 @@ def gui_exit(evidence, demo, *, stop_kind='signal'):
         click_ms = None
         if not demo:
             started = time.monotonic()
-            at = ui.send(b'\x1b[<0;5;43M\x1b[<0;5;43m')
+            at = ui.send(b'\x1b[<0;175;46M\x1b[<0;175;46m')
             ui.wait('Choose model', at, timeout=8)
             click_ms = round((time.monotonic() - started) * 1000, 3)
             at = ui.send(b'\x1b[<0;40;11M\x1b[<0;40;11m')

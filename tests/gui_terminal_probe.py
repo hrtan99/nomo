@@ -472,7 +472,7 @@ def tool():
         ui.wait('MODEL_TOOL_VERIFIED', at)
         at = ui.send(b'\x1b[<0;31;12M\x1b[<32;41;12M\x1b[<0;41;12m')
         ui.expect_copy('Interaction', at)
-        at = ui.send(b'\x1b[<0;5;42M\x1b[<0;5;42m')
+        at = ui.send(b'\x1b[<0;104;45M\x1b[<0;104;45m')
         ui.wait('Choose model', at)
         at = ui.send(b'\x1b[<0;40;11M\x1b[<0;40;11m')
         ui.wait('MODEL_TOOL_VERIFIED', at)
@@ -593,7 +593,7 @@ def models():
     for name in ['project', 'state', 'cache']:
         (evidence / name).mkdir()
     print(f'Evidence: {evidence}', flush=True)
-    server = ThreadingHTTPServer(('0.0.0.0', 0), Model)
+    server = ThreadingHTTPServer(('127.0.0.1', 0), Model)
     server.requests = []
     # Exact malformed outer envelope observed with the compatible provider.
     body = 'Readable reply · 鹈鹕 café\n\n- Explore files\n- Edit code'
@@ -609,7 +609,7 @@ def models():
                   command=[str(root / 'gui/run'), str(evidence / 'project')], cwd=root)
     try:
         ui.wait('READY')
-        ui.wait('Model     Ctrl+P')
+        ui.wait(' Model model-a')
         ui.wait('model-a')
         ui.command('Hello', 'Readable reply · 鹈鹕 café')
         ui.wait('- Explore files')
@@ -618,7 +618,7 @@ def models():
         assert b'"type":"text"' not in ui.data and b'{"text":' not in ui.data
         at = ui.send('saved model draft')
         ui.wait('saved model draft▏', at)
-        at = ui.send(b'\x10')
+        at = ui.send(b'\x1b[<0;104;45M\x1b[<0;104;45m')
         ui.wait('Choose model', at)
         ui.wait('model-b', at)
         ui.wait(environment['NOMO_MODEL_BASE_URL'], at)
@@ -647,10 +647,26 @@ def models():
         ui.wait('Type `yes` to approve:', at)
         at = ui.send('yes\r')
         ui.wait('READY', at)
-        ui.wait('model-c', at)
+        ui.wait(' Model model-c', at)
         ui.wait('{"result":"ok"}', at)
+        times = re.findall(rb'\d{4}-\d\d-\d\d \d\d:\d\d:\d\d', ui.data[ui.data.rfind(CANVAS_CLEAR):])
+        assert len(times) >= 4, 'both user and assistant messages need stored wall times'
+        def resume(command, model):
+            at = ui.send(command + '\r')
+            ui.wait('Type `yes` to approve:', at)
+            at = ui.send('yes\r')
+            ui.wait(' Model ' + model, at)
+            ui.wait('READY', at)
+        resume('/new Independent session', 'model-a')
+        ui.command('Second session only', '{"result":"ok"}')
+        resume('/resume native-0', 'model-c')
+        assert times == re.findall(rb'\d{4}-\d\d-\d\d \d\d:\d\d:\d\d', ui.data[ui.data.rfind(CANVAS_CLEAR):])
+        ui.command('Back in first session', '{"result":"ok"}')
+        assert [item['model'] for item in server.requests] == ['model-a', 'model-b', 'model-a', 'model-c']
+        assert 'Second session only' not in json.dumps(server.requests[-1])
+
         ui.send(b'\x11')
-        record('models', dict(finish_launcher(ui, evidence), models_requested=['model-a', 'model-b'],
+        record('models', dict(finish_launcher(ui, evidence), models_requested=[item['model'] for item in server.requests], independent_sessions=True, restored_wall_times=True,
                              custom_model_selected='model-c', draft_preserved=True,
                              conversation_preserved=True, text_envelope_unwrapped=True,
                              requested_json_preserved=True))

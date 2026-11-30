@@ -94,7 +94,7 @@ native Host approval appear there; type the requested answer. The TUI resumes
 after the operation. Only one reader owns terminal input at a time. Model replies appear after the
 turn completes.
 
-The left rail shows the current **Model**. Click it, press **Ctrl+P**, or type
+The **Model** button above the prompt shows this conversation’s model. Click it, press **Ctrl+P**, or type
 `/model` to open the picker. Type part of a name to filter, then press **Enter**
 or click a row to select it. For a private endpoint or a new model, type the
 full ID and choose **Enter another model ID** to confirm it.
@@ -102,9 +102,11 @@ The launcher reserves Ctrl+P for Nomo by setting Docker's detach key to Ctrl+]
 for this launch; it leaves your global Docker configuration unchanged.
 Switching closes the current application and relaunches the same unified entry,
 restoring the conversation and unsent draft. This controlled restart uses the
-native launch approval. The launcher remembers the choice for this project and
-service. Pass `--model MODEL_ID` to override it for one launch.
-`NOMO_MODEL_NAME` sets the initial default. On Coding Plan the fallback is
+native launch approval. Nomo saves the choice for this conversation and service.
+Other conversations keep their own selections. Opening a conversation that uses
+a different model also switches the Host before accepting a prompt. Conversations
+without a selection use the project's previous preference or `NOMO_MODEL_NAME`.
+Pass `--model MODEL_ID` to override the first conversation for one launch. On Coding Plan the fallback is
 `ark-code-latest`, and on the Beijing platform it is `doubao-seed-evolving`.
 Finish live background jobs and terminals before switching: native live handles
 belong to the application Host being replaced; saved job records remain available.
@@ -145,7 +147,7 @@ its requested answer. The GUI never generates approval answers.
 | Ctrl+O | Choose a recent project with ↑/↓ and Enter, or choose “Open folder by path” |
 | Ctrl+S | Choose a saved conversation in this project. Esc cancels either picker |
 | Ctrl+N | Start a new conversation in this project |
-| Ctrl+P | Choose a model for the configured service; keep the conversation and draft |
+| Ctrl+P | Choose a model for the current conversation and keep its draft |
 | Ctrl+L | Toggle run activity, including command results and tool output |
 | Ctrl+R | Inspect an unfinished model turn and explicitly close its record; the draft stays unsent |
 | Enter | Send prompt or answer the current native input request |
@@ -164,12 +166,14 @@ its requested answer. The GUI never generates approval answers.
 | Ctrl+C | Quit and cancel local work owned by this application |
 | Ctrl+Q | Quit; cancel and settle owned work before restoring the terminal |
 
+Each **You**, **Nomo** and **Model error** heading shows the date and time of
+the message, using the terminal’s UTC offset at launch. Timestamps are saved with
+the conversation. Messages saved without a timestamp show `Time unavailable`.
+
 Sending a prompt immediately displays an animated `Thinking…` indicator and a
 live elapsed time. Commands display `Working…`. After completion, the status and
-assistant heading show elapsed duration. This uses the monotonic clock and counts
-the whole turn, including tool and native approval waits; it is not a measurement
-of private model reasoning. These presentation timings are kept in the current
-interface instance; old history does not receive invented timestamps.
+assistant heading also show the turn’s duration, including tool and approval waits.
+This elapsed timer uses the monotonic clock and lasts for the current interface instance.
 
 Dragging selects text directly in conversations, pickers and the topology. On release,
 Nomo asks the terminal to write the selection to the clipboard using OSC 52.
@@ -292,7 +296,8 @@ The animation shows the interactive demo at 120 columns × 36 rows.
 
 ## Design and implementation
 
-The project, sessions and model stay in the same rail when switching views.
+The project and sessions stay in the same rail when switching views. The model
+selector sits above the conversation composer.
 Conversation uses a bounded reading column, compact right-aligned prompts and
 a separate composer. Agents uses the same tabs, rail and footer. In a wide
 window its dependency graph sits above the selected agent’s details and recent

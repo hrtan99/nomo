@@ -105,7 +105,8 @@ public spec ConversationReader {
 }
 
 // Half-open archive cursors. Messages are delivered in conversation order.
-public type TranscriptPage = { earlier: i64, messages: Array<ChatMessage> };
+public type TranscriptMessage = { message: ChatMessage, sent_at: Option<i128> };
+public type TranscriptPage = { earlier: i64, messages: Array<TranscriptMessage> };
 public let TranscriptPageSize: usize = 24;
 public spec TranscriptReader {
     flow transcript(self, id: string, first: i64, end: i64, count: Option<usize>) -> TranscriptPage
@@ -278,7 +279,7 @@ public type WorkspaceSnapshot = {
     unresolved: Array<SessionChoice>,
     reset: bool,
     earlier: i64,
-    messages: Array<ChatMessage>
+    messages: Array<TranscriptMessage>
 };
 
 public enum ApplicationEvent {

@@ -8,19 +8,19 @@ public let ActivityLines = ["Offline demo. Open a real project with ./gui/run PA
 flow conversation(desk: Desk, item: Choice) -> Desk {
     let turns = match item.id {
         "reading-1" => [
-            Turn { id = 0, elapsed = None(), role = "user", text = "Where does the reader save its position?" },
-            Turn { id = 1, elapsed = None(), role = "assistant", text = "Bookmarks and the last reading position live in storage. The engine restores both when a reader reopens the document." },
-            Turn { id = 2, elapsed = None(), role = "user", text = "Which agent owns that handoff?" },
-            Turn { id = 3, elapsed = None(), role = "assistant",
+            Turn { id = 0, sent_at = Some(1796000640000), elapsed = None(), role = "user", text = "Where does the reader save its position?" },
+            Turn { id = 1, sent_at = Some(1796000677000), elapsed = None(), role = "assistant", text = "Bookmarks and the last reading position live in storage. The engine restores both when a reader reopens the document." },
+            Turn { id = 2, sent_at = Some(1796000714000), elapsed = None(), role = "user", text = "Which agent owns that handoff?" },
+            Turn { id = 3, sent_at = Some(1796000751000), elapsed = None(), role = "assistant",
                 text = "Engine restores the reading position. Storage owns the saved bookmark, and Review checks that reopening returns to the same passage." }
         ],
         "reading-2" => [
-            Turn { id = 0, elapsed = None(), role = "user", text = "What happens if I close the reader during a save?" },
-            Turn { id = 1, elapsed = None(), role = "assistant", text = "The previous bookmark stays available until the new save completes. The recovery check exercises that handoff." }
+            Turn { id = 0, sent_at = Some(1796000640000), elapsed = None(), role = "user", text = "What happens if I close the reader during a save?" },
+            Turn { id = 1, sent_at = Some(1796000677000), elapsed = None(), role = "assistant", text = "The previous bookmark stays available until the new save completes. The recovery check exercises that handoff." }
         ],
         "notes-1" => [
-            Turn { id = 0, elapsed = None(), role = "user", text = "Show me how notes are organized." },
-            Turn { id = 1, elapsed = None(), role = "assistant", text = "Each notebook has a title and an ordered list of entries. Open a notebook to review its entries." }
+            Turn { id = 0, sent_at = Some(1796000640000), elapsed = None(), role = "user", text = "Show me how notes are organized." },
+            Turn { id = 1, sent_at = Some(1796000677000), elapsed = None(), role = "assistant", text = "Each notebook has a title and an ordered list of entries. Open a notebook to review its entries." }
         ],
         _ => [],
     };

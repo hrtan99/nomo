@@ -12,12 +12,39 @@ public type Turn = {
     id: usize,
     role: string,
     text: string,
+    sent_at: Option<i128>,
     elapsed: Option<std.runtime.time.Duration>
 };
 
 public flow duration_text(value: std.runtime.time.Duration) -> string {
     return std.text.from_u128(value.millis / 1000) + "."
         + std.text.from_u128(value.millis / 100 % 10) + "s";
+}
+
+// Convert the launcher's signed HHMM offset into minutes.
+public flow zone_minutes(value: string) -> i128 {
+    let offset = std.text.parse_i128(std.text.strip_prefix(value, "+").unwrap_or(value)).unwrap_or(0);
+    return offset / 100 * 60 + offset % 100;
+}
+
+flow two(value: i128) -> string {
+    return std.text.pad_start(std.text.from_i128(value), 2, '0');
+}
+
+public flow timestamp(millis: i128, offset: i128) -> string {
+    let seconds = millis / 1000 + offset * 60;
+    let day = ((seconds % 86400) + 86400) % 86400;
+    // Gregorian 400-year eras with March as month zero (Unix day zero is 1970-01-01).
+    let z = (seconds - day) / 86400 + 719468;
+    let era = (if z < 0 { z - 146096 } else { z }) / 146097;
+    let doe = z - era * 146097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + (if month <= 2 { 1 } else { 0 });
+    return std.text.from_i128(year) + "-" + two(month) + "-" + two(doy - (153 * mp + 2) / 5 + 1)
+        + " " + two(day / 3600) + ":" + two(day / 60 % 60) + ":" + two(day % 60);
 }
 
 // Typed application snapshots are mapped here by the Nomo presentation adapter.
@@ -45,6 +72,8 @@ public type Desk = {
     unresolved: Array<Choice>,
     turns: Array<Turn>,
     pending: string,
+    pending_at: Option<i128>,
+    utc_offset: i128,
     pane: Pane,
     picker: Picker,
     cursor: usize,
@@ -56,7 +85,7 @@ public type Desk = {
 
 public flow empty() -> Desk {
     return Desk {
-        earlier = 0, session = "", title = "", projects = [], sessions = [], unresolved = [], turns = [], pending = "",
+        earlier = 0, session = "", title = "", projects = [], sessions = [], unresolved = [], turns = [], pending = "", pending_at = None(), utc_offset = 0,
         pane = Pane.Chat, picker = Picker.Closed, cursor = 0, path = "",
         model = "demo model", service = "Offline demo", models = ["demo model"]
     };
@@ -71,7 +100,7 @@ public flow receive(desk: Desk, frame: Snapshot) -> Desk {
         projects = frame.projects,
         sessions = frame.sessions,
         unresolved = frame.unresolved,
-        pending = "",
+        pending = "", pending_at = None(),
         pane = if frame.reset { Pane.Chat }
             else if desk.pending != "" && !frame.messages.iter().any(item => item.role == "assistant" || item.role == "error") { Pane.Activity }
             else { desk.pane },

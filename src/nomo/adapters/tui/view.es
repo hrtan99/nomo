@@ -561,7 +561,7 @@ flow shell(state: Dashboard, desk: Desk, size: Size, palette: Palette) -> Painte
     painter = rail_label(painter, rail, 7, "Sessions", "Ctrl+S");
     painter.put(3, 8, "+ New", palette.accent, palette.panel);
     painter.put(rail - 7, 8, "Ctrl+N", palette.quiet, palette.panel);
-    let count = size.rows - 17;
+    let count = size.rows - 13;
     let active = desk.sessions.iter().position(item => item.id == desk.session).unwrap_or(0);
     let first = if active >= count { active + 1 - count } else { 0 };
     for (index, item) in desk.sessions.iter().enumerate().skip(first).take(count) {
@@ -571,8 +571,6 @@ flow shell(state: Dashboard, desk: Desk, size: Size, palette: Palette) -> Painte
         painter.put(2, 10 + index - first, fitted(line, rail - 3),
             if chosen { palette.accent } else { palette.secondary }, surface, chosen);
     }
-    painter = rail_label(painter, rail, size.rows - 6, "Model", "Ctrl+P");
-    painter.put(3, size.rows - 5, clipped(desk.model, rail - 5), palette.ink, palette.panel);
     painter = rail_label(painter, rail, size.rows - 2, "Activity", "Ctrl+L");
     return painter;
 }
@@ -1158,7 +1156,7 @@ impl TranscriptCache {
         let prose_width = if width > 94 { 94 } else { width };
         let append_prompt = same_turns && self.pending == "" && desk.pending != "" && desk.pending.length <= needed * width
             && ((self.layout.remaining_turns == 0 && self.layout.remaining_lines == 0) || self.layout.rows.len() >= needed);
-        let added = if append_prompt { turn_rows(pending_turn(desk), prose_width) } else { [] };
+        let added = if append_prompt { turn_rows(pending_turn(desk), prose_width, desk.utc_offset) } else { [] };
         let layout = if append_prompt {
             let previous = self.layout;
             previous { rows = previous.rows.extend(added) }
@@ -1247,16 +1245,22 @@ flow row_color(row: ChatRow, activity: bool, palette: Palette) -> string {
 
 flow pending_turn(desk: Desk) -> Turn {
     return Turn { id = desk.turns.iter().last().map(item => item.id + 1).unwrap_or(0),
-        role = "user", text = desk.pending, elapsed = None() };
+        role = "user", text = desk.pending, sent_at = desk.pending_at, elapsed = None() };
 }
 
-flow heading(turn: Turn, width: usize) -> ChatRow {
-    return ChatRow {
-        text = (match turn.role { "error" => "×  Model error", "assistant" => "◆  Nomo", _ => "›  You" }) + match turn.elapsed {
+flow heading(turn: Turn, width: usize, offset: i128) -> ChatRow {
+    let label = (match turn.role { "error" => "×  Model error", "assistant" => "◆  Nomo", _ => "›  You" }) + "  ·  " + match turn.sent_at {
+            Some(time) => nomo.adapters.tui.workspace.timestamp(time, offset),
+            None() => "Time unavailable",
+        } + match turn.elapsed {
             Some(value) => "  ·  " + duration_text(value),
             None() => "",
-        },
-        indent = if turn.role == "user" { width - prompt_width(turn, width) - 2 } else { 0 },
+        };
+    let text = clipped(label, width);
+    let latest = width - display_width(text).unwrap();
+    let bubble = if turn.role == "user" { width - prompt_width(turn, width) - 2 } else { 0 };
+    return ChatRow {
+        text, indent = if bubble < latest { bubble } else { latest },
         id = RowId { turn = turn.id, paragraph = 0, line = 0 }, speaker = true, role = turn.role,
     };
 }
@@ -1265,8 +1269,8 @@ flow separator(turn: Turn, count: usize) -> ChatRow {
     return ChatRow { id = RowId { turn = turn.id, paragraph = count + 1, line = 0 }, text = "", indent = 0, speaker = false, role = turn.role };
 }
 
-flow turn_rows(turn: Turn, width: usize) -> Array<ChatRow> {
-    var rows = [heading(turn, width)];
+flow turn_rows(turn: Turn, width: usize, offset: i128) -> Array<ChatRow> {
+    var rows = [heading(turn, width, offset)];
     let parts = std.text.split(turn.text, "\n");
     for (index, part) in parts.iter().enumerate() {
         rows = rows.extend(body_rows(turn, index + 1, part, width));
@@ -1289,7 +1293,7 @@ flow transcript(desk: Desk, width: usize, needed: usize, previous: Option<Transc
         let line = layout.remaining_lines - 1;
         let body = body_rows(turn, line + 1, layout.paragraphs.get(line).unwrap(), width);
         layout = layout { remaining_lines = line, rows = body.extend(layout.rows) };
-        if line == 0 { layout = layout { paragraphs = [], rows = [heading(turn, width)].extend(layout.rows) }; }
+        if line == 0 { layout = layout { paragraphs = [], rows = [heading(turn, width, desk.utc_offset)].extend(layout.rows) }; }
     }
     return layout;
 }
@@ -1308,7 +1312,7 @@ flow picker_view(input: Painter, desk: Desk, x: usize, top: usize, width: usize,
     if model {
         painter.put(x, top + 1, clipped(desk.service, width), colors.secondary);
         painter.put(x, top + 2, clipped("Current: " + desk.model, width), colors.jade);
-        painter.put(x, top + 3, clipped("Restarts Nomo; finish live jobs before switching.", width), colors.secondary);
+        painter.put(x, top + 3, clipped("Changes this conversation. Finish live jobs before switching.", width), colors.secondary);
         if !custom {
             painter = folder_editor(painter, "Filter: " + desk.path, x, top + 4, width);
         }
@@ -1404,7 +1408,7 @@ public flow conversation(
     let label = if std.text.starts_with(status, "READY") && !desk.unresolved.is_empty() {
         "RECOVERY REQUIRED  ·  Ctrl+R"
     } else { status };
-    painter = input_status(painter, size, label);
+    painter = input_status(painter, desk, size, label);
     painter = composer(painter, size, left, right, status, state.demo);
     painter = footer(painter, size, if state.demo { "Tab switch view   Drag to copy" }
         else { "Enter send   Drag to copy   Tab switch view" }, if state.demo { "q quit" } else { "Ctrl+Q quit" });
@@ -1432,9 +1436,8 @@ public flow point(desk: Desk, size: Size, x: usize, y: usize, ready: bool) -> (D
         if y == 4 || y == 5 { return navigate(desk, KeyCode.Char('o'), true, ready); }
         if y == 7 { return navigate(desk, KeyCode.Char('s'), true, ready); }
         if y == 8 { return navigate(desk, KeyCode.Char('n'), true, ready); }
-        if y == size.rows - 6 || y == size.rows - 5 { return navigate(desk, KeyCode.Char('p'), true, ready); }
         if y == size.rows - 2 { return navigate(desk, KeyCode.Char('l'), true, ready); }
-        let count = size.rows - 17;
+        let count = size.rows - 13;
         let active = desk.sessions.iter().position(item => item.id == desk.session).unwrap_or(0);
         let first = if active >= count { active + 1 - count } else { 0 };
         if ready && y >= 10 && y < 10 + count {
@@ -1455,6 +1458,9 @@ public flow point(desk: Desk, size: Size, x: usize, y: usize, ready: bool) -> (D
             let index = first + y - 5 - inset;
             if index < choices(desk).len() { return navigate(desk { cursor = index }, KeyCode.Enter, false, ready); }
         }
+    } else if desk.pane == Pane.Chat && desk.picker == Picker.Closed && y == size.rows - 3
+        && x >= reading_left(size) + reading_width(size) - model_width(size) && x < reading_left(size) + reading_width(size) {
+        return navigate(desk, KeyCode.Char('p'), true, ready);
     } else if x >= rail + 3 && y == size.rows - 3 && !desk.unresolved.is_empty() {
         return navigate(desk, KeyCode.Char('r'), true, ready);
     }
@@ -1479,21 +1485,33 @@ public flow agent_at(scene: Scene, state: Dashboard, size: Size, x: usize, y: us
     return None();
 }
 
-flow input_status(input: Painter, size: Size, status: string) -> Painter {
+flow model_width(size: Size) -> usize {
+    let half = reading_width(size) / 2;
+    return if half > 42 { 42 } else { half };
+}
+
+flow input_status(input: Painter, desk: Desk, size: Size, status: string) -> Painter {
     var painter = input;
     let palette = painter.palette;
     let width = reading_width(size);
     let color = if std.text.starts_with(status, "READY") { palette.jade }
         else if std.text.starts_with(status, "RECOVERY") || status == "INPUT REQUESTED" { palette.blocked }
         else { palette.accent };
-    painter.put(reading_left(size), size.rows - 3, fitted("  " + status, width), color, palette.panel);
+    let control = if desk.pane == Pane.Chat { model_width(size) } else { 0 };
+    let x = reading_left(size);
+    painter.put(x, size.rows - 3, fitted("  " + status, width - control), color, palette.panel);
+    if control > 0 {
+        let hint = if control >= 29 { " ▾ Ctrl+P" } else { " ▾" };
+        painter.put(x + width - control, size.rows - 3,
+            " Model " + fitted(desk.model, control - 7 - display_width(hint).unwrap()) + hint, palette.accent, palette.selected);
+    }
     return painter;
 }
 
-public flow progress(size: Size, status: string, palette: Palette) -> Frame {
+public flow progress(desk: Desk, size: Size, status: string, palette: Palette) -> Frame {
     if size.columns < 64 || size.rows < 18 { return Frame.empty(); }
     let painter = Painter { palette, text = TextBuilder.new(), rows = Map.new() };
-    return input_status(painter, size, status).finish();
+    return input_status(painter, desk, size, status).finish();
 }
 
 flow composer(

@@ -283,6 +283,7 @@ public flow interactive(args: Array<string>) -> i32 {
             if args.iter().any(item => item == "--agent") {
                 desk = desk { pane = Pane.Graph };
             }
+            var session_models: std.collections.Map<string, string> = std.collections.Map.new();
             var selected = dashboard.agents.iter().position(item => item.id == config.selected).unwrap();
             var scene = compose(dashboard, desk, size, config.selected, palette(theme.appearance), true);
             var tick: usize = 0;
@@ -328,6 +329,8 @@ public flow interactive(args: Array<string>) -> i32 {
                         continue;
                     }
                 }
+                let prior_session = dashboard.project + "\n" + desk.session;
+                let prior_model = desk.model;
                 match event {
                     None() => {
                         theme = theme.timeout(terminal);
@@ -484,6 +487,12 @@ public flow interactive(args: Array<string>) -> i32 {
                 if queued != None() { continue; }
                 let (after_input, held) = selection.finish_input(terminal);
                 selection = after_input;
+                let session_key = dashboard.project + "\n" + desk.session;
+                if session_key != prior_session {
+                    desk = desk { model = session_models.get(session_key).unwrap_or("demo model") };
+                } else if prior_model != desk.model {
+                    session_models = session_models.insert(session_key, desk.model);
+                }
                 if held {
                     if batch_events < batch_limit { scrolling = false; }
                     batch_events = 0;

@@ -1,10 +1,10 @@
 module nomo.bootstrap.tui;
 
 import nomo.adapters.filesystem.workspace.NativeProjectLaunch;
-import nomo.adapters.storage.tui.NativeDrafts;
+import nomo.adapters.storage.tui.NativeWorkbench;
 import nomo.adapters.storage.conversations.NativeHistory;
 import nomo.adapters.tui.bindings.run as bind_ui;
-import nomo.adapters.tui.controller.{ApplicationTask, WorkerTask, Outcome, application_args, run as run_ui};
+import nomo.adapters.tui.controller.{ApplicationTask, WorkerTask, WorkbenchStore, Outcome, application_args, run as run_ui};
 import nomo.application.workspace.ports.ProjectLaunchControl;
 import nomo.application.resources.{ProjectRoot, LaunchRoot};
 import std.effects.{Command, Fs, Clock, Terminal};
@@ -41,10 +41,11 @@ public flow run(args: Array<string>) -> i32 ![
     let arguments = application_args(args);
     let application: ApplicationTask = () => application_run(arguments, EntryMode.Workbench);
     let worker: WorkerTask = () => bind_ui(application);
-    let outcome = run_ui(args, worker, NativeDrafts {}, NativeHistory {});
+    let store = NativeWorkbench {};
+    let outcome = run_ui(args, worker, store, NativeHistory {});
     return match outcome {
         Outcome.Exited(code) => code,
-        Outcome.Restart(model, session) => {
+        Outcome.Restart(model, session, remember) => {
             let at = arguments.iter().position(item => item == "--workspace").unwrap();
             let workspace = arguments.get(at + 1).unwrap();
             let check = arguments.iter().position(item => item == "--check");
@@ -54,8 +55,13 @@ public flow run(args: Array<string>) -> i32 ![
             };
             (NativeProjectLaunch {}).publish(LaunchRequest {
                 workspace,
-                arguments = ["--model", model, "--id", session].extend(retained),
+                arguments = ["--session-host-model", model, "--id", session].extend(retained),
             });
+            if remember {
+                let at = args.iter().position(item => item == "--gui-service");
+                let service = at.map(index => args.get(index + 1).unwrap()).unwrap_or("https://api.minimax.cn/v1");
+                store.set_model(session, service, model);
+            }
             0
         },
     };
