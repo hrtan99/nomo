@@ -127,7 +127,7 @@ public flow next_request() -> Option<Request> {
     while true {
         match perform WorkerInbox.take() {
             Some(value) => { return Some(value); },
-            None() => sleep(Duration.from_millis(10)),
+            None() => sleep(Duration.from_millis(80)),
         }
     }
     return None();
@@ -138,7 +138,7 @@ public flow next_answer() -> string {
     while true {
         match perform WorkerInbox.take_answer() {
             Some(value) => { return value + "\n"; },
-            None() => sleep(Duration.from_millis(10)),
+            None() => sleep(Duration.from_millis(80)),
         }
     }
     return "";
@@ -667,7 +667,9 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore, F ~ ProjectFileSource>(i
             redraw = true;
         }
         var event = std.terminal.read_event(terminal, Some(Duration {
-            millis = if incoming.is_empty() { 80 } else { 0 }
+            millis = if !incoming.is_empty() { 0 }
+                else if state.input == InputMode.Prompt && state.desk.pane == Pane.Chat { 240 }
+                else { 80 }
         }));
         tick = tick + 1;
         if event == None() {
@@ -1020,7 +1022,9 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore, F ~ ProjectFileSource>(i
             screen = screen { status };
             selection.present(terminal, status.ansi.utf8, screen);
         }
-        std.terminal.flush(terminal);
+        if input_count > 0 || echo || redraw || graph || moved || edit || state.input == InputMode.Running || state.input == InputMode.Starting {
+            std.terminal.flush(terminal);
+        }
         match after_paint {
             Some(request) => {
                 control.set(false);

@@ -75,7 +75,8 @@ public flow main(args: Array<string>) -> i32 ![Memory, Console, Error<StorageErr
             }
             resume Ok(Summary { text = "A compact summary" });
         }
-        ConversationModel.code(input) => {
+        ConversationModel.code(input, encoded) => {
+            if encoded != (RollingContext {}).encode(input) { abort("coding received a stale prompt"); }
             dispatched(history, attempts, saved.id, "coding", 163840);
             if input.request != request || input.initial_request != request || input.summary != "A compact summary" || input.history.len() != 0 {
                 abort("coding did not receive the rebuilt summarized context");

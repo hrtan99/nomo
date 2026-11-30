@@ -159,6 +159,7 @@ impl AutoTheme {
         let ticks = (self.ticks + 1) % 64;
         if ticks == 0 {
             query(terminal);
+            std.terminal.flush(terminal);
         }
         return self { ticks };
     }

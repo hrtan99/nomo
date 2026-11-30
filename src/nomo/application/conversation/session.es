@@ -24,7 +24,7 @@ import nomo.application.execution.attempts.{begin, complete_attempt, dispatching
 import nomo.application.execution.ports.{ArchivedJobCatalog, AttemptRepository, CommandOperations, ProcessOperations, TerminalOperations};
 import nomo.application.resources.ProjectRoot;
 import nomo.application.workspace.ports.{InstructionReader, WorkspaceObservations};
-import nomo.domain.context.projection_project;
+import nomo.domain.context.{projection_project, should_compact};
 import nomo.domain.conversation.{ModelTurn, SavedSession, SessionSelection};
 import nomo.domain.settings.{Settings, as_number, effective_window, estimated_tokens, recent_bytes, with_check};
 import std.effects.Fs;
@@ -81,7 +81,7 @@ public flow compact<
 >(archive: R, generation: G, attempts: A, publication: P, projection: C, session: string, settings: Settings) -> bool {
     let before = archive.load(session);
     let input = perform ConversationContext.acquire(session, "", settings);
-    generation.reserve(session, true, projection.bytes(input));
+    generation.reserve(session, true, projection.encode(input).length);
     var index = before.next_event - 1;
     var first = before.next_event;
     var retained: usize = 0;
@@ -231,7 +231,7 @@ impl Conversation<
                 task,
                 settings
             );
-            ConversationModel.code(input) => dependencies.coding.code(input);
+            ConversationModel.code(input, encoded) => dependencies.coding.code(input, encoded);
             ConversationModel.summarize(input) => dependencies.summary.summarize(input);
             ConversationOutput.write(line) => dependencies.output.write(line);
         };
@@ -378,16 +378,18 @@ public flow turn<
         return false;
     }
     var input = perform ConversationContext.acquire(session, request, settings);
-    if projection.needs_compaction(input) {
+    var encoded = projection.encode(input);
+    if should_compact(input, encoded.length) {
         perform ConversationOutput.write("[CONTEXT] Summarizing; complete original history stays saved.");
         if !compact(archive, generation, attempts, publication, projection, session, settings) { return false; }
         input = perform ConversationContext.acquire(session, request, settings);
+        encoded = projection.encode(input);
     }
-    if estimated_tokens(projection.bytes(input)) > as_number(effective_window(settings) - settings.max_output_tokens) {
+    if estimated_tokens(encoded.length) > as_number(effective_window(settings) - settings.max_output_tokens) {
         return reject_before_dispatch(writer, session, request_event,
             "The summary and retained messages exceed the configured context window. Start a new conversation or adjust the context settings.");
     }
-    generation.reserve(session, false, projection.bytes(input));
+    generation.reserve(session, false, encoded.length);
     let attempt = begin(
         attempts,
         session,
@@ -397,7 +399,7 @@ public flow turn<
         archive.load(session).next_event - 1
     );
     dispatching(attempts, attempt.id);
-    let generated = match perform ConversationModel.code(input) {
+    let generated = match perform ConversationModel.code(input, encoded) {
         Ok(value) => value,
         Err(message) => {
             returned(attempts, publication, attempt.id, "error", "model", message, request_event);

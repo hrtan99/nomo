@@ -8,7 +8,6 @@ import nomo.application.sessions.ports.{RecordCodec, RecordEncoder};
 import nomo.application.transfer.ports.ArchiveEncoding;
 import nomo.application.workspace.ports.{ConfigurationOutput, EntriesCodec};
 import nomo.domain.archives.{ArchiveDocument, Imported, LegacyArchive, PortableArchive};
-import nomo.domain.context.should_compact;
 import nomo.domain.conversation.{ChatMessage, ModelTurn};
 import nomo.domain.harness.edit.history_bound;
 import nomo.domain.sessions.checkpoints.{Checkpoint, Successor, checkpoint_decode, checkpoint_encode, successor_decode, successor_encode};
@@ -19,7 +18,6 @@ import std.agent.prompt.{PromptEncode, PromptPart};
 import std.codec.text.utf8_encode;
 import std.crypto.sha256;
 import std.json.{JsonValue, parse};
-import std.text.len;
 
 public type JsonConfigurationCodec = {};
 
@@ -40,20 +38,11 @@ impl JsonConfigurationCodec ~ EntriesCodec {
 public type RollingContext = {};
 
 impl RollingContext ~ ContextProjection {
-    flow bytes(self, input: ModelTurn) -> usize {
-        let json = match encode(
-            wire_model_turn(input),
-            "context conversion failed",
-            "context encoding failed"
-        ) {
-            Ok(value) => value,
-            Err(error) => abort(error),
+    flow encode(self, input: ModelTurn) -> string {
+        return match std.json.stringify(wire_model_turn(input)) {
+            Ok(text) => text,
+            Err(_) => abort("context encoding failed"),
         };
-        return len(json);
-    }
-
-    flow needs_compaction(self, input: ModelTurn) -> bool {
-        return should_compact(input, self.bytes(input));
     }
 }
 

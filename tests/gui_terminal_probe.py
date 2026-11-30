@@ -33,6 +33,7 @@ class Model(BaseHTTPRequestHandler):
     def log_message(self, *_): pass
     def do_POST(self):
         value = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        self.server.received_at = time.monotonic()
         self.server.requests.append(value)
         (OUT / 'model-request.json').write_text(json.dumps(value, ensure_ascii=False, indent=2))
         if hasattr(self.server, 'response_gate'):
@@ -350,9 +351,12 @@ def live():
         at = ui.send(b'\x1b[F')
         ui.send(b'!')
         ui.wait('不要修改文件。!▏', at)
+        sent_at = time.monotonic()
         at = ui.send(b'\r')
         ui.wait('You', at)
         ui.wait('GUI native conversation verified', at)
+        record('model_latency', {'submit_to_local_provider_ms': round((server.received_at - sent_at)*1000),
+                                 'local_provider_to_paint_ms': round((time.monotonic() - server.received_at)*1000)})
         ui.wait('READY', at)
         record('typing_with_history', typing(ui))
         assert len(server.requests) == 1
@@ -361,6 +365,14 @@ def live():
         ui.wait('native-1', at)
         ui.wait('What would you like to work on?', at)
         ui.wait('READY', at)
+        server.answer = 'SHORT_REPLY_OK'
+        sent_at = time.monotonic()
+        at = ui.send('hello\r')
+        ui.wait('SHORT_REPLY_OK', at)
+        record('short_turn', {'submit_to_local_provider_ms': round((server.received_at - sent_at)*1000),
+                              'local_provider_to_paint_ms': round((time.monotonic() - server.received_at)*1000)})
+        ui.wait('READY', at)
+        assert len(server.requests) == 2
         at = ui.send(b'\x13')
         ui.wait('Choose session', at)
         ui.wait('Enter open', at)

@@ -28,8 +28,7 @@ public effect ConversationContext {
 }
 
 public spec ContextProjection {
-    flow bytes(self, input: ModelTurn) -> usize ![];
-    flow needs_compaction(self, input: ModelTurn) -> bool ![];
+    flow encode(self, input: ModelTurn) -> string ![];
 }
 
 public spec SavedJobsReader {
@@ -41,7 +40,7 @@ public spec SavedJobsReader {
 }
 
 public effect ConversationModel {
-    action code(input: ModelTurn) -> Result<Answer, string>;
+    action code(input: ModelTurn, encoded: string) -> Result<Answer, string>;
     action summarize(input: ModelTurn) -> Result<Summary, string>;
 }
 
@@ -50,7 +49,7 @@ public effect ConversationOutput {
 }
 
 public spec CodingModel {
-    flow code(self, input: ModelTurn) -> Result<Answer, string> ![
+    flow code(self, input: ModelTurn, encoded: string) -> Result<Answer, string> ![
         CommandOperations,
         WorkspaceObservations,
         ChangeOperations,
