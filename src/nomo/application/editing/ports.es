@@ -76,7 +76,7 @@ public effect MutationFiles {
     action normalize(path: string) -> string;
     action exists(path: string) -> bool;
     action read(path: string) -> string;
-    action replace(path: string, text: string) -> unit;
+    action replace(path: string, text: string) -> bool;
     action command(program: string, arguments: Array<string>, call: i64) -> bool;
 }
 
@@ -118,7 +118,7 @@ public spec MutationFileAccess {
     flow normalize(self, path: string) -> string ![];
     flow exists(self, path: string) -> bool ![Fs.list<ProjectRoot>, Error<fs_IOError>];
     flow read(self, path: string) -> string ![Fs.read<ProjectRoot>, Error<fs_IOError>, Error<ReadLimitError>];
-    flow replace(self, path: string, text: string) -> unit ![
+    flow replace(self, path: string, text: string) -> bool ![
         Fs.atomic_replace<ProjectRoot>,
         Error<fs_IOError>
     ];

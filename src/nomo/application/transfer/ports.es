@@ -48,7 +48,7 @@ public spec HistoricalEvents {
 public effect ArchiveFiles {
     action target(path: string) -> WorkspacePath<ProjectRoot>;
     action read(path: string) -> string;
-    action replace(target: WorkspacePath<ProjectRoot>, text: string) -> unit;
+    action replace(target: WorkspacePath<ProjectRoot>, text: string) -> bool;
 }
 
 public effect CopyStorage {
@@ -130,7 +130,7 @@ public spec CopyRepository {
 public spec ArchiveWorkspace {
     flow target(self, path: string) -> WorkspacePath<ProjectRoot> ![];
     flow read(self, path: string) -> string ![Fs.read<ProjectRoot>, Error<IOError>, Error<ReadLimitError>];
-    flow replace(self, target: WorkspacePath<ProjectRoot>, text: string) -> unit ![
+    flow replace(self, target: WorkspacePath<ProjectRoot>, text: string) -> bool ![
         Fs.atomic_replace<ProjectRoot>,
         Error<IOError>
     ];

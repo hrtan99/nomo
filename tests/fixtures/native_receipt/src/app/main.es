@@ -32,11 +32,11 @@ type RecordedCommand = {};
 type QuietPreview = {};
 
 impl RecordedCommand ~ CommandRunner {
-    flow run(self, request: CommandRequest) -> CommandOutput {
+    flow run(self, request: CommandRequest) -> Option<CommandOutput> {
         let text = match encode(request, "request capture failed", "request capture encoding failed") {
             Ok(value) => value, Err(error) => abort(error),
         };
-        return CommandOutput { exit_code = 0, stdout = text, stderr = "" };
+        return Some(CommandOutput { exit_code = 0, stdout = text, stderr = "" });
     }
 }
 

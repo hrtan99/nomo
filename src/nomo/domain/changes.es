@@ -76,7 +76,8 @@ public flow restoring_phase(phase: StepPhase) -> bool {
 }
 
 public flow completed_phase(phase: JournalPhase) -> bool {
-    return phase == JournalPhase.Applied || phase == JournalPhase.Undone || phase == JournalPhase.RolledBack;
+    return phase == JournalPhase.Applied || phase == JournalPhase.Undone || phase == JournalPhase.RolledBack
+        || phase == JournalPhase.Declined;
 }
 
 public flow file_request(name: string) -> bool {
@@ -159,7 +160,8 @@ public enum JournalPhase {
     Undoing,
     Undone,
     RolledBack,
-    Interrupted
+    Interrupted,
+    Declined
 }
 
 impl JournalPhase {
@@ -172,7 +174,8 @@ impl JournalPhase {
             JournalPhase.Undoing => "undoing",
             JournalPhase.Undone => "undone",
             JournalPhase.RolledBack => "rolled_back",
-            JournalPhase.Interrupted => "interrupted"
+            JournalPhase.Interrupted => "interrupted",
+            JournalPhase.Declined => "declined"
         };
     }
 
@@ -186,6 +189,7 @@ impl JournalPhase {
             "undone" => JournalPhase.Undone,
             "rolled_back" => JournalPhase.RolledBack,
             "interrupted" => JournalPhase.Interrupted,
+            "declined" => JournalPhase.Declined,
             _ => abort("invalid JournalPhase spelling: " + raw)
         };
     }
@@ -272,6 +276,7 @@ impl JournalPhase {
     public flow final_status(self) -> ChangeStatus ![] {
         return match self {
             JournalPhase.Applied => ChangeStatus.Applied,
+            JournalPhase.Declined => ChangeStatus.NotDispatched,
             JournalPhase.Undone => ChangeStatus.Undone,
             JournalPhase.RolledBack => ChangeStatus.RolledBack,
             _ => abort("unfinished journal has no final status")

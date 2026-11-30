@@ -11,7 +11,7 @@ import nomo.domain.changes.ChangeStatus;
 import nomo.domain.commands.CommandOutput;
 
 flow exit_error(operation: string, output: CommandOutput) -> Option<string> {
-    if output.exit_code == 0 { return None(); }
+    if output.exit_code == 0 || (output.exit_code == 126 && output.stderr == nomo.domain.commands.ApprovalDeclined) { return None(); }
     let reason = std.text.split_iter(std.text.trim(output.stderr), "\n").nth(0).unwrap_or("");
     return Some(operation + " exited with code " + std.text.from_i32(output.exit_code) + "."
         + (if reason == "" { "" } else { " " + nomo.adapters.tui.view.clipped(reason, 180) }) + " See Activity for the output.");

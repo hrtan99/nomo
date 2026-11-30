@@ -15,6 +15,7 @@ import std.task.Async;
 import nomo.bootstrap.main.application_run;
 import nomo.domain.conversation.EntryMode;
 import nomo.domain.workspace.LaunchRequest;
+import nomo.domain.commands.ApprovalDeclined;
 
 flow record_interruption(attempts: NativeAttempts, history: NativeHistory, session: string, notice: string) -> unit {
     match attempts.interrupted(session, false) {
@@ -25,6 +26,7 @@ flow record_interruption(attempts: NativeAttempts, history: NativeHistory, sessi
         None() => { history.append(session, "error", "operation", notice, -1); },
     }
 }
+
 
 public flow run(argv: Array<string>) -> i32 ![
     Command,
@@ -84,31 +86,43 @@ public flow run(argv: Array<string>) -> i32 ![
         None() => (),
     }
     let host = args.iter().position(item => item == "--gui-host").map(at => args.get(at + 1).unwrap()).unwrap_or("");
-    let control = TurnControl { stopped = false };
-    let application: ApplicationTask = () => application_run(arguments, EntryMode.Workbench, host, control);
-    let worker: WorkerTask = () => bind_ui(application, history, (session: string) => {
-        record_interruption(NativeAttempts { host }, history, session, "You stopped this turn. Completed tool actions are recorded in Activity.");
-    });
     let store = NativeWorkbench {};
-    let outcome = run_ui(workspace, args, worker, store, history, nomo.adapters.filesystem.workspace.ProjectFiles {}, control);
-    return match outcome {
-        Outcome.Exited(code) => code,
-        Outcome.Restart(model, session, remember) => {
-            let check = arguments.iter().position(item => item == "--check");
-            let retained = match check {
-                Some(index) => arguments.iter().skip(index).collect(),
-                None() => [],
-            };
-            (NativeProjectLaunch {}).publish(LaunchRequest {
-                workspace,
-                arguments = ["--session-host-model", model, "--id", session].extend(retained),
-            });
-            if remember {
-                let at = args.iter().position(item => item == "--gui-service");
-                let service = at.map(index => args.get(index + 1).unwrap()).unwrap_or("https://api.minimax.cn/v1");
-                store.set_model(session, service, model);
-            }
-            0
-        },
-    };
+    let check = arguments.iter().position(item => item == "--check");
+    let retained = check.map(index => arguments.iter().skip(index).collect()).unwrap_or([]);
+    var startup = arguments;
+    var keep_model = false;
+    while true {
+        let current = startup;
+        let control = TurnControl { stopped = false, permission_denied = false };
+        let application: ApplicationTask = () => application_run(current, EntryMode.Workbench, host, control);
+        let worker: WorkerTask = () => bind_ui(application, history, (session: string) => {
+            record_interruption(NativeAttempts { host }, history, session, "You stopped this turn. Completed tool actions are recorded in Activity.");
+        });
+        let outcome = run_ui(workspace, args, worker, store, history, nomo.adapters.filesystem.workspace.ProjectFiles {}, control, keep_model);
+        match outcome {
+            Outcome.Exited(code) => { return code; },
+            Outcome.Restart(model, session, remember) => {
+                let published = handle {
+                    (NativeProjectLaunch {}).publish(LaunchRequest {
+                        workspace, arguments = ["--session-host-model", model, "--id", session].extend(retained),
+                    });
+                    true
+                } with {
+                    Error<std.io.IOError>.raise(std.io.IOError.PermissionDenied) => finish false;
+                };
+                if published {
+                    if remember {
+                        let at = args.iter().position(item => item == "--gui-service");
+                        let service = at.map(index => args.get(index + 1).unwrap()).unwrap_or("https://api.minimax.cn/v1");
+                        store.set_model(session, service, model);
+                    }
+                    return 0;
+                }
+                history.append(session, "error", "operation", ApprovalDeclined, -1);
+                keep_model = true;
+                startup = ["--workspace", workspace, "--id", session].extend(retained);
+            },
+        }
+    }
+    return 0;
 }

@@ -92,7 +92,7 @@ a session. Type a prompt in the bottom composer. An operation that requires appr
 an **Approval requested** panel above the answer field. The operation, policy reason and instructions stay above the cursor. Review the operation, then type
 `yes` or `no` and press Enter at the native prompt. Long previews use Enter or Page Down
 to advance, Page Up to go back and Esc to jump to the answer. Etas reads the answer directly.
-Declining stops the requested action and shows **Request stopped** in the conversation. A session or project question also has its own answer field. Answering restores the message draft and caret.
+Declining a model switch, foreground command, atomic file write or export shows **Approval declined** in the conversation. A session or project question also has its own answer field. Answering restores the message draft and caret.
 
 The **Model** button above the prompt shows this conversation’s model. Click it, press **Ctrl+P**, or type
 `/model` to open the picker. Type part of a name to filter, then press **Enter**
@@ -269,7 +269,8 @@ send a new message. If compaction fails, Nomo keeps the previous summary.
 
 Etas 0.27.6 reports transport errors to the application without the HTTP status.
 The private runtime trace records the status when the service provided one.
-Some malformed HTTP 200 envelopes and native policy denials terminate the interpreter.
+A declined foreground command or atomic write ends the current model turn. The same conversation accepts the next prompt.
+Some malformed HTTP 200 envelopes still terminate the interpreter.
 The workbench launcher reopens the same conversation and records the failure there.
 The interrupted model turn is marked failed when its dispatch belongs to that Host.
 Earlier tool actions retain their own receipts. The launcher resumes at the prompt
@@ -391,7 +392,7 @@ python3 tests/gui_terminal_probe.py live
 python3 tests/gui_terminal_probe.py latency   # long-history switch, prompt echo and Thinking frames
 python3 tests/gui_terminal_probe.py tool      # asynchronous input and native model-tool approval
 python3 tests/gui_terminal_probe.py controls  # file references, slash completion, history, queue and interrupt
-python3 tests/gui_terminal_probe.py approval  # decline a model change and a tool call, then continue the same conversation
+python3 tests/gui_terminal_probe.py approval  # decline a model change, command, edit and export, then continue the conversation
 python3 tests/gui_terminal_probe.py recovery  # model errors, next prompt and restored history
 python3 tests/gui_terminal_probe.py models    # model switching and readable text envelopes
 python3 tests/gui_terminal_probe.py startup   # old source, cold image, warm image and actual launcher

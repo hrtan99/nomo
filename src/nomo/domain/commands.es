@@ -69,6 +69,8 @@ public type CommandRequest = {
     stdin: Option<string>
 };
 
+public let ApprovalDeclined = "Approval declined. The requested action was not authorized.";
+
 public type CommandOutput = {
     exit_code: i32,
     stdout: string,

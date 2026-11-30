@@ -17,7 +17,7 @@ public effect CommandOperations {
 }
 
 public spec CommandRunner {
-    flow run(self, request: CommandRequest) -> CommandOutput ![
+    flow run(self, request: CommandRequest) -> Option<CommandOutput> ![
         Command.run<DefaultCommandSandbox>,
         Error<IOError>
     ];

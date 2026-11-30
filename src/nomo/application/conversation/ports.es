@@ -319,9 +319,12 @@ public enum ApplicationEvent {
 }
 
 // The UI and the active generation share this agent by identity within one Host.
-public agent TurnControl = { stopped: bool };
+public agent TurnControl = { stopped: bool, permission_denied: bool };
 
 impl TurnControl {
+    public flow deny(var self) -> unit { self.permission_denied = true; }
+    public flow reset_permission(var self) -> unit { self.permission_denied = false; }
+    public flow denied(self) -> bool { return self.permission_denied; }
     public flow set(var self, stopped: bool) -> unit { self.stopped = stopped; }
     public flow requested(self) -> bool { return self.stopped; }
 }

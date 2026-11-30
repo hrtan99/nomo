@@ -81,7 +81,7 @@ flow execute(history: NativeHistory, session: string, mode: string, edit: string
             if !file(saved.paths[0].before).exists || file(saved.paths[0].before).text != "before old\n" { abort("write preceded its before snapshot"); }
             println("PORT write after durable recovery metadata");
             Data.Files.put(path, FileState { exists = true, text = text });
-            ()
+            true
         }
         MutationFiles.command(program, arguments, call) => command(program, arguments);
         ChangeJournal.lookup(id) => journals.lookup(id);

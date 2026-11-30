@@ -77,9 +77,10 @@ flow bindings<C ~ CopyRepository, F ~ ArchiveWorkspace, E ~ ArchiveEncoding, D ~
         ArchiveFiles.read(path) => files.read(path);
         ArchiveFiles.replace(target, text) => {
             perform NativeInteraction.begin();
-            files.replace(target, text);
+            let written = files.replace(target, text);
             perform NativeInteraction.end();
-            ()
+            if !written { std.io.println(nomo.domain.commands.ApprovalDeclined); }
+            written
         };
         ArchiveCodec.encode(value) => codec.encode(value);
         ArchiveCodec.decode(raw) => codec.decode(raw);
@@ -383,7 +384,11 @@ public flow save<R ~ ConversationReader, A ~ AttemptRepository, P ~ ResultPublic
     });
     let attempt = begin(attempts, session, AttemptKind.Export, pathname, -1, selected.next_event - 1);
     dispatching(attempts, attempt.id);
-    perform ArchiveFiles.replace(target, content);
+    if !perform ArchiveFiles.replace(target, content) {
+        returned(attempts, publication, attempt.id, "error", "export", nomo.domain.commands.ApprovalDeclined, -1);
+        complete_attempt(attempts, publication, history, attempt.id);
+        return;
+    }
     returned(
         attempts,
         publication,

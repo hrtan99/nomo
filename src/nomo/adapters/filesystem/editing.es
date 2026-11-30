@@ -270,7 +270,7 @@ flow location(name: string) -> WorkspacePath<ProjectRoot> {
     };
 }
 
-public type ProjectMutationFiles = {};
+public type ProjectMutationFiles = { control: nomo.application.conversation.ports.TurnControl };
 
 impl ProjectMutationFiles ~ MutationFileAccess {
     flow backup(self, id: string) -> string ![] {
@@ -294,11 +294,13 @@ impl ProjectMutationFiles ~ MutationFileAccess {
         return read_text(name);
     }
 
-    flow replace(self, name: string, text: string) -> unit ![
+    flow replace(self, name: string, text: string) -> bool ![
         Fs.atomic_replace<ProjectRoot>,
         Error<fs_IOError>
     ] {
-        atomic_replace(location(name), utf8_encode(text));
+        let written = nomo.adapters.filesystem.workspace.replace_project_file(location(name), text);
+        if !written { self.control.deny(); }
+        return written;
     }
 
     flow command(self, program: string, arguments: Array<string>, call: i64) -> bool ![

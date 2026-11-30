@@ -58,6 +58,8 @@ class Model(BaseHTTPRequestHandler):
             assert any(tool['function']['name'] == 'run_command' for tool in value['tools'])
             name = 'run_command'
             arguments = {'program': '/bin/sh', 'arguments': ['-c', getattr(self.server, 'command', 'printf model-tool-ok')]}
+        elif len(self.server.requests) in getattr(self.server, 'file_requests', ()):
+            name, arguments = 'create_file', {'pathname': 'declined-note.txt', 'content': 'synthetic'}
         else:
             assert not any(tool['function']['name'] == 'etas_emit_output' for tool in value['tools'])
             name, arguments = None, {'text': getattr(self.server, 'answer', LONG_ANSWER)}
@@ -809,6 +811,7 @@ def approvals():
     server = ThreadingHTTPServer(('127.0.0.1', 0), Model)
     server.requests = []
     server.command_requests = (1,)
+    server.file_requests = (2,)
     server.command = 'touch refused-by-user'
     server.gate = threading.Event()
     server.gate.set()
@@ -821,14 +824,20 @@ def approvals():
         'NOMO_MODEL_API_KEY': '', 'NOMO_MODEL_API_KEY_FILE': '', 'NOMO_NATIVE_STATE': str(evidence / 'state'),
     }, command=[str(root / 'gui/run'), str(project), '--id', 'native-975'], cwd=root)
 
-    def decline(at):
+    def decline(at, paged=False):
         # Both native messages must land above the saved answer cursor and
         # restore it before canonical terminal input echoes the user's answer.
+        if paged:
+            ui.wait('Esc to answer', at)
+            ui.send(b'\x1b')
         ui.wait('\x1b8\x1b[1AType `yes` to approve:\x1b8', at)
         assert b'\x1b8\x1b[2APermission required:' in ui.data[at:]
-        at = ui.send('no\r')
+        launches = set((evidence / 'state/traces').glob('run-*'))
+        at = ui.paste('no', framed=False)
+        ui.send('\r')
         ui.wait('Approval declined.', at)
         ui.wait('READY', at)
+        assert launches == set((evidence / 'state/traces').glob('run-*')), 'denial restarted the Host'
         assert b'\x1b[?1049l' not in ui.data and b'analysis::' not in ui.data
 
     try:
@@ -843,6 +852,16 @@ def approvals():
         at = ui.send('Run the test command once.\r')
         decline(at)
         assert len(server.requests) == 1 and not (project / 'refused-by-user').exists()
+        at = ui.send('Create the test note.\r')
+        ui.wait('Type `yes` to approve:', at)
+        assert b'/bin/mkdir' in ui.data[at:] and b'/native-state/edits/' in ui.data[at:]
+        at = ui.send('yes\r')
+        ui.wait('declined-note.txt', at)
+        decline(at)
+        assert len(server.requests) == 2 and not (project / 'declined-note.txt').exists()
+        at = ui.send('/export declined-export.json\r')
+        decline(at, paged=True)
+        assert not (project / 'declined-export.json').exists()
         at = ui.send('/import missing.json\r')
         ui.wait('Restoring conversation…', at)
         ui.wait('Request stopped', at)
@@ -854,10 +873,10 @@ def approvals():
         ui.wait('Type `yes` to approve:', at)
         ui.command('yes', '+Revised line')
         ui.command('Please reply.', 'Conversation still active.')
-        assert [r['model'] for r in server.requests] == ['model-a', 'model-a']
+        assert [r['model'] for r in server.requests] == ['model-a'] * 3
         assert b'analysis::' not in ui.data and b'\x1b[?1049l' not in ui.data
         ui.send(b'\x11')
-        record('approval', finish_launcher(ui, evidence, failed=4))
+        record('approval', finish_launcher(ui, evidence, failed=2))
     finally:
         ui.close()
         server.shutdown()
@@ -1149,7 +1168,7 @@ def startup_inside():
 def startup():
     global OUT
     root = Path(__file__).resolve().parents[1]
-    OUT = evidence = Path(tempfile.mkdtemp(prefix='nomo-0275-startup-'))
+    OUT = evidence = Path(tempfile.mkdtemp(prefix='nomo-0276-startup-'))
     for name in ['project', 'state', 'cache', 'control', 'proof']:
         (evidence / name).mkdir()
     packet = {'format': 'nomo-native-conversation-1',

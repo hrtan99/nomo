@@ -1,4 +1,10 @@
-# SDK 0.27.5 and bounded input backpressure — 2026-11-29
+# SDK 0.27.6 and approval refusals — 2026-11-30
+
+All entries use the official CLI 0.27.6 and std 0.12.3. This release delivers typed permission denials for atomic file replacements and foreground commands. The workbench handles these at the operation boundary. A refused model switch keeps the selected model, and a refused tool ends the current turn. The separate 0.27.6 application cache is populated on first launch.
+
+[Upstream approval handling](https://github.com/etas-project/etas-interpreter/issues/130)
+
+## SDK 0.27.5 and bounded input backpressure — 2026-11-29
 
 The CLI, live TUI and demo select unmodified official Etas 0.27.5 / std 0.12.2.
 The graph is pinned in `config/etas-0275-official.json`; installation and application

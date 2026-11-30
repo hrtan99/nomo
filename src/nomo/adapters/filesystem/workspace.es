@@ -43,6 +43,13 @@ import std.fs.{
 import std.io.{IOError as io_IOError, println};
 import std.text.{TextBuilder, char_count, contains, count, from_usize, split, split_iter, starts_with};
 
+public flow replace_project_file(target: WorkspacePath<ProjectRoot>, text: string) -> bool
+![Fs.atomic_replace<ProjectRoot>, Error<IOError>] {
+    return handle { atomic_replace(target, utf8_encode(text)); true } with {
+        Error<IOError>.raise(IOError.PermissionDenied) => finish false;
+    };
+}
+
 public type ProjectArchives = {};
 
 impl ProjectArchives ~ ArchiveWorkspace {
@@ -68,11 +75,11 @@ impl ProjectArchives ~ ArchiveWorkspace {
         };
     }
 
-    flow replace(self, target: WorkspacePath<ProjectRoot>, text: string) -> unit ![
+    flow replace(self, target: WorkspacePath<ProjectRoot>, text: string) -> bool ![
         Fs.atomic_replace<ProjectRoot>,
         Error<IOError>
     ] {
-        atomic_replace(target, utf8_encode(text));
+        return replace_project_file(target, text);
     }
 }
 

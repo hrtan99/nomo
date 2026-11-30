@@ -89,9 +89,9 @@ flow bindings<
         MutationFiles.read(path) => files.read(path);
         MutationFiles.replace(path, text) => {
             perform NativeInteraction.begin();
-            files.replace(path, text);
+            let written = files.replace(path, text);
             perform NativeInteraction.end();
-            ()
+            written
         };
         MutationFiles.command(program, arguments, call) => files.command(program, arguments, call);
         ChangeJournal.lookup(id) => journals.lookup(id);
@@ -482,8 +482,13 @@ flow apply_step(id: string, change: Change) -> bool {
             phase = StepPhase.Applying,
             paths
         });
-        perform MutationFiles.replace(name, after);
-        applied = true;
+        applied = perform MutationFiles.replace(name, after);
+        if !applied {
+            perform ChangeJournal.save_step(key, FileStep { phase = StepPhase.Prepared, paths });
+            let phase = if index == 0 { JournalPhase.Declined } else { JournalPhase.Failed };
+            update(active, phase, index, nomo.domain.commands.ApprovalDeclined);
+            return false;
+        }
     }
     else if change.operation == FileChangeOperation.Mkdir {
         perform ChangeJournal.save_step(key, FileStep {
@@ -663,7 +668,13 @@ public flow apply_plan(name: string, changes: Array<Change>) -> ChangeOutcome ![
             return result;
         }
         if !apply_step(id, change) {
-            let result = outcome(journal(id), ChangeStatus.RecoveryRequired);
+            let stopped = journal(id);
+            if stopped.phase == JournalPhase.Declined {
+                let result = outcome(stopped, ChangeStatus.NotDispatched);
+                tool_finished(name, call, wire_change_outcome(result));
+                return result;
+            }
+            let result = outcome(stopped, ChangeStatus.RecoveryRequired);
             record("partial_result", name, wire_change_outcome(result), call);
             return result;
         }

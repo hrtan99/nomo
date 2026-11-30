@@ -56,7 +56,7 @@ public tool run_command_input(program: string, arguments: Array<string>, input: 
     return execute_input(program, arguments, input);
 }
 
-public type HostCommandRunner = {};
+public type HostCommandRunner = { control: nomo.application.conversation.ports.TurnControl };
 
 flow text(value: bytes) -> string {
     return match utf8_decode(value, Replace) {
@@ -66,7 +66,7 @@ flow text(value: bytes) -> string {
 }
 
 impl HostCommandRunner ~ CommandRunner {
-    flow run(self, request: CommandRequest) -> CommandOutput ![
+    flow run(self, request: CommandRequest) -> Option<CommandOutput> ![
         Command.run<DefaultCommandSandbox>,
         Error<IOError>
     ] {
@@ -81,12 +81,18 @@ impl HostCommandRunner ~ CommandRunner {
             }
             None() => (),
         }
-        let result = run(selected, DefaultCommandSandbox);
-        return CommandOutput {
+        let command = handle Some(run(selected, DefaultCommandSandbox)) with {
+            Error<IOError>.raise(IOError.PermissionDenied) => finish None();
+        };
+        let result = match command {
+            Some(value) => value,
+            None() => { self.control.deny(); return None(); },
+        };
+        return Some(CommandOutput {
             exit_code = result.exit_code,
             stdout = text(result.stdout),
             stderr = text(result.stderr)
-        };
+        });
     }
 }
 

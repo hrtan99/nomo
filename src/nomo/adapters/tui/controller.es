@@ -1045,7 +1045,7 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore, F ~ ProjectFileSource>(i
     return state;
 }
 
-public flow run<S ~ WorkbenchStore, R ~ TranscriptReader, F ~ ProjectFileSource>(project: string, args: Array<string>, body: WorkerTask, drafts: S, history: R, files: F, control: TurnControl) -> Outcome ![
+public flow run<S ~ WorkbenchStore, R ~ TranscriptReader, F ~ ProjectFileSource>(project: string, args: Array<string>, body: WorkerTask, drafts: S, history: R, files: F, control: TurnControl, keep_model: bool = false) -> Outcome ![
     Command,
     Async,
     Clock,
@@ -1131,7 +1131,7 @@ public flow run<S ~ WorkbenchStore, R ~ TranscriptReader, F ~ ProjectFileSource>
                 let worker = task_start(work);
                 let state = interact(initial(project, args, draft), history, drafts, files, control,
                     option(args, "--gui-default-model", option(args, "--gui-model", "MiniMax-M3.1-Flash")),
-                    option(args, "--gui-override", "false") == "true") with from_ui;
+                    keep_model || option(args, "--gui-override", "false") == "true") with from_ui;
                 perform InterfaceLifetime.close(state)
             })
         } with {

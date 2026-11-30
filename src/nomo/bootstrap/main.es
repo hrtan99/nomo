@@ -108,7 +108,7 @@ public flow conversation_create<
     H ~ ConversationReader + ConversationWriter + GenerationReservation
         + ResultPublication,
     A ~ AttemptRepository
->(history: H, attempts: A, instructions: ProjectInstructionFiles, jobs: NativeJobs, output: ConsoleLines) -> ConfiguredConversation<
+>(history: H, attempts: A, instructions: ProjectInstructionFiles, jobs: NativeJobs, output: ConsoleLines, control: TurnControl) -> ConfiguredConversation<
     H,
     A
 > {
@@ -117,7 +117,7 @@ public flow conversation_create<
         attempts,
         instructions,
         jobs,
-        coding = NativeCodingModel {},
+        coding = NativeCodingModel { control },
         summary = NativeSummaryModel {},
         projection = RollingContext {},
         configuration = configuration_create(history),
@@ -167,7 +167,7 @@ public flow main_run(args: Array<string>, mode: EntryMode) -> i32
         NativeInteraction.begin() => ();
         NativeInteraction.end() => ();
     };
-    return ((application_run(args, mode, "", TurnControl { stopped = false }) with input) with output) with interaction;
+    return ((application_run(args, mode, "", TurnControl { stopped = false, permission_denied = false }) with input) with output) with interaction;
 }
 
 public flow application_run(args: Array<string>, mode: EntryMode, host: string, control: TurnControl) -> i32
@@ -224,12 +224,12 @@ public flow application_run(args: Array<string>, mode: EntryMode, host: string, 
                 history,
                 attempts,
                 picker = ConsoleConversationPicker {},
-                conversation = conversation_create(history, attempts, guidance, jobs, output),
+                conversation = conversation_create(history, attempts, guidance, jobs, output, control),
             };
             // Bind factories in their original outer-to-inner order before composing.
-            let commands = bindings(history, attempts, HostCommandRunner {}, ConsoleCommandPreview {});
+            let commands = bindings(history, attempts, HostCommandRunner { control }, ConsoleCommandPreview {});
             let observations = service_bindings(history, ProjectFiles {}, guidance);
-            let changes = operations(ProjectMutationFiles {}, NativeChangeJournals {}, history, output);
+            let changes = operations(ProjectMutationFiles { control }, NativeChangeJournals {}, history, output);
             let folders = service_operations(
                 NativeRecentProjects {},
                 NativeProjectLaunch {},

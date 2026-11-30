@@ -282,9 +282,13 @@ public flow commands_service_run<
     dispatching(repository, attempt.id);
     preview.show(request);
     perform NativeInteraction.begin();
-    let output = runner.run(request);
+    let executed = runner.run(request);
     perform NativeInteraction.end();
-    let index = returned(repository, publication, attempt.id, "tool", entry.name, result_text(output), call);
+    let output = executed.unwrap_or(CommandOutput { exit_code = 126, stdout = "", stderr = nomo.domain.commands.ApprovalDeclined });
+    let index = match executed {
+        Some(_) => returned(repository, publication, attempt.id, "tool", entry.name, result_text(output), call),
+        None() => returned(repository, publication, attempt.id, "error", entry.name, nomo.domain.commands.ApprovalDeclined, call),
+    };
     complete_attempt(repository, publication, history, attempt.id);
     return CommandObservation {
         result_event = index,
@@ -313,8 +317,9 @@ public flow step<R ~ CommandRunner, V ~ CommandPreviewSink, W ~ ConversationWrit
     writer.append(session, "operation", "command", request_text(request), parent);
     preview.show(request);
     perform NativeInteraction.begin();
-    let output = runner.run(request);
+    let executed = runner.run(request);
     perform NativeInteraction.end();
-    writer.append(session, "operation_result", "command", step_result(output), parent);
+    let output = executed.unwrap_or(CommandOutput { exit_code = 126, stdout = "", stderr = nomo.domain.commands.ApprovalDeclined });
+    writer.append(session, if executed == None() { "error" } else { "operation_result" }, "command", step_result(output), parent);
     return output;
 }
