@@ -8,13 +8,23 @@ import nomo.adapters.storage.conversations.NativeHistory;
 import nomo.adapters.tui.bindings.run as bind_ui;
 import nomo.adapters.tui.controller.{ApplicationTask, WorkerTask, WorkbenchStore, Outcome, split_launch, run as run_ui};
 import nomo.application.workspace.ports.ProjectLaunchControl;
-import nomo.application.conversation.ports.{ConversationCatalog, ConversationReader, ConversationWriter};
+import nomo.application.conversation.ports.{TurnControl, ConversationCatalog, ConversationReader, ConversationWriter};
 import nomo.application.resources.{ProjectRoot, LaunchRoot};
 import std.effects.{Command, Fs, Clock, Terminal};
 import std.task.Async;
 import nomo.bootstrap.main.application_run;
 import nomo.domain.conversation.EntryMode;
 import nomo.domain.workspace.LaunchRequest;
+
+flow record_interruption(attempts: NativeAttempts, history: NativeHistory, session: string, notice: string) -> unit {
+    match attempts.interrupted(session, false) {
+        Some(attempt) => {
+            returned(attempts, history, attempt.id, "error", "operation", notice, attempt.input_event);
+            complete_attempt(attempts, history, history, attempt.id);
+        },
+        None() => { history.append(session, "error", "operation", notice, -1); },
+    }
+}
 
 public flow run(argv: Array<string>) -> i32 ![
     Command,
@@ -68,22 +78,19 @@ public flow run(argv: Array<string>) -> i32 ![
                         None() => (),
                     }
                 }
-                match attempts.interrupted(session, false) {
-                    Some(attempt) => {
-                        returned(attempts, history, attempt.id, "error", "operation", notice, attempt.input_event);
-                        complete_attempt(attempts, history, history, attempt.id);
-                    },
-                    None() => { history.append(session, "error", "operation", notice, -1); },
-                }
+                record_interruption(attempts, history, session, notice);
             }
         },
         None() => (),
     }
     let host = args.iter().position(item => item == "--gui-host").map(at => args.get(at + 1).unwrap()).unwrap_or("");
-    let application: ApplicationTask = () => application_run(arguments, EntryMode.Workbench, host);
-    let worker: WorkerTask = () => bind_ui(application, history);
+    let control = TurnControl { stopped = false };
+    let application: ApplicationTask = () => application_run(arguments, EntryMode.Workbench, host, control);
+    let worker: WorkerTask = () => bind_ui(application, history, (session: string) => {
+        record_interruption(NativeAttempts { host }, history, session, "You stopped this turn. Completed tool actions are recorded in Activity.");
+    });
     let store = NativeWorkbench {};
-    let outcome = run_ui(workspace, args, worker, store, history);
+    let outcome = run_ui(workspace, args, worker, store, history, nomo.adapters.filesystem.workspace.ProjectFiles {}, control);
     return match outcome {
         Outcome.Exited(code) => code,
         Outcome.Restart(model, session, remember) => {

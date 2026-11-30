@@ -13,7 +13,7 @@ import nomo.application.conversation.ports.{
     WorkspaceSnapshot,
     ResultPublication,
     ApplicationEvent,
-    ApplicationRequests,
+    ApplicationRequests, TurnControl,
     ApplicationEvents
 };
 import nomo.application.conversation.session.{ready, select, supported};
@@ -233,8 +233,9 @@ impl Application<
     Picker ~ ConversationPicker,
     Conversation ~ ConversationService
 > {
-    public flow run(self, options: Options, mode: EntryMode) -> i32
+    public flow run(self, options: Options, mode: EntryMode, control: TurnControl) -> i32
     ![
+        std.task.Async, std.effects.Clock, Error<std.runtime.time.TimeError>,
         ApplicationEvents,
         ApplicationRequests,
         Agentic,
@@ -581,7 +582,21 @@ impl Application<
                 }
                 commands_Command.Status => perform ApplicationEvents.show(ApplicationEvent.Status(history.load(selected.id))),
                 commands_Command.Ask(value) => {
-                    self.conversation.ask(selected.id, value, options.check);
+                    if mode == EntryMode.Workbench {
+                        let session = selected.id;
+                        let conversation = self.conversation;
+                        let check = options.check;
+                        let finished = std.task.race<bool, std.runtime.time.TimeError>([
+                            () => { conversation.ask(session, value, check); return true; },
+                            () => {
+                                while !control.requested() { std.runtime.time.sleep(std.runtime.time.Duration.from_millis(100)); }
+                                return false;
+                            }
+                        ]);
+                        if !finished { perform ApplicationEvents.show(ApplicationEvent.TurnInterrupted(session)); }
+                    } else {
+                        self.conversation.ask(selected.id, value, options.check);
+                    }
                 }
             }
         }

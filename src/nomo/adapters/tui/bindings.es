@@ -37,7 +37,7 @@ flow request_error(event: ApplicationEvent) -> Option<string> {
     };
 }
 
-public flow run<W ~ ConversationWriter>(body: ApplicationTask, history: W) -> i32 ![
+public flow run<W ~ ConversationWriter>(body: ApplicationTask, history: W, interrupted: (string) -> unit ![Memory, Error<StorageError>, Error<MemoryConflict>, Error<BudgetExceeded>]) -> i32 ![
     WorkerInbox,
     Command,
     Async,
@@ -64,12 +64,22 @@ public flow run<W ~ ConversationWriter>(body: ApplicationTask, history: W) -> i3
     var session = "";
     let output: ![ApplicationEvents => Console, WorkerInbox, Memory, Error<StorageError>, Error<MemoryConflict>, Error<BudgetExceeded>, Error<std.io.IOError>] = handler {
         ApplicationEvents.show(event) => match event {
+            ApplicationEvent.TurnInterrupted(id) => interrupted(id),
             ApplicationEvent.Workbench(frame) => {
                 session = frame.session;
                 perform WorkerInbox.publish(Event.Workspace(frame))
             },
             _ => {
-                show(event);
+                match event {
+                    ApplicationEvent.Git(result) => {
+                        if result.stdout != "" { std.io.println(result.stdout); }
+                        if result.stderr != "" { std.io.println(result.stderr); }
+                        if result.exit_code == 0 && result.stdout == "" && result.stderr == "" {
+                            std.io.println("Git completed with no output.");
+                        }
+                    },
+                    _ => show(event),
+                }
                 match request_error(event) {
                     Some(message) => {
                         if session != "" { history.append(session, "error", "operation", message, -1); }

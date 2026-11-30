@@ -284,6 +284,7 @@ public type WorkspaceSnapshot = {
 
 public enum ApplicationEvent {
     Workbench(WorkspaceSnapshot),
+    TurnInterrupted(string),
     Message(string),
     Help,
     Welcome,
@@ -315,6 +316,14 @@ public enum ApplicationEvent {
     Resolved(ExecutionAttempt, string),
     Config(ConfigurationStatus),
     Check(CheckOutcome)
+}
+
+// The UI and the active generation share this agent by identity within one Host.
+public agent TurnControl = { stopped: bool };
+
+impl TurnControl {
+    public flow set(var self, stopped: bool) -> unit { self.stopped = stopped; }
+    public flow requested(self) -> bool { return self.stopped; }
 }
 
 public effect ApplicationRequests {

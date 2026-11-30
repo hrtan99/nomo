@@ -83,7 +83,7 @@ class Terminal:
                 model = environment.get('NOMO_MODEL_NAME', 'MiniMax-M3.1-Flash')
                 url = environment.get('NOMO_MODEL_BASE_URL', 'https://api.minimax.cn/v1')
                 args = [*args, '--gui-settings', '--gui-model', model, '--gui-service', url,
-                        '--gui-models', environment.get('NOMO_MODEL_CHOICES', '')]
+                        '--gui-models', environment.get('NOMO_MODEL_CHOICES', ''), '--gui-host', name]
                 environment.update(ETAS_HOST_MODEL_NAME=model, ETAS_HOST_MODEL_BASE_URL=url,
                                    ETAS_HOST_MODEL_API_KEY=environment.get('MINIMAX_API_KEY', 'synthetic-unused'),
                                    ETAS_HOST_MODEL_ALLOW_PRIVATE=environment.get('NOMO_MODEL_ALLOW_PRIVATE', 'false'))
@@ -317,7 +317,8 @@ def live():
         ui.command('yes', '[JOB    ]')
         ui.wait('READY', at)
         at = ui.send('/resume\r')
-        ui.wait('Conversation number or ID', at)
+        ui.wait('? Conversation number or ID', at)
+        ui.wait('▏ Your answer…', at)
         ui.command('1')
         at = ui.send('\x1b[200~' + PROMPT + '\x1b[201~')
         ui.wait('请只回复测试确认。', at)
@@ -355,6 +356,88 @@ def live():
         record('restored', restored.finish())
     finally: restored.close()
     record('requests', {'local_provider': len(server.requests), 'external_provider': 0})
+
+
+def conversation_controls():
+    class InterruptibleModel(Model):
+        def do_POST(self):
+            try:
+                super().do_POST()
+            except (BrokenPipeError, ConnectionResetError):
+                # Stopping the turn also closes its in-flight HTTP connection.
+                pass
+
+    server = ThreadingHTTPServer(('127.0.0.1', 0), InterruptibleModel)
+    server.requests = []
+    server.response_gate = threading.Event()
+    server.answer = 'Reply from the local fixture.'
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    environment = {'NOMO_MODEL_BASE_URL': f'http://127.0.0.1:{server.server_port}/v1',
+                   'NOMO_MODEL_ALLOW_PRIVATE': 'true', 'MINIMAX_API_KEY': 'synthetic'}
+    ui = Terminal('conversation-controls', 'live', ['--workspace', '/project'], environment)
+    try:
+        ui.wait('READY')
+        at = ui.send('Read @no\t')
+        ui.wait('Mention a project file', at)
+        ui.wait('note.txt', at)
+        at = ui.send(b'\r')
+        ui.wait('Read @note.txt ▏', at)
+        ui.send(b'\x15')
+        at = ui.send('/res')
+        ui.wait('Tab complete', at)
+        at = ui.send(b'\t')
+        ui.wait('/resume ▏', at)
+        ui.send(b'\x15')
+        at = ui.send('First request\r')
+        ui.wait('Thinking…', at)
+        at = ui.send('Follow-up request\r')
+        ui.wait('Queued 1', at)
+        at = ui.send(b'\x1b[A')
+        ui.wait('Follow-up request▏', at)
+        at = ui.send(b'\r')
+        ui.wait('Queued 1', at)
+        at = ui.send('My draft')
+        ui.wait('My draft▏', at)
+        server.response_gate.set()
+        deadline = time.monotonic() + 20
+        while len(server.requests) < 2 and time.monotonic() < deadline:
+            ui.pump()
+        assert len(server.requests) == 2
+        ui.wait('READY', at)
+        assert 'Follow-up request' in json.dumps(server.requests[1])
+        assert 'My draft' not in json.dumps(server.requests)
+        at = ui.send(b'\x1b[A')
+        ui.wait('Follow-up request▏', at)
+        at = ui.send(b'\x1b[A')
+        ui.wait('First request▏', at)
+        at = ui.send(b'\x1b[B\x1b[B')
+        ui.wait('My draft▏', at)
+        ui.send(b'\x03')  # clear just the draft
+        server.response_gate.clear()
+        at = ui.send('Interrupt this turn\r')
+        ui.wait('Thinking…', at)
+        deadline = time.monotonic() + 10
+        while len(server.requests) < 3 and time.monotonic() < deadline:
+            ui.pump()
+        assert len(server.requests) == 3
+        at = ui.send('Held follow-up\r')
+        ui.wait('Queued 1', at)
+        at = ui.send(b'\x1b')
+        ui.wait('You stopped this turn.', at, timeout=12)
+        ui.wait('READY', at)
+        ui.wait('Held 1', at)
+        assert len(server.requests) == 3
+        server.response_gate.set()
+        at = ui.send(b'\x1b[A')
+        ui.wait('Held follow-up▏', at)
+        ui.command('', 'Reply from the local fixture.')
+        assert len(server.requests) == 4
+        ui.send(b'\x11')
+        record('conversation-controls', dict(ui.finish(), local_requests=4, external_requests=0))
+    finally:
+        server.response_gate.set()
+        ui.close()
+        server.shutdown()
 
 
 def busy():
@@ -691,6 +774,11 @@ def approvals():
     OUT = evidence = Path(tempfile.mkdtemp(prefix='nomo-gui-approval-'))
     project = evidence / 'project'
     project.mkdir()
+    subprocess.run(['git', 'init', '-q', str(project)], check=True)
+    note = project / 'note.txt'
+    note.write_text('Original line\n')
+    subprocess.run(['git', '-C', str(project), 'add', 'note.txt'], check=True)
+    note.write_text('Revised line\n')
     print(f'Evidence: {evidence}', flush=True)
     server = ThreadingHTTPServer(('127.0.0.1', 0), Model)
     server.requests = []
@@ -708,7 +796,10 @@ def approvals():
     }, command=[str(root / 'gui/run'), str(project), '--id', 'native-975'], cwd=root)
 
     def decline(at):
-        ui.wait('Type `yes` to approve:', at)
+        # Both native messages must land above the saved answer cursor and
+        # restore it before canonical terminal input echoes the user's answer.
+        ui.wait('\x1b8\x1b[1AType `yes` to approve:\x1b8', at)
+        assert b'\x1b8\x1b[2APermission required:' in ui.data[at:]
         at = ui.send('no\r')
         ui.wait('Approval declined.', at)
         ui.wait('READY', at)
@@ -733,6 +824,9 @@ def approvals():
         at = ui.send('/exec ["/bin/sh","-c","exit 7"]\r')
         ui.wait('Type `yes` to approve:', at)
         ui.command('yes', 'Command exited with code 7.')
+        at = ui.send('/diff\r')
+        ui.wait('Type `yes` to approve:', at)
+        ui.command('yes', '+Revised line')
         ui.command('Please reply.', 'Conversation still active.')
         assert [r['model'] for r in server.requests] == ['model-a', 'model-a']
         assert b'analysis::' not in ui.data and b'\x1b[?1049l' not in ui.data
@@ -930,7 +1024,7 @@ def session_latency():
 
 def inside(mode):
     try:
-        {'latency': session_latency, 'drag': drag, 'demo': demo, 'live': live, 'recovery': recovery, 'models': models, 'smoke': smoke, 'tool': tool, 'busy': busy, 'startup': startup_inside}[mode]()
+        {'controls': conversation_controls, 'latency': session_latency, 'drag': drag, 'demo': demo, 'live': live, 'recovery': recovery, 'models': models, 'smoke': smoke, 'tool': tool, 'busy': busy, 'startup': startup_inside}[mode]()
     finally:
         record('resources', {name: (Path('/sys/fs/cgroup') / name).read_text()
                             for name in ['memory.max', 'memory.peak', 'memory.events']})

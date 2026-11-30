@@ -54,11 +54,12 @@ exec 3> >(awk -W interactive -v live="$application_live" -v dir="$application_di
         }
         if (live && /^Etas approval requested: /) {
             gsub(/[[:cntrl:]]/, " ")
-            printf "\0338%s", $0
+            sub(/^Etas approval requested: local static policy requires approval for /, "Permission required: ")
+            printf "\0338\033[2A%s\0338", $0
             fflush(); next
         }
         if (live && $0 == "Type `yes` to approve:") {
-            printf "\0338\033[1B%s ", $0
+            printf "\0338\033[1A%s\0338", $0
             fflush(); next
         }
         if (live && /^error\[[^]]+\]:/) {

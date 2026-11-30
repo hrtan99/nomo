@@ -1117,18 +1117,23 @@ public flow approval_panel(rows: Array<string>, first: usize, capacity: usize, s
     let x = if wide { reading_left(size) } else { 1 };
     let width = if wide { reading_width(size) } else { size.columns };
     let visible = rows.iter().skip(first).take(capacity).collect();
-    let bottom = if size.rows > 3 { size.rows - 2 } else { 1 };
-    let top = if bottom > visible.len() + 2 { bottom - visible.len() - 2 } else { 1 };
+    // The saved cursor belongs to the answer field. The Host relay writes its
+    // reason and instructions on the two rows above that field.
+    let answer = if size.rows > 3 { size.rows - 2 } else { size.rows };
+    let top = if answer > visible.len() + 3 { answer - visible.len() - 3 } else { 1 };
     var painter = Painter { palette = colors, text = TextBuilder.new(), rows = Map.new() };
-    painter.fill(x, top, width, size.rows - top + 1, colors.panel);
-    painter.put(x, top, clipped("Approval requested", width), colors.accent, colors.panel, true);
+    painter.fill(x, top, width, answer - top + 1, "49");
+    painter.put(x, top, clipped("Approval requested", width), colors.accent, "49", true);
     for (index, line) in visible.iter().enumerate() {
-        painter.put(x, top + 1 + index, line, colors.ink, colors.panel);
+        painter.put(x, top + 1 + index, line, colors.ink);
     }
     if first + visible.len() < rows.len() {
-        painter.put(x, bottom, clipped("Enter for more   Esc to answer", width), colors.accent, colors.panel);
+        painter.put(x, answer, clipped("Enter for more   Esc to answer", width), colors.accent);
+    } else {
+        painter.put(x, answer, fitted(" › ", width), colors.ink, colors.panel);
     }
-    return painter.finish().ansi + escape() + from_usize(bottom) + ";" + from_usize(x) + "H\u{1b}[0m\u{1b}7";
+    return painter.finish().ansi + escape() + from_usize(answer) + ";" + from_usize(x + 3)
+        + "H\u{1b}[0m\u{1b}7";
 }
 
 type ChatRow = { id: RowId, text: string, indent: usize, speaker: bool, role: string };
@@ -1329,10 +1334,10 @@ flow picker_view(input: Painter, desk: Desk, x: usize, top: usize, width: usize,
     let recovery = desk.picker == Picker.Recovery;
     let model = desk.picker == Picker.Models || desk.picker == Picker.ModelName;
     let custom = desk.picker == Picker.ModelName;
-    let title = if model { "Choose model" } else if recovery { "Recover previous turn" } else if folder { "Open folder" }
+    let title = if desk.picker == Picker.Files { "Mention a project file" } else if model { "Choose model" } else if recovery { "Recover previous turn" } else if folder { "Open folder" }
         else if desk.picker == Picker.Projects { "Choose project" } else { "Choose session" };
     painter.put(x, top, title, colors.ink, "49", true);
-    let inset: usize = if recovery || model { 6 } else { 2 };
+    let inset: usize = if recovery || model || desk.picker == Picker.Files { 6 } else { 2 };
     if model {
         painter.put(x, top + 1, clipped(desk.service, width), colors.secondary);
         painter.put(x, top + 2, clipped("Current: " + desk.model, width), colors.jade);
@@ -1340,6 +1345,12 @@ flow picker_view(input: Painter, desk: Desk, x: usize, top: usize, width: usize,
         if !custom {
             painter = folder_editor(painter, "Filter: " + desk.path, x, top + 4, width);
         }
+    }
+    if desk.picker == Picker.Files {
+        painter.put(x, top + 1, clipped(desk.directory, width), colors.secondary);
+        painter = folder_editor(painter, "Filter: " + desk.path, x, top + 3, width);
+        if desk.file_error != "" { painter.put(x, top + 2, clipped(desk.file_error, width), colors.failed); }
+        else if choices(desk).is_empty() { painter.put(x, top + inset, "No matching files", colors.quiet); }
     }
     if recovery {
         painter.put(x, top + 1, clipped("The previous model turn has no saved completion.", width), colors.secondary);
@@ -1383,7 +1394,7 @@ public flow conversation(
     status: string,
     scroll: usize,
     palette: Palette,
-    transcript_cache: Option<TranscriptCache> = None()
+    transcript_cache: Option<TranscriptCache> = None(), completion: usize = 0
 ) -> Frame {
     if size.columns < 64 || size.rows < 18 {
         return compact(state, desk, size, "nomo", palette).background;
@@ -1428,14 +1439,16 @@ public flow conversation(
         let color = row_color(row, activity, palette);
         painter.put(x + row.indent, top + index, row.text, color, row_surface(row, palette), row.speaker);
     }
-    painter.horizontal(x, size.rows - 4, width, palette.rule);
+    painter = composer_guide(painter, desk, size, left, right, status, completion);
     let label = if std.text.starts_with(status, "READY") && !desk.unresolved.is_empty() {
         "RECOVERY REQUIRED  ·  Ctrl+R"
     } else { status };
     painter = input_status(painter, desk, size, label);
     painter = composer(painter, size, left, right, status, state.demo);
     painter = footer(painter, size, if state.demo { "Tab switch view   Drag to copy" }
-        else { "Enter send   Drag to copy   Tab switch view" }, if state.demo { "q quit" } else { "Ctrl+Q quit" });
+        else if std.text.starts_with(status, "INPUT REQUESTED") { "Enter answer   Drag to copy" }
+        else if std.text.contains(status, "Thinking") { "Enter queue   ↑ edit queued   Esc stop   Drag to copy" }
+        else { "Enter send   / commands   @ files   Drag to copy" }, if state.demo { "q quit" } else { "Ctrl+Q quit" });
     let view = Viewport { rows, start, count = end - start, x, activity, palette };
     let frame = painter.finish();
     return frame { surface, body = Some(view) };
@@ -1475,7 +1488,7 @@ public flow point(desk: Desk, size: Size, x: usize, y: usize, ready: bool) -> (D
             if y == size.rows - 2 { return navigate(desk, KeyCode.Enter, false, ready); }
             return (desk, Action.Handled);
         }
-        let inset: usize = if desk.picker == Picker.Models || desk.picker == Picker.Recovery { 6 } else { 2 };
+        let inset: usize = if desk.picker == Picker.Models || desk.picker == Picker.Recovery || desk.picker == Picker.Files { 6 } else { 2 };
         let count = size.rows - 6 - inset - 2;
         let first = if desk.cursor >= count { desk.cursor + 1 - count } else { 0 };
         if y >= 5 + inset && y < 5 + inset + count {
@@ -1518,12 +1531,15 @@ flow input_status(input: Painter, desk: Desk, size: Size, status: string) -> Pai
     var painter = input;
     let palette = painter.palette;
     let width = reading_width(size);
+    let answering = std.text.starts_with(status, "INPUT REQUESTED");
     let color = if std.text.starts_with(status, "READY") { palette.jade }
-        else if std.text.starts_with(status, "RECOVERY") || status == "INPUT REQUESTED" { palette.blocked }
+        else if std.text.starts_with(status, "RECOVERY") || answering { palette.blocked }
         else { palette.accent };
     let control = if desk.pane == Pane.Chat { model_width(size) } else { 0 };
     let x = reading_left(size);
-    painter.put(x, size.rows - 3, fitted("  " + status, width - control), color, palette.panel);
+    let caption = if answering { "? " + std.text.strip_prefix(status, "INPUT REQUESTED  ·  ").unwrap_or("Your answer is needed") }
+        else { "  " + status };
+    painter.put(x, size.rows - 3, fitted(caption, width - control), color, if answering { "49" } else { palette.panel });
     if control > 0 {
         let hint = if control >= 29 { " ▾ Ctrl+P" } else { " ▾" };
         painter.put(x + width - control, size.rows - 3,
@@ -1536,6 +1552,28 @@ public flow progress(desk: Desk, size: Size, status: string, palette: Palette) -
     if size.columns < 64 || size.rows < 18 { return Frame.empty(); }
     let painter = Painter { palette, text = TextBuilder.new(), rows = Map.new() };
     return input_status(painter, desk, size, status).finish();
+}
+
+flow composer_guide(input: Painter, desk: Desk, size: Size, left: string, right: string, status: string, selection: usize) -> Painter {
+    var painter = input;
+    let x = reading_left(size);
+    let width = reading_width(size);
+    let matches = if std.text.starts_with(status, "READY") { nomo.adapters.tui.workspace.completions(left, right) } else { [] };
+    if matches.is_empty() && !desk.queued.is_empty() {
+        let verb = if desk.queue_paused { "Held" } else { "Queued" };
+        let first = plain(replace(desk.queued.get(0).unwrap(), "\n", " "));
+        painter.put(x, size.rows - 4, fitted(verb + " " + from_usize(desk.queued.len()) + "   ↑ edit   " + first, width),
+            painter.palette.accent, painter.palette.panel);
+    } else if matches.is_empty() {
+        painter.horizontal(x, size.rows - 4, width, painter.palette.rule);
+    } else {
+        let index = selection % matches.len();
+        let name = matches.get(index).unwrap();
+        let count = from_usize(index + 1) + "/" + from_usize(matches.len());
+        painter.put(x, size.rows - 4, fitted("› " + name + "   " + count + "   ↑↓ choose   Tab complete", width),
+            painter.palette.accent, painter.palette.panel);
+    }
+    return painter;
 }
 
 flow composer(
@@ -1560,6 +1598,8 @@ flow composer(
     };
     let draft = if demo {
         "./gui/run PATH  ·  open a live workspace"
+    } else if left == "" && right == "" && std.text.starts_with(status, "INPUT REQUESTED") {
+        "▏ Your answer…"
     } else if left == "" && right == "" && std.text.starts_with(status, "READY") {
         "▏ Message Nomo…"
     } else {
@@ -1571,7 +1611,7 @@ flow composer(
 }
 
 public flow editor(
-    desk: Desk, size: Size, left: string, right: string, status: string, palette: Palette
+    desk: Desk, size: Size, left: string, right: string, status: string, palette: Palette, completion: usize = 0, clear_guide: bool = false
 ) -> Frame {
     if size.columns < 64 || size.rows < 18 {
         return Frame.empty();
@@ -1581,6 +1621,9 @@ public flow editor(
         let x = reading_left(size);
         painter = folder_editor(painter, desk.path, x, if desk.picker == Picker.ModelName { 12 } else { 8 }, reading_width(size));
     } else if desk.picker == Picker.Closed {
+        if clear_guide || std.text.starts_with(left, "/") {
+            painter = composer_guide(painter, desk, size, left, right, status, completion);
+        }
         painter = composer(painter, size, left, right, status, false);
     }
     return painter.finish();

@@ -60,8 +60,8 @@ public type Snapshot = {
 };
 
 public enum Pane { Chat, Activity, Graph }
-public enum Picker { Closed, Projects, Sessions, Folder, Recovery, Models, ModelName }
-public enum Action { Pass, Handled, Open(string), Resume(string), Resolve(string), Model(string), NewChat }
+public enum Picker { Closed, Projects, Sessions, Folder, Recovery, Models, ModelName, Files }
+public enum Action { Pass, Handled, Open(string), Resume(string), Resolve(string), Model(string), BrowseFiles(string), InsertFile(string), NewChat }
 
 public type Desk = {
     earlier: i64,
@@ -71,6 +71,8 @@ public type Desk = {
     sessions: Array<Choice>,
     unresolved: Array<Choice>,
     turns: Array<Turn>,
+    queued: Array<string>,
+    queue_paused: bool,
     pending: string,
     pending_at: Option<i128>,
     utc_offset: i128,
@@ -80,14 +82,17 @@ public type Desk = {
     path: string,
     model: string,
     service: string,
+    directory: string,
+    file_error: string,
+    files: Array<Choice>,
     models: Array<string>
 };
 
 public flow empty() -> Desk {
     return Desk {
-        earlier = 0, session = "", title = "", projects = [], sessions = [], unresolved = [], turns = [], pending = "", pending_at = None(), utc_offset = 0,
+        earlier = 0, session = "", title = "", projects = [], sessions = [], unresolved = [], turns = [], queued = [], queue_paused = false, pending = "", pending_at = None(), utc_offset = 0,
         pane = Pane.Chat, picker = Picker.Closed, cursor = 0, path = "",
-        model = "demo model", service = "Offline demo", models = ["demo model"]
+        directory = ".", file_error = "", files = [], model = "demo model", service = "Offline demo", models = ["demo model"]
     };
 }
 
@@ -149,6 +154,10 @@ public flow choices(desk: Desk) -> Array<Choice> {
             }).collect()
             .push(Choice { id = "", title = "+ Enter another model ID" });
     }
+    if desk.picker == Picker.Files {
+        let query = ascii_lowercase(desk.path);
+        return desk.files.retain(item => contains(ascii_lowercase(item.title), query));
+    }
     if desk.picker == Picker.Recovery {
         return desk.unresolved;
     }
@@ -157,6 +166,16 @@ public flow choices(desk: Desk) -> Array<Choice> {
         return [Choice { id = "", title = "+ Open folder by path" }].extend(rows);
     }
     return [Choice { id = "", title = "+ New conversation" }].extend(desk.sessions);
+}
+
+public flow completions(left: string, right: string) -> Array<string> {
+    if right != "" || !std.text.starts_with(left, "/") || contains(left, " ") || !single_line(left) { return []; }
+    let commands = ["/model", "/help", "/resume", "/new", "/open", "/diff", "/history", "/fork", "/compact",
+        "/status", "/sessions", "/rename", "/projects", "/git", "/read", "/tree", "/glob", "/search", "/edits",
+        "/undo", "/rollback", "/recover", "/check", "/config", "/exec", "/spawn", "/jobs", "/poll", "/send",
+        "/close-input", "/stop", "/job-output", "/archived-output", "/terminal", "/runs", "/resolve-run",
+        "/export", "/import", "/copies", "/resume-copy", "/discard-copy", "/page", "/events", "/prompt", "/quit", "/exit"];
+    return commands.retain(name => std.text.starts_with(name, left));
 }
 
 public flow single_line(value: string) -> bool {
@@ -184,7 +203,7 @@ public flow navigate(desk: Desk, key: KeyCode, ctrl: bool, ready: bool) -> (Desk
             return (desk { picker = Picker.Closed }, Action.Handled);
         }
         let field = desk.picker == Picker.Folder || desk.picker == Picker.ModelName;
-        if field || desk.picker == Picker.Models {
+        if field || desk.picker == Picker.Models || desk.picker == Picker.Files {
             match key {
                 KeyCode.Enter => {
                     let path = trim(desk.path);
@@ -221,7 +240,11 @@ public flow navigate(desk: Desk, key: KeyCode, ctrl: bool, ready: bool) -> (Desk
             return (desk { cursor = desk.cursor + 1 }, Action.Handled);
         }
         if key == KeyCode.Enter {
-            let item = items.get(desk.cursor).unwrap();
+            let item = match items.get(desk.cursor) { Some(value) => value, None() => { return (desk, Action.Handled); } };
+            if desk.picker == Picker.Files {
+                if std.text.ends_with(item.id, "/") { return (desk, Action.BrowseFiles(std.text.strip_suffix(item.id, "/").unwrap())); }
+                return (desk { picker = Picker.Closed }, Action.InsertFile(item.id));
+            }
             if desk.picker == Picker.Projects && desk.cursor == 0 {
                 return (desk { picker = Picker.Folder }, Action.Handled);
             }

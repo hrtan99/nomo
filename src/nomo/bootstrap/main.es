@@ -53,7 +53,7 @@ import nomo.adapters.storage.journals.{NativeAttempts, NativeChangeJournals};
 import nomo.adapters.storage.migration.NativeStateWriter;
 import nomo.adapters.storage.workspace.{NativeConfigurationCache, NativeRecentProjects};
 import nomo.application.conversation.interactive.Application;
-import nomo.application.conversation.ports.{ApplicationRequests, ApplicationEvents, ConversationReader, ConversationWriter, GenerationReservation, ResultPublication};
+import nomo.application.conversation.ports.{TurnControl, ApplicationRequests, ApplicationEvents, ConversationReader, ConversationWriter, GenerationReservation, ResultPublication};
 import nomo.application.conversation.session.Conversation;
 import nomo.application.editing.changes.operations;
 import nomo.application.execution.commands.bindings;
@@ -167,10 +167,10 @@ public flow main_run(args: Array<string>, mode: EntryMode) -> i32
         NativeInteraction.begin() => ();
         NativeInteraction.end() => ();
     };
-    return ((application_run(args, mode) with input) with output) with interaction;
+    return ((application_run(args, mode, "", TurnControl { stopped = false }) with input) with output) with interaction;
 }
 
-public flow application_run(args: Array<string>, mode: EntryMode, host: string = "") -> i32
+public flow application_run(args: Array<string>, mode: EntryMode, host: string, control: TurnControl) -> i32
 ![
     NativeInteraction,
     ApplicationRequests,
@@ -255,7 +255,7 @@ public flow application_run(args: Array<string>, mode: EntryMode, host: string =
                     (
                         (
                             (
-                                (application.run(options_parse(args), mode) with jobs_handler)
+                                (application.run(options_parse(args), mode, control) with jobs_handler)
                                 with archives
                             ) with folders
                         ) with changes

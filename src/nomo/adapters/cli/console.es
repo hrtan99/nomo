@@ -53,10 +53,11 @@ flow json<T>(tag: string, value: T, conversion: string, encoding: string) -> uni
 public flow show(event: ApplicationEvent) -> unit ![Console, Error<IOError>] {
     match event {
         ApplicationEvent.Message(line) => println(line),
+        ApplicationEvent.TurnInterrupted(_) => println("You stopped this turn."),
         ApplicationEvent.Workbench(_) => (),
         ApplicationEvent.Help => {
             println("Projects: /projects, /open [FOLDER_OR_NUMBER]. Project selection is native; the launcher attaches that folder's execution endpoint and keeps the current endpoint running.");
-            println("Git: /git status, diff [--staged] [JSON_PATHS], log [COUNT], branches, init, branch NAME, switch NAME, commit JSON. Commit JSON contains message and paths.");
+            println("Git: /diff [--staged] [JSON_PATHS], /git status, diff [--staged] [JSON_PATHS], log [COUNT], branches, init, branch NAME, switch NAME, commit JSON. Commit JSON contains message and paths.");
             println("Ask about the project; native tools provide recursive/glob discovery, literal/regex search, file reads, approved editing and Git operations.");
             println("Terminal: /exec JSON_ARGV, /spawn JSON_ARGV, /jobs, /poll JOB [MAX_BYTES], /send JOB JSON_STRING, /close-input JOB, /stop JOB, /job-output JOB. /jobs also lists migrated workspace jobs with [OLD JOB]; /archived-output JOB [PART] reads their retained raw output and next_part. /poll waits for output or termination. Saved job phases are historical observations; current Host handles are not durable across process restart.");
             println("PTY: /terminal start JSON_ARGV, /terminal list, /terminal read ID [OFFSET [MAX_BYTES]], /terminal output ID [OFFSET [MAX_BYTES]], /terminal write ID JSON_STRING, /terminal resize ID COLS ROWS, /terminal stop ID. One merged output stream is retained by a sole collector. read/output use independent archive offsets. Writes add no newline; an explicit control byte is child input. Ctrl-C cancels Nomo rather than automatically forwarding to the child. A fresh Host can read history but cannot reconnect a saved PTY.");

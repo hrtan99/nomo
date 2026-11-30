@@ -5,10 +5,11 @@ import nomo.adapters.tui.state.{Agent, Dashboard, Status};
 import nomo.adapters.tui.workspace.{Desk, Pane, Picker, Action, navigate, receive, single_line};
 import nomo.adapters.tui.theme.{AutoTheme, Palette, palette};
 import nomo.adapters.tui.view.{Frame, Scene, Screen, Size, TranscriptCache, animate, compose};
-import nomo.application.conversation.ports.{ApplicationEvent, ApplicationEvents, ApplicationRequests, TranscriptReader, TranscriptPageSize, WorkspaceSnapshot};
+import nomo.application.conversation.ports.{ApplicationEvent, ApplicationEvents, ApplicationRequests, TurnControl, TranscriptReader, TranscriptPageSize, WorkspaceSnapshot};
 import nomo.domain.commands.Command as Request;
 import nomo.adapters.cli.input.command as parse_command;
 import nomo.application.scope.NativeInteraction;
+import nomo.application.workspace.ports.ProjectFileSource;
 import nomo.application.resources.{ProjectRoot, LaunchRoot};
 import std.effects.{Command, Fs, Terminal};
 import std.task.Async;
@@ -75,6 +76,8 @@ public type Draft = {
     right: string,
 };
 public spec WorkbenchStore {
+    flow queued(self, session: string) -> Array<string> ![Memory, Error<StorageError>];
+    flow save_queue(self, session: string, messages: Array<string>) -> unit ![Memory, Error<StorageError>, Error<MemoryConflict>];
     flow model(self, session: string, service: string) -> Option<string> ![Memory, Error<StorageError>];
     flow set_model(self, session: string, service: string, model: string) -> unit ![Memory, Error<StorageError>, Error<MemoryConflict>];
     flow load(self, key: string) -> Option<Draft> ![Memory, Error<StorageError>];
@@ -148,12 +151,17 @@ enum InputMode {
     Running,
     Ended
 }
-enum Progress { Idle, Thinking(Instant), Working(Instant), Opening(string, Instant), Complete(Duration) }
+enum Progress { Idle, Thinking(Instant), Stopping, Working(Instant), Opening(string, Instant), Complete(Duration) }
+type Recall = { original: Draft, prompts: Array<string>, earlier: i64, position: usize };
+
 type Session = {
     dashboard: Dashboard,
     lines: Array<string>,
     partial: string,
     draft: Draft,
+    message_draft: Option<Draft>,
+    recall: Option<Recall>,
+    completion: usize,
     input: InputMode,
     exit: Option<i32>,
     scroll: usize,
@@ -205,7 +213,7 @@ flow initial(project: string, args: Array<string>, draft: Draft) -> Session {
         },
         lines = [],
         partial = "",
-        draft,
+        draft, message_draft = None(), recall = None(), completion = 0,
         input = InputMode.Starting,
         exit = None(),
         scroll = 0,
@@ -234,10 +242,15 @@ flow status(state: Session, tick: usize) -> string {
         let frames = ["◐", "◓", "◑", "◒"];
         let text = match state.progress {
             Progress.Thinking(start) => "Thinking…  ·  " + nomo.adapters.tui.workspace.duration_text(elapsed(start)),
+            Progress.Stopping => "Stopping…",
             Progress.Working(start) => "Working…  ·  " + nomo.adapters.tui.workspace.duration_text(elapsed(start)),
             _ => label(state.input),
         };
         return frames.get(tick / 3 % frames.len()).unwrap() + " " + text;
+    }
+    if state.input == InputMode.Reply {
+        let question = std.text.trim(state.partial);
+        return if question == "" { "INPUT REQUESTED" } else { "INPUT REQUESTED  ·  " + question };
     }
     return label(state.input) + match state.progress {
         Progress.Complete(value) => "  ·  Completed in " + nomo.adapters.tui.workspace.duration_text(value),
@@ -318,14 +331,17 @@ flow events(state: Session, incoming: Array<Event>) -> Session {
                     messages = frame.messages.iter().map(turn).collect(),
                 });
                 let failed = !frame.reset && frame.messages.iter().last().map(item => item.message.role == "error").unwrap_or(false);
-                next = next { desk = if failed { desk { pane = Pane.Chat } } else { desk },
+                next = next { desk = if failed { desk { pane = Pane.Chat, queue_paused = true } } else { desk },
                     scroll = if frame.reset || failed { 0 } else { next.scroll },
                     progress = if failed { Progress.Idle } else { next.progress },
                     dashboard = next.dashboard { title = frame.title } };
             },
             Event.Output(text) => { next = append_output(next, text); },
             Event.Ready => { next = observed(finished(next), InputMode.Prompt); },
-            Event.Reply => { next = observed(next, InputMode.Reply); },
+            Event.Reply => {
+                next = observed(next { message_draft = Some(next.draft), draft = Draft { left = "", right = "" },
+                    recall = None(), completion = 0, scroll = 0 }, InputMode.Reply);
+            },
             Event.Completed(code) => { next = observed(next { exit = Some(code) }, InputMode.Ended); },
         }
     }
@@ -346,10 +362,38 @@ flow following(text: string) -> (string, string) {
     };
 }
 
+// Read older pages only when the user navigates past the loaded transcript.
+flow recall<R ~ TranscriptReader>(state: Session, history: R, older: bool) -> Session {
+    if !older && state.recall == None() { return state; }
+    var cursor = match state.recall {
+        Some(current) => current,
+        None() => Recall { original = state.draft, earlier = state.desk.earlier, position = 0,
+            prompts = state.desk.turns.iter().filter(turn => turn.role == "user").map(turn => turn.text).collect().reverse() },
+    };
+    if older {
+        while cursor.position == cursor.prompts.len() && cursor.earlier > 0 {
+            let page = history.transcript(state.desk.session, 0, cursor.earlier, Some(TranscriptPageSize));
+            let prompts = page.messages.iter().filter(item => item.message.role == "user").map(item => item.message.text).collect();
+            cursor = cursor { earlier = page.earlier, prompts = cursor.prompts.extend(prompts.reverse()) };
+        }
+        if cursor.position == cursor.prompts.len() { return state { recall = Some(cursor) }; }
+        cursor = cursor { position = cursor.position + 1 };
+    } else {
+        if cursor.position <= 1 { return state { recall = None(), draft = cursor.original }; }
+        cursor = cursor { position = cursor.position - 1 };
+    }
+    return state { recall = Some(cursor), draft = Draft { left = cursor.prompts.get(cursor.position - 1).unwrap(), right = "" } };
+}
+
 flow send(state: Session) -> (Session, Option<Request>) {
     let text = state.draft.left + state.draft.right;
     if text == "" && state.input == InputMode.Prompt {
         return (state, None());
+    }
+    if state.input == InputMode.Running && match state.progress { Progress.Thinking(_) => true, _ => false }
+        && std.text.trim(text) != "" && !starts_with(text, "/") {
+        return (state { desk = state.desk { queued = state.desk.queued.push(text), queue_paused = !state.desk.queued.is_empty() && state.desk.queue_paused },
+            draft = Draft { left = "", right = "" } }, None());
     }
     if state.input == InputMode.Starting || state.input == InputMode.Running {
         return (state, None());
@@ -369,14 +413,12 @@ flow send(state: Session) -> (Session, Option<Request>) {
     let request = if state.input == InputMode.Reply {
         perform InterfaceInbox.answer(text);
         None()
-    } else { Some(if prompt { Request.Ask(text) } else { parse_command(text) }) };
+    } else { Some(if prompt { Request.Ask(text) } else { parse_command(std.text.trim(text)) }) };
     let agent = state.dashboard.agents.get(0).unwrap();
     return (observed(
         state {
-            draft = Draft {
-                left = "",
-                right = ""
-            },
+            draft = state.message_draft.unwrap_or(Draft { left = "", right = "" }),
+            message_draft = None(), recall = None(), completion = 0,
             desk = if prompt { state.desk { pending = text, pending_at = Some(std.runtime.time.now().unix_millis), pane = Pane.Chat } }
                 else if state.input == InputMode.Prompt { state.desk { pane = Pane.Activity } }
                 else { state.desk },
@@ -394,7 +436,48 @@ flow send(state: Session) -> (Session, Option<Request>) {
     ), request);
 }
 
-flow dispatch<S ~ WorkbenchStore>(state: Session, desk: Desk, action: Action, store: S) -> Session {
+// Browsing only reads a directory listing. A reference inserts a relative
+// path into the draft; the agent reads its contents through its usual tools.
+flow browse_files<F ~ ProjectFileSource>(desk: Desk, source: F, directory: string, query: string) -> Desk {
+    let folders = if directory == "." { [] } else {
+        [nomo.adapters.tui.workspace.Choice { id = nomo.domain.changes.parent(directory) + "/", title = "../" }]
+    };
+    let next = desk { picker = Picker.Files, directory, path = query, cursor = 0, file_error = "" };
+    let listing: Option<Array<nomo.domain.workspace.PathInfo>> = handle Some(source.entries(directory)) with {
+        Error<std.fs.IOError>.raise(_) => finish None();
+    };
+    return match listing {
+        Some(entries) => next { files = folders.extend(entries.iter().filter(item => item.is_file || item.is_dir).map(item => {
+            let suffix = if item.is_dir { "/" } else { "" };
+            let name = std.text.rsplit_once(item.path, "/").map(pair => { let (_, last) = pair; return last; }).unwrap_or(item.path);
+            return nomo.adapters.tui.workspace.Choice { id = item.path + suffix, title = name + suffix };
+        }).collect()) },
+        None() => next { files = folders, file_error = "Could not list this directory." },
+    };
+}
+
+flow mention_fragment(left: string) -> Option<string> {
+    let line = std.text.replace(left, "\n", " ");
+    let (_, token) = std.text.rsplit_once(line, " ").unwrap_or(("", line));
+    return std.text.strip_prefix(token, "@");
+}
+
+flow dispatch<S ~ WorkbenchStore, F ~ ProjectFileSource>(state: Session, desk: Desk, action: Action, store: S, files: F) -> Session {
+    match action {
+        Action.BrowseFiles(directory) => { return state { desk = browse_files(desk, files, directory, "") }; },
+        Action.InsertFile(path) => {
+            let left = state.draft.left;
+            let prefix = match mention_fragment(left) {
+                Some(fragment) => std.text.strip_suffix(left, "@" + fragment).unwrap_or(left),
+                None() => if left == "" || std.text.ends_with(left, " ") || std.text.ends_with(left, "\n") { left } else { left + " " },
+            };
+            let name = if std.text.contains(path, " ") || std.text.contains(path, "\"") || !single_line(path) {
+                nomo.domain.wire.encode(path, "invalid file reference", "invalid file reference").unwrap()
+            } else { path };
+            return state { desk, draft = state.draft { left = prefix + "@" + name + " " }, recall = None() };
+        },
+        _ => (),
+    }
     let request = match action {
         Action.Open(path) => Some(Request.Open(path)),
         Action.Resume(id) => if id == state.desk.session { None() } else { Some(Request.Resume(Some(id))) },
@@ -447,7 +530,8 @@ flow render(state: Session, size: Size, tick: usize, colors: Palette, cache: Tra
         status(state, tick),
         state.scroll,
         colors,
-        Some(cache)
+        Some(cache),
+        state.completion
     );
 }
 
@@ -468,7 +552,7 @@ flow review(terminal: TerminalSession, lines: Array<string>, size: Size, colors:
                 if key.kind != KeyKind.Release {
                     if key.modifiers.contains(KeyModifier.Ctrl) && (key.code == KeyCode.Char('c') || key.code == KeyCode.Char('q')) { return false; }
                     if key.code == KeyCode.Escape { first = rows.len() - capacity; }
-                    else if key.code == KeyCode.Enter || key.code == KeyCode.PageDown { first = first + capacity; }
+                    else if key.code == KeyCode.Enter || key.code == KeyCode.PageDown { first = if first + capacity < rows.len() - capacity { first + capacity } else { rows.len() - capacity }; }
                     else if key.code == KeyCode.PageUp { first = if first > capacity { first - capacity } else { 0 }; }
                 }
             },
@@ -478,7 +562,7 @@ flow review(terminal: TerminalSession, lines: Array<string>, size: Size, colors:
     return false;
 }
 
-flow interact<R ~ TranscriptReader, S ~ WorkbenchStore>(initial: Session, history: R, store: S, default_model: string, first_override: bool) -> Session {
+flow interact<R ~ TranscriptReader, S ~ WorkbenchStore, F ~ ProjectFileSource>(initial: Session, history: R, store: S, files: F, control: TurnControl, default_model: string, first_override: bool) -> Session {
     var terminal = nomo.adapters.tui.terminal.open(true);
     let dimensions = std.terminal.size(terminal);
     var opened = true;
@@ -514,13 +598,15 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore>(initial: Session, histor
                 Event.Workspace(frame) => {
                     if frame.reset && frame.session != active_session {
                         let first = active_session == "";
-                        if !first { store.save(active_session, state.draft); }
+                        if !first { store.save(active_session, state.message_draft.unwrap_or(state.draft)); }
                         let draft = store.load(frame.session).unwrap_or(if first { initial.draft } else { Draft { left = "", right = "" } });
                         active_session = frame.session;
                         std.io.eprintln("NOMO_TUI_SESSION " + active_session);
                         let model = if first && first_override { initial.desk.model }
                             else { store.model(active_session, state.desk.service).unwrap_or(default_model) };
-                        state = state { draft };
+                        let queued = store.queued(active_session);
+                        state = state { draft, message_draft = None(), recall = None(), completion = 0,
+                            desk = state.desk { queued, queue_paused = !queued.is_empty() } };
                         if model != initial.desk.model {
                             perform InterfaceInbox.submit(Request.Quit);
                             state = state { restart = Some(model), remember_model = false };
@@ -547,7 +633,7 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore>(initial: Session, histor
         let handoff = perform InterfaceInbox.requested_handoff();
         if handoff && opened {
             selection = Selection.empty();
-            store.save(active_session, state.draft);
+            store.save(active_session, state.message_draft.unwrap_or(state.draft));
             var lines = state.lines.iter().skip(preview_start).collect();
             if state.partial != "" { lines = lines.push(state.partial); }
             if !review(terminal, lines, size, colors) { state = state { exit = Some(0) }; break; }
@@ -566,6 +652,17 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore>(initial: Session, histor
         if !opened { sleep(Duration.from_millis(10)); continue; }
 
         let before = state;
+        if state.input == InputMode.Prompt && state.desk.picker == Picker.Closed && state.desk.unresolved.is_empty()
+            && !state.desk.queue_paused && !state.desk.queued.is_empty() {
+            let desk = state.desk;
+            let queued = desk.queued.iter().skip(1).collect();
+            let (sent, request) = send(state { desk = desk { queued },
+                draft = Draft { left = desk.queued.get(0).unwrap(), right = "" } });
+            state = sent { draft = before.draft };
+            after_paint = request;
+            preview_start = before.lines.len();
+            redraw = true;
+        }
         var event = std.terminal.read_event(terminal, Some(Duration {
             millis = if incoming.is_empty() { 80 } else { 0 }
         }));
@@ -612,12 +709,12 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore>(initial: Session, histor
 
                 },
                 TerminalEvent.Paste(text) => {
-                    if (state.desk.picker == Picker.Folder || state.desk.picker == Picker.ModelName || state.desk.picker == Picker.Models) && single_line(text) {
+                    if (state.desk.picker == Picker.Folder || state.desk.picker == Picker.ModelName || state.desk.picker == Picker.Models || state.desk.picker == Picker.Files) && single_line(text) {
                         state = state { desk = state.desk { path = state.desk.path + text, cursor = 0 } };
                     } else if state.desk.picker == Picker.Closed {
                         state = state {
                             desk = state.desk { pane = if state.desk.pane == Pane.Graph { Pane.Chat } else { state.desk.pane } },
-                            draft = state.draft { left = state.draft.left + text }
+                            draft = state.draft { left = state.draft.left + text }, recall = None(), completion = 0
                         };
                     }
                 },
@@ -628,7 +725,7 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore>(initial: Session, histor
                         Some(rows) => {
                             if state.desk.picker != Picker.Closed {
                                 let (desk, action) = navigate(state.desk, if rows < 0 { KeyCode.Up } else { KeyCode.Down }, false, state.input == InputMode.Prompt);
-                                state = dispatch(state, desk, action, store);
+                                state = dispatch(state, desk, action, store, files);
                             } else if rows < 0 { state = state { scroll = state.scroll + 3 }; }
                             else if rows > 0 { state = state { scroll = if state.scroll > 3 { state.scroll - 3 } else { 0 } }; }
                             continue;
@@ -636,7 +733,7 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore>(initial: Session, histor
                         None() => {
                             if !input.click { continue; }
                             let (desk, action) = nomo.adapters.tui.view.point(state.desk, size, x, y, state.input == InputMode.Prompt);
-                            state = dispatch(state, desk, action, store);
+                            state = dispatch(state, desk, action, store, files);
                         },
                     }
                 },
@@ -645,7 +742,61 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore>(initial: Session, histor
                         continue;
                     }
                     let ctrl = key.modifiers.contains(KeyModifier.Ctrl);
-                    if ctrl && (key.code == KeyCode.Char('q') || key.code == KeyCode.Char('c')) {
+                    if state.desk.picker == Picker.Closed && state.desk.pane != Pane.Graph && state.input == InputMode.Prompt
+                        && ((ctrl && key.code == KeyCode.Char('f')) || (key.code == KeyCode.Tab && mention_fragment(state.draft.left) != None())) {
+                        let query = mention_fragment(state.draft.left).unwrap_or("");
+                        let (dir, name) = std.text.rsplit_once(query, "/").unwrap_or((".", query));
+                        if match std.fs.path<ProjectRoot>(dir) { Ok(_) => true, Err(_) => false } {
+                            state = state { desk = browse_files(state.desk, files, dir, name) };
+                        }
+                        edit = true;
+                        continue;
+                    }
+                    if !ctrl && key.code == KeyCode.Up && state.desk.picker == Picker.Closed && state.desk.pane != Pane.Graph
+                        && (state.input == InputMode.Prompt || state.input == InputMode.Running)
+                        && state.draft.left == "" && state.draft.right == "" && !state.desk.queued.is_empty() {
+                        state = state { draft = Draft { left = state.desk.queued.get(0).unwrap(), right = "" },
+                            desk = state.desk { queued = state.desk.queued.iter().skip(1).collect() } };
+                        edit = true;
+                        continue;
+                    }
+                    if state.input == InputMode.Prompt && state.desk.picker == Picker.Closed && state.desk.pane != Pane.Graph && !ctrl {
+                        if key.code == KeyCode.Up || key.code == KeyCode.Down || key.code == KeyCode.Tab || key.code == KeyCode.Enter {
+                            let matches = nomo.adapters.tui.workspace.completions(state.draft.left, state.draft.right);
+                            if !matches.is_empty() {
+                                let index = state.completion % matches.len();
+                                let name = matches.get(index).unwrap();
+                                if key.code == KeyCode.Up || key.code == KeyCode.Down {
+                                    let step = if key.code == KeyCode.Up { matches.len() - 1 } else { 1 };
+                                    state = state { completion = (index + step) % matches.len() };
+                                    edit = true;
+                                    continue;
+                                }
+                                if key.code == KeyCode.Tab || (key.code == KeyCode.Enter && state.draft.left != name && !key.modifiers.contains(KeyModifier.Shift)) {
+                                    state = state { draft = Draft { left = name + " ", right = "" }, completion = 0, recall = None() };
+                                    edit = true;
+                                    continue;
+                                }
+                            }
+                            if key.code == KeyCode.Up || key.code == KeyCode.Down {
+                                state = recall(state, history, key.code == KeyCode.Up);
+                                edit = true;
+                                continue;
+                            }
+                        }
+                    }
+                    if state.recall != None() { state = state { recall = None() }; }
+                    if state.completion != 0 { state = state { completion = 0 }; }
+                    if (key.code == KeyCode.Escape || (ctrl && key.code == KeyCode.Char('c')))
+                        && state.desk.picker == Picker.Closed && state.input == InputMode.Running
+                        && match state.progress { Progress.Thinking(_) => true, _ => false } {
+                        control.set(true);
+                        state = state { progress = Progress.Stopping, desk = state.desk { queue_paused = true } };
+                        redraw = true;
+                    } else if ctrl && key.code == KeyCode.Char('c') && state.input == InputMode.Prompt
+                        && (state.draft.left != "" || state.draft.right != "") {
+                        state = state { draft = Draft { left = "", right = "" } };
+                    } else if ctrl && (key.code == KeyCode.Char('q') || key.code == KeyCode.Char('c')) {
                         if state.input == InputMode.Prompt {
                             perform InterfaceInbox.submit(Request.Quit);
                             state = observed(state, InputMode.Running);
@@ -654,7 +805,7 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore>(initial: Session, histor
                         }
                     } else {
                         let (desk, action) = navigate(state.desk, key.code, ctrl, state.input == InputMode.Prompt);
-                        state = dispatch(state, desk, action, store);
+                        state = dispatch(state, desk, action, store, files);
                         if action != Action.Pass {
                             edit = true;
                         } else if ctrl && key.code == KeyCode.Char('u') {
@@ -680,7 +831,7 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore>(initial: Session, histor
                                         preview_start = state.lines.len();
                                         let (sent, request) = send(state);
                                         state = sent;
-                                        after_paint = request;
+                                        if request != None() { after_paint = request; }
                                     }
                                 },
                                 KeyCode.PageUp => {
@@ -768,6 +919,10 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore>(initial: Session, histor
             }
             edit = true;
         }
+        if state.desk.queued != before.desk.queued {
+            store.save_queue(active_session, state.desk.queued);
+            redraw = true;
+        }
         if input_count < batch_limit { scrolling = false; }
         let (after_input, held) = selection.finish_input(terminal);
         selection = after_input;
@@ -790,7 +945,7 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore>(initial: Session, histor
         redraw = redraw || state.input != before.input
             || state.desk.pane != before.desk.pane || state.desk.picker != before.desk.picker
             || state.desk.cursor != before.desk.cursor
-            || (state.desk.picker == Picker.Models && state.desk.path != before.desk.path);
+            || ((state.desk.picker == Picker.Models || state.desk.picker == Picker.Files) && (state.desk.path != before.desk.path || state.desk.directory != before.desk.directory));
         let moved = state.scroll != before.scroll;
         if moved || redraw {
             transcript_cache = transcript_cache.project(visible_desk(state), size, state.scroll, state.lines, state.partial, colors);
@@ -811,7 +966,7 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore>(initial: Session, histor
         if echo {
             let (body, next) = transcript_cache.viewport(size, state.scroll, colors, screen.base);
             let label = status(state, tick);
-            let editor = nomo.adapters.tui.view.editor(state.desk, size, state.draft.left, state.draft.right, label, colors);
+            let editor = nomo.adapters.tui.view.editor(state.desk, size, state.draft.left, state.draft.right, label, colors, state.completion, starts_with(before.draft.left, "/"));
             let progress = nomo.adapters.tui.view.progress(visible_desk(state), size, label, colors);
             screen = Screen { base = next, editor, status = progress };
             selection.present(terminal, body + editor.ansi.utf8 + progress.ansi.utf8, screen);
@@ -833,12 +988,12 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore>(initial: Session, histor
             screen = screen { base = next };
             selection.present(terminal, output, screen);
             if edit && state.draft != before.draft {
-                let editor = nomo.adapters.tui.view.editor(state.desk, size, state.draft.left, state.draft.right, status(state, tick), colors);
+                let editor = nomo.adapters.tui.view.editor(state.desk, size, state.draft.left, state.draft.right, status(state, tick), colors, state.completion, starts_with(before.draft.left, "/"));
                 screen = screen { editor };
                 selection.present(terminal, editor.ansi.utf8, screen);
             }
         } else if edit {
-            let editor = nomo.adapters.tui.view.editor(state.desk, size, state.draft.left, state.draft.right, status(state, tick), colors);
+            let editor = nomo.adapters.tui.view.editor(state.desk, size, state.draft.left, state.draft.right, status(state, tick), colors, state.completion, starts_with(before.draft.left, "/"));
             screen = screen { editor };
             selection.present(terminal, editor.ansi.utf8, screen);
         } else if state.input == InputMode.Running || state.input == InputMode.Starting {
@@ -849,6 +1004,7 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore>(initial: Session, histor
         std.terminal.flush(terminal);
         match after_paint {
             Some(request) => {
+                control.set(false);
                 std.io.eprintln("NOMO_TUI_REQUEST");
                 perform InterfaceInbox.submit(request);
                 after_paint = None();
@@ -870,7 +1026,7 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore>(initial: Session, histor
     return state;
 }
 
-public flow run<S ~ WorkbenchStore, R ~ TranscriptReader>(project: string, args: Array<string>, body: WorkerTask, drafts: S, history: R) -> Outcome ![
+public flow run<S ~ WorkbenchStore, R ~ TranscriptReader, F ~ ProjectFileSource>(project: string, args: Array<string>, body: WorkerTask, drafts: S, history: R, files: F, control: TurnControl) -> Outcome ![
     Command,
     Async,
     Clock,
@@ -954,7 +1110,7 @@ public flow run<S ~ WorkbenchStore, R ~ TranscriptReader>(project: string, args:
                     return status;
                 };
                 let worker = task_start(work);
-                let state = interact(initial(project, args, draft), history, drafts,
+                let state = interact(initial(project, args, draft), history, drafts, files, control,
                     option(args, "--gui-default-model", option(args, "--gui-model", "MiniMax-M3.1-Flash")),
                     option(args, "--gui-override", "false") == "true") with from_ui;
                 perform InterfaceLifetime.close(state)
@@ -962,7 +1118,7 @@ public flow run<S ~ WorkbenchStore, R ~ TranscriptReader>(project: string, args:
         } with {
             InterfaceLifetime.close(state) => finish state;
         } with from_worker;
-        drafts.save(if state.desk.session == "" { project } else { state.desk.session }, state.draft);
+        drafts.save(if state.desk.session == "" { project } else { state.desk.session }, state.message_draft.unwrap_or(state.draft));
         match state.restart {
             Some(model) => {
                 return Outcome.Restart(model, state.desk.session, state.remember_model);

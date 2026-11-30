@@ -89,10 +89,10 @@ frame exports use that same fallback without querying the terminal.
 
 The conversation shows saved **You** and **Nomo** turns when you open or resume
 a session. Type a prompt in the bottom composer. An operation that requires approval opens
-an **Approval requested** panel inside this conversation. Review the operation, then type
+an **Approval requested** panel above the answer field. The operation, policy reason and instructions stay above the cursor. Review the operation, then type
 `yes` or `no` and press Enter at the native prompt. Long previews use Enter or Page Down
 to advance, Page Up to go back and Esc to jump to the answer. Etas reads the answer directly.
-Declining stops the requested action and shows **Request stopped** in the conversation.
+Declining stops the requested action and shows **Request stopped** in the conversation. A session or project question also has its own answer field. Answering restores the message draft and caret.
 
 The **Model** button above the prompt shows this conversation’s model. Click it, press **Ctrl+P**, or type
 `/model` to open the picker. Type part of a name to filter, then press **Enter**
@@ -147,6 +147,10 @@ Read the operation preview in the conversation, then enter your decision at the 
 | Ctrl+S | Choose a saved conversation in this project. Esc cancels either picker |
 | Ctrl+N | Start a new conversation in this project |
 | Ctrl+P | Choose a model for the current conversation and keep its draft |
+| ↑ / ↓ | Recall sent prompts from this conversation. Move past the newest prompt to restore the original draft and caret |
+| / and Tab | Type a command prefix, choose with ↑ / ↓, then Tab to complete. Enter runs the completed command |
+| Ctrl+F or Tab after @ | Browse project files. Filter by name, open directories, and select a relative path to insert at the caret |
+| /diff | Review working-tree changes in Activity. Use `/diff --staged` for staged changes |
 | Ctrl+L | Toggle run activity, including command results and tool output |
 | Ctrl+R | Inspect an unfinished model turn and explicitly close its record; the draft stays unsent |
 | Enter | Send prompt or answer the current native input request |
@@ -162,7 +166,8 @@ Read the operation preview in the conversation, then enter your decision at the 
 | Ctrl+Y (optional) | Use the terminal’s own selection. Drag, use the terminal's Copy command, then press Esc to return. |
 | Click a demo topology card or an agent in the compact list | Select the agent; wheel moves between agents |
 | Click the back hint in the topology footer | Return to the conversation |
-| Ctrl+C | Quit and cancel local work owned by this application |
+| Esc or Ctrl+C during generation | Stop the current turn and continue chatting. Completed tool actions remain in Activity |
+| Ctrl+C at the prompt | Clear a nonempty draft. With an empty draft, quit |
 | Ctrl+Q | Quit; cancel and settle owned work before restoring the terminal |
 
 Each **You**, **Nomo** and **Model error** heading shows the date and time of
@@ -227,9 +232,8 @@ wheel input during opening, switches saved sessions, and checks typing and
 clean shutdown after a scroll burst and idle interval. The result includes the
 image digest reported by that launch.
 
-Raw Ctrl+C is an application key event. Nomo currently maps it to application quit,
-like Ctrl+Q; it does not currently offer a separate cancel-turn-and-stay-open action.
-External SIGINT/SIGTERM requests process-level cooperative shutdown and returns
+Raw Ctrl+C is an application key event. During generation it interrupts the turn.
+Ctrl+Q exits the workbench. External SIGINT/SIGTERM requests process-level cooperative shutdown and returns
 130/143. Acceptance records identify key events and external signals separately.
 
 Runtime stderr is retained privately in `runtime.stderr.log`. The conversation shows
@@ -243,8 +247,11 @@ clear pending input and run:
 printf '\033[?1000l\033[?1002l\033[?1003l\033[?1006l'
 ```
 
-A draft entered while Nomo is working stays in the input field; submit it after
-`READY` appears. A controlled quit or project switch saves the project's composer;
+While the model is thinking, type a follow-up and press Enter to queue it. Queued messages
+appear above the composer and run in order after a successful reply. With the composer empty,
+↑ takes the next queued message back for editing. An interruption, a model error, reopening
+the session or restarting the Host puts queued messages on hold. Recall a held message with ↑
+and press Enter to send it. An unfinished draft stays separate from the queue. A controlled quit or project switch saves the project's composer;
 returning to that project restores it. Long drafts scroll to keep the caret visible. Closing the GUI
 ends its Host; the launcher also stops its container on HUP/INT/TERM.
 Reopening restores saved conversations, not a detached
@@ -276,6 +283,19 @@ observed application input, approval and process completion. It does not invent
 additional agents, dependencies, token rates or context usage. The topology
 renderer accepts actual agents and links through `Dashboard` / `Event`; the
 five-role graph below is explicitly a design demo.
+
+## Coding CLI feature comparison
+
+| Workflow | Nomo workbench |
+| --- | --- |
+| Resume, fork, rename, compact and search conversation history | Available through the session rail and slash commands |
+| Discover commands, recall a prompt, select a file, queue a follow-up, interrupt a reply | Available from the composer. File references insert a path. The model can read it with the project tools |
+| Review changes, staged diff, undo an applied edit, recover a partial edit | `/diff`, `/diff --staged`, `/edits`, `/undo` and `/rollback` |
+| Model output while generating | Thinking and elapsed time are live. The answer is displayed when the model returns |
+| Revise an in-flight instruction | Follow-ups can queue, or you can interrupt and send a revised prompt. In-flight steering is still open |
+| Image attachments, MCP server configuration, installable skills/hooks and parallel selectable agents | No corresponding live workbench flow yet. The agent topology demo uses sample roles |
+
+The comparison covers the interactive coding workflow. Product-specific accounts and hosted services have different scope. [Codex CLI](https://learn.chatgpt.com/docs/codex/cli) · [Claude Code interactive mode](https://code.claude.com/docs/en/interactive-mode) · [Claude Code workflows](https://code.claude.com/docs/en/common-workflows).
 
 ## Animated demo and export
 
@@ -370,6 +390,7 @@ python3 tests/gui_terminal_probe.py demo
 python3 tests/gui_terminal_probe.py live
 python3 tests/gui_terminal_probe.py latency   # long-history switch, prompt echo and Thinking frames
 python3 tests/gui_terminal_probe.py tool      # asynchronous input and native model-tool approval
+python3 tests/gui_terminal_probe.py controls  # file references, slash completion, history, queue and interrupt
 python3 tests/gui_terminal_probe.py approval  # decline a model change and a tool call, then continue the same conversation
 python3 tests/gui_terminal_probe.py recovery  # model errors, next prompt and restored history
 python3 tests/gui_terminal_probe.py models    # model switching and readable text envelopes
