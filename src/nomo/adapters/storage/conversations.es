@@ -372,22 +372,29 @@ flow write_event(id: string, index: i64, role: string, name: string, text: strin
         chunks = 0,
         complete = false
     });
-    var offset: usize = 0;
     var parts: usize = 0;
-    let total = char_count(text);
-    @limits([Iterations(2147483647)]) while offset < total {
-        let end = if total - offset > 65536 {
-            offset + 65536
-        } else {
-            total
-        };
-        let part = match get_char_slice(text, Range.closed(offset, end - 1)) {
-            Some(value) => value,
-            None() => abort("native archive chunk range is invalid"),
-        };
-        Data.Chunks.put(event_key + ":" + from_usize(parts), part);
-        offset = end;
-        parts = parts + 1;
+    if text.length <= 65536 {
+        if text != "" {
+            Data.Chunks.put(event_key + ":0", text);
+            parts = 1;
+        }
+    } else {
+        var offset: usize = 0;
+        let total = char_count(text);
+        @limits([Iterations(2147483647)]) while offset < total {
+            let end = if total - offset > 65536 {
+                offset + 65536
+            } else {
+                total
+            };
+            let part = match get_char_slice(text, Range.closed(offset, end - 1)) {
+                Some(value) => value,
+                None() => abort("native archive chunk range is invalid"),
+            };
+            Data.Chunks.put(event_key + ":" + from_usize(parts), part);
+            offset = end;
+            parts = parts + 1;
+        }
     }
     match sent_at {
         Some(value) => { Times.SentAt.put(event_key, value); },

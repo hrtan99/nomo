@@ -222,7 +222,7 @@ impl NativeCoding {
             Error<BudgetExceeded>.raise(error) => finish Err(nomo.adapters.model.text.failure_message(error));
         };
         return match result {
-            Ok(text) => if std.text.trim(text) == "" { Err("The model returned an empty reply.") } else { Ok(Answer { text }) },
+            Ok(text) => if std.text.chars(text).all(scalar => scalar.is_whitespace()) { Err("The model returned an empty reply.") } else { Ok(Answer { text }) },
             Err(message) => Err(message),
         };
     }
