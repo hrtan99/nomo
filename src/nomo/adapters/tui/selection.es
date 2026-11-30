@@ -282,6 +282,7 @@ flow native_mode(active: bool, event: TerminalEvent, redo: bool) -> (bool, bool)
         TerminalEvent.Key(key) => {
             let ctrl = key.modifiers.contains(KeyModifier.Ctrl);
             if key.kind == KeyKind.Release { (active, active) }
+            else if ctrl && key.code == KeyCode.Char('g') { (!active, true) }
             else if ctrl && key.code == KeyCode.Char('y') && (active || !redo) { (!active, true) }
             else if active && key.code == KeyCode.Escape { (false, true) }
             else if ctrl && (key.code == KeyCode.Char('c') || key.code == KeyCode.Char('q')) { (false, false) }
