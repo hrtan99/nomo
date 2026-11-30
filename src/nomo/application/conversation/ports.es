@@ -104,6 +104,14 @@ public spec ConversationReader {
     ];
 }
 
+// Half-open archive cursors. Messages are delivered in conversation order.
+public type TranscriptPage = { earlier: i64, messages: Array<ChatMessage> };
+public let TranscriptPageSize: usize = 24;
+public spec TranscriptReader {
+    flow transcript(self, id: string, first: i64, end: i64, count: Option<usize>) -> TranscriptPage
+        ![Memory, Error<StorageError>, Error<BudgetExceeded>];
+}
+
 public spec ConversationWriter {
     flow append(self, id: string, role: string, name: string, text: string, call: i64) -> i64 ![
         Memory,
@@ -269,6 +277,7 @@ public type WorkspaceSnapshot = {
     sessions: Array<SessionChoice>,
     unresolved: Array<SessionChoice>,
     reset: bool,
+    earlier: i64,
     messages: Array<ChatMessage>
 };
 

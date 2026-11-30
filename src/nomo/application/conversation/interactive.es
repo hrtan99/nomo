@@ -6,6 +6,7 @@ import nomo.application.conversation.ports.{
     ConversationOutput,
     ConversationPicker,
     ConversationReader,
+    TranscriptReader,
     ConversationService,
     ConversationWriter,
     SessionChoice,
@@ -213,7 +214,7 @@ flow edit_command(session: string, operation: string, id: string) -> unit {
 }
 
 public type Application<
-    History ~ ConversationReader + ConversationWriter + ConversationCatalog
+    History ~ ConversationReader + TranscriptReader + ConversationWriter + ConversationCatalog
         + ResultPublication,
     Attempts ~ AttemptRepository,
     Picker ~ ConversationPicker,
@@ -226,7 +227,7 @@ public type Application<
 };
 
 impl Application<
-    History ~ ConversationReader + ConversationWriter + ConversationCatalog
+    History ~ ConversationReader + TranscriptReader + ConversationWriter + ConversationCatalog
         + ResultPublication,
     Attempts ~ AttemptRepository,
     Picker ~ ConversationPicker,
@@ -386,21 +387,10 @@ impl Application<
             if mode == EntryMode.Workbench {
                 let current = history.load(selected.id);
                 let reset = displayed != current.id;
-                if reset {
-                    displayed = current.id;
-                    cursor = 0;
-                }
-                var messages: Array<nomo.domain.conversation.ChatMessage> = [];
-                while cursor < current.next_event {
-                    let message = history.message(current.id, cursor);
-                    if message.role == "user" || message.role == "assistant"
-                        || (message.role == "error" && message.name == "model") {
-                        messages = messages.push(if message.role == "assistant" {
-                            message { text = nomo.domain.conversation.answer_text(message.text) }
-                        } else { message });
-                    }
-                    cursor = cursor + 1;
-                }
+                let page = history.transcript(current.id, if reset { 0 } else { cursor }, current.next_event,
+                    if reset { Some(2) } else { None() });
+                displayed = current.id;
+                cursor = current.next_event;
                 let sessions = history.sessions(current.workspace).iter().map(item =>
                     SessionChoice { id = item.id, title = item.title }
                 ).collect();
@@ -416,8 +406,7 @@ impl Application<
                     projects = perform ProjectOperations.recent(),
                     sessions,
                     unresolved,
-                    reset,
-                    messages
+                    reset, earlier = page.earlier, messages = page.messages
                 }));
             }
             let request = match perform ApplicationRequests.next() {

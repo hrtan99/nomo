@@ -32,7 +32,9 @@ flow text_block(raw: string) -> Option<string> ![] {
 }
 
 public flow answer_text(raw: string) -> string ![] {
-    let text = std.text.trim(raw);
+    let start = std.text.trim_start(raw);
+    if !std.text.starts_with(start, "{") { return raw; }
+    let text = std.text.trim_end(start);
     // The affected provider also emitted this unescaped outer text wrapper.
     match std.text.strip_prefix(text, "{\"text\": \"") {
         Some(rest) => match std.text.strip_suffix(rest, "\"}") {

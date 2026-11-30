@@ -35,6 +35,8 @@ class Model(BaseHTTPRequestHandler):
         value = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         self.server.requests.append(value)
         (OUT / 'model-request.json').write_text(json.dumps(value, ensure_ascii=False, indent=2))
+        if hasattr(self.server, 'response_gate'):
+            self.server.response_gate.wait()
         reply = getattr(self.server, 'failures', {}).get(len(self.server.requests))
         if reply == 'timeout':
             time.sleep(3)
@@ -755,9 +757,100 @@ def drag():
         ui.close()
 
 
+def session_latency():
+    events = [{'id': str(i), 'role': 'assistant' if i % 2 else 'user', 'name': '',
+               'text': f'Message {i:03d} in saved history.'} for i in range(80)]
+    paragraph = 'Readable history with 中文 and café. ' * 12
+    events[-1]['text'] = '\n'.join([paragraph] * 24 + ['LATEST SAVED ANSWER'])
+    packet = {'format': 'nomo-native-conversation-1',
+              'session': {'id': 'long', 'workspace': 'synthetic', 'title': 'Long switch fixture', 'metadata': '{}'},
+              'events': events}
+    Path('/project/history.json').write_text(json.dumps(packet, ensure_ascii=False))
+    server = ThreadingHTTPServer(('127.0.0.1', 0), Model)
+    server.requests, server.response_gate, server.answer = [], threading.Event(), 'LOCAL REPLY COMPLETED'
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    env = {'NOMO_MODEL_BASE_URL': f'http://127.0.0.1:{server.server_port}/v1', 'NOMO_MODEL_ALLOW_PRIVATE': 'true'}
+    source = ['--id', 'native-0'] if Path('/native-state/conversations.sqlite3').exists() else ['--import', 'history.json']
+    ui = Terminal('latency-setup', 'live', ['--workspace', '/project', *source], env)
+    try:
+        ui.wait('LATEST SAVED ANSWER')
+        ui.wait('READY')
+        at = ui.send('/new Short switch fixture\r')
+        ui.wait('What would you like to work on?', at)
+        ui.wait('READY', at)
+        ui.send(b'\x11')
+        ui.finish()
+        ui.close()
+        ui = Terminal('latency', 'live', ['--workspace', '/project', '--latest'], env)
+        ui.wait('What would you like to work on?')
+        ui.wait('READY')
+        def click_title(title, target):
+            frame = ui.data[ui.data.rfind(CANVAS_CLEAR):]
+            row = int(re.findall(rb'\x1b\[(\d+);2H\x1b\[[0-9;]*m  ' + title, frame)[-1])
+            started = time.perf_counter()
+            at = ui.send(f'\x1b[<0;12;{row}M\x1b[<0;12;{row}m')
+            ui.wait(target, at)
+            elapsed = round((time.perf_counter() - started) * 1000)
+            ui.wait('READY', at)
+            return elapsed, round((time.perf_counter() - started) * 1000)
+        switch_start = time.time_ns() // 1000
+        switch_ms, cold_ready_ms = click_title(b'Long switch fixture', 'LATEST SAVED ANSWER')
+        switch_end = time.time_ns() // 1000
+        click_title(b'Short switch fixture', 'What would you like to work on?')
+        revisit_ms, warm_ready_ms = click_title(b'Long switch fixture', 'LATEST SAVED ANSWER')
+        prompt = 'Time the visible send frame'
+        at = ui.send(prompt)
+        ui.wait(prompt + '▏', at)
+        started = time.perf_counter()
+        at = ui.send('\r')
+        ui.wait(prompt + '\x1b', at)
+        echo_ms = round((time.perf_counter() - started) * 1000)
+        ui.wait('Thinking…', at)
+        thinking_ms = round((time.perf_counter() - started) * 1000)
+        started = time.perf_counter()
+        ui.wait('Thinking…', len(ui.data))
+        tick_ms = round((time.perf_counter() - started) * 1000)
+        last_frame = time.perf_counter()
+        gaps = [tick_ms]
+        deadline = last_frame + 60
+        gate_until = None
+        while gate_until is None or time.perf_counter() < gate_until:
+            assert time.perf_counter() < deadline, 'local model never received the prompt'
+            if server.requests and gate_until is None:
+                gate_until = time.perf_counter() + 0.4
+            pos = len(ui.data)
+            ui.pump(0.02)
+            if 'Thinking…'.encode() in ui.data[pos:]:
+                now = time.perf_counter()
+                gaps.append(round((now - last_frame) * 1000))
+                last_frame = now
+        server.response_gate.set()
+        ui.wait('LOCAL REPLY COMPLETED', at)
+        ui.wait('READY', at)
+        # Earlier pages remain available following the switch and a new turn.
+        at = ui.send(b'\x1b[5~' * 60)
+        ui.wait('Message 000 in saved history.', at, timeout=60)
+        ui.send(b'\x11')
+        result = ui.finish()
+        trace = json.loads((OUT / 'latency.trace.json').read_text())
+        reads = [event for event in trace['events'] if event.get('qualified_action') == 'Memory.read'
+                 and switch_start <= event['started_at_unix_micros'] <= switch_end]
+        record('latency', dict(result, events=len(events), last_bytes=len(events[-1]['text'].encode()),
+                               click_to_latest_ms=switch_ms, cold_ready_ms=cold_ready_ms, revisit_ms=revisit_ms,
+                               revisit_ready_ms=warm_ready_ms, enter_to_echo_ms=echo_ms,
+                               enter_to_thinking_ms=thinking_ms, next_thinking_frame_ms=tick_ms, longest_thinking_gap_ms=max(gaps),
+                               switch_memory_reads=len(reads), earliest_reachable=True))
+        assert max(echo_ms, thinking_ms) < 1200, 'the prompt waited for history layout or the model'
+        assert len(reads) < len(events), 'session switch read the whole archive'
+    finally:
+        server.response_gate.set()
+        ui.close()
+        server.shutdown()
+
+
 def inside(mode):
     try:
-        {'drag': drag, 'demo': demo, 'live': live, 'recovery': recovery, 'models': models, 'smoke': smoke, 'tool': tool, 'busy': busy, 'startup': startup_inside}[mode]()
+        {'latency': session_latency, 'drag': drag, 'demo': demo, 'live': live, 'recovery': recovery, 'models': models, 'smoke': smoke, 'tool': tool, 'busy': busy, 'startup': startup_inside}[mode]()
     finally:
         record('resources', {name: (Path('/sys/fs/cgroup') / name).read_text()
                             for name in ['memory.max', 'memory.peak', 'memory.events']})

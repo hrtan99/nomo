@@ -5,7 +5,7 @@ import nomo.adapters.tui.state.{Agent, Dashboard, Status};
 import nomo.adapters.tui.workspace.{Desk, Pane, Picker, Action, navigate, receive, single_line};
 import nomo.adapters.tui.theme.{AutoTheme, Palette, palette};
 import nomo.adapters.tui.view.{Frame, Scene, Screen, Size, TranscriptCache, animate, compose};
-import nomo.application.conversation.ports.{ApplicationEvent, ApplicationEvents, ApplicationRequests, WorkspaceSnapshot};
+import nomo.application.conversation.ports.{ApplicationEvent, ApplicationEvents, ApplicationRequests, TranscriptReader, TranscriptPageSize, WorkspaceSnapshot};
 import nomo.domain.commands.Command as Request;
 import nomo.adapters.cli.input.command as parse_command;
 import nomo.application.scope.NativeInteraction;
@@ -146,7 +146,7 @@ enum InputMode {
     Running,
     Ended
 }
-enum Progress { Idle, Thinking(Instant), Working(Instant), Complete(Duration) }
+enum Progress { Idle, Thinking(Instant), Working(Instant), Opening(string, Instant), Complete(Duration) }
 type Session = {
     dashboard: Dashboard,
     lines: Array<string>,
@@ -236,6 +236,7 @@ flow label(input: InputMode) -> string {
 
 flow status(state: Session, tick: usize) -> string {
     if state.input == InputMode.Running {
+        if match state.progress { Progress.Opening(_, _) => true, _ => false } { return "Opening conversation…"; }
         let frames = ["◐", "◓", "◑", "◒"];
         let text = match state.progress {
             Progress.Thinking(start) => "Thinking…  ·  " + nomo.adapters.tui.workspace.duration_text(elapsed(start)),
@@ -254,20 +255,20 @@ flow finished(state: Session) -> Session {
     let duration = match state.progress {
         Progress.Thinking(start) => Some(elapsed(start)),
         Progress.Working(start) => Some(elapsed(start)),
+        Progress.Opening(_, start) => Some(elapsed(start)),
         _ => None(),
     };
     return match duration {
         Some(value) => {
-            let assistant = if match state.progress { Progress.Thinking(_) => true, _ => false } {
-                match state.desk.turns.iter().last() {
-                    Some(item) => if item.role == "assistant" { Some(state.desk.turns.len() - 1) } else { None() },
-                    None() => None(),
+            var turns = state.desk.turns;
+            if match state.progress { Progress.Thinking(_) => true, _ => false } {
+                match turns.iter().last() {
+                    Some(item) => {
+                        if item.role == "assistant" { turns = turns.set(turns.len() - 1, item { elapsed = Some(value) }); }
+                    },
+                    None() => (),
                 }
-            } else { None() };
-            let turns = state.desk.turns.iter().enumerate().map(pair => {
-                let (index, item) = pair;
-                return if Some(index) == assistant { item { elapsed = Some(value) } } else { item };
-            }).collect();
+            }
             state { progress = Progress.Complete(value), desk = state.desk { turns } }
         },
         None() => state,
@@ -303,6 +304,11 @@ flow append_output(state: Session, text: string) -> Session {
     return state { lines, partial };
 }
 
+flow turn(item: nomo.domain.conversation.ChatMessage) -> nomo.adapters.tui.workspace.Turn {
+    return nomo.adapters.tui.workspace.Turn { id = std.text.parse_usize(item.id).unwrap(), role = item.role,
+        text = item.text, elapsed = None() };
+}
+
 flow events(state: Session, incoming: Array<Event>) -> Session {
     var next = state;
     for event in incoming {
@@ -312,8 +318,8 @@ flow events(state: Session, incoming: Array<Event>) -> Session {
                     session = frame.session, title = frame.title, projects = frame.projects,
                     sessions = frame.sessions.iter().map(item => nomo.adapters.tui.workspace.Choice { id = item.id, title = item.title }).collect(),
                     unresolved = frame.unresolved.iter().map(item => nomo.adapters.tui.workspace.Choice { id = item.id, title = item.title }).collect(),
-                    reset = frame.reset,
-                    messages = frame.messages.iter().map(item => nomo.adapters.tui.workspace.Turn { role = item.role, text = item.text, elapsed = None() }).collect(),
+                    reset = frame.reset, earlier = frame.earlier,
+                    messages = frame.messages.iter().map(turn).collect(),
                 });
                 let failed = !frame.reset && frame.messages.iter().last().map(item => item.role == "error").unwrap_or(false);
                 next = next { desk = if failed { desk { pane = Pane.Chat } } else { desk },
@@ -344,33 +350,32 @@ flow following(text: string) -> (string, string) {
     };
 }
 
-flow send(state: Session) -> Session {
+flow send(state: Session) -> (Session, Option<Request>) {
     let text = state.draft.left + state.draft.right;
     if text == "" && state.input == InputMode.Prompt {
-        return state;
+        return (state, None());
     }
     if state.input == InputMode.Starting || state.input == InputMode.Running {
-        return state;
+        return (state, None());
     }
     if state.input == InputMode.Reply && contains(text, "\n") {
-        return state {
+        return (state {
             lines = state.lines.push("This prompt expects one line. Edit the draft, then press Enter.")
-        };
+        }, None());
     }
     if state.input == InputMode.Prompt && std.text.trim(text) == "/model" {
-        return state { desk = state.desk { picker = Picker.Models, path = "", cursor = 0 }, draft = Draft { left = "", right = "" } };
+        return (state { desk = state.desk { picker = Picker.Models, path = "", cursor = 0 }, draft = Draft { left = "", right = "" } }, None());
     }
     let prompt = state.input == InputMode.Prompt && (!starts_with(text, "/") || contains(text, "\n"));
     if prompt && !state.desk.unresolved.is_empty() {
-        return state { desk = state.desk { picker = Picker.Recovery, cursor = 0 } };
+        return (state { desk = state.desk { picker = Picker.Recovery, cursor = 0 } }, None());
     }
-    if state.input == InputMode.Reply {
+    let request = if state.input == InputMode.Reply {
         perform InterfaceInbox.answer(text);
-    } else {
-        perform InterfaceInbox.submit(if prompt { Request.Ask(text) } else { parse_command(text) });
-    }
+        None()
+    } else { Some(if prompt { Request.Ask(text) } else { parse_command(text) }) };
     let agent = state.dashboard.agents.get(0).unwrap();
-    return observed(
+    return (observed(
         state {
             draft = Draft {
                 left = "",
@@ -390,13 +395,13 @@ flow send(state: Session) -> Session {
             })),
         },
         InputMode.Running
-    );
+    ), request);
 }
 
 flow dispatch(state: Session, desk: Desk, action: Action) -> Session {
     let request = match action {
         Action.Open(path) => Some(Request.Open(path)),
-        Action.Resume(id) => Some(Request.Resume(Some(id))),
+        Action.Resume(id) => if id == state.desk.session { None() } else { Some(Request.Resume(Some(id))) },
         Action.Resolve(id) => Some(Request.ResolveRun(id, "Closed the unfinished model turn from the recovery panel; retain its history and do not replay it.")),
         Action.NewChat => Some(Request.New("")),
         Action.Model(name) => if name != state.desk.model { Some(Request.Quit) } else { None() },
@@ -416,7 +421,10 @@ flow dispatch(state: Session, desk: Desk, action: Action) -> Session {
                     _ => Draft { left = "", right = "" },
                 },
                 scroll = 0,
-                progress = Progress.Working(monotonic()),
+                progress = match action {
+                    Action.Resume(id) => Progress.Opening(id, monotonic()),
+                    _ => Progress.Working(monotonic()),
+                },
             }, InputMode.Running)
         },
         None() => next,
@@ -450,7 +458,7 @@ effect InterfaceLifetime {
     action close(state: Session) -> Session;
 }
 
-flow interact(initial: Session) -> Session {
+flow interact<R ~ TranscriptReader>(initial: Session, history: R) -> Session {
     var terminal = nomo.adapters.tui.terminal.open();
     let dimensions = std.terminal.size(terminal);
     var opened = true;
@@ -459,6 +467,7 @@ flow interact(initial: Session) -> Session {
     var theme = AutoTheme.open(terminal);
     var colors = palette(theme.appearance);
     var state = initial;
+    var after_paint: Option<Request> = None();
     var size = Size {
         columns = dimensions.cols,
         rows = dimensions.rows
@@ -468,6 +477,8 @@ flow interact(initial: Session) -> Session {
     let input_batch_limit = terminal_defaults.max_pending_events;
     var scrolling = false;
     var transcript_cache = TranscriptCache.empty().project(visible_desk(state), size, state.scroll, state.lines, state.partial, colors);
+    var previous_session = "";
+    var previous_layout = TranscriptCache.empty();
     let opening = render(state, size, tick, colors, transcript_cache);
     var screen = Screen.new(opening);
     std.terminal.write(terminal, opening.ansi.utf8);
@@ -475,7 +486,14 @@ flow interact(initial: Session) -> Session {
     while true {
         let incoming = perform InterfaceInbox.drain();
         var redraw = !incoming.is_empty();
+        let displayed_session = state.desk.session;
         state = events(state, incoming);
+        if state.desk.session != displayed_session {
+            let target = if state.desk.session == previous_session { previous_layout } else { TranscriptCache.empty() };
+            previous_session = displayed_session;
+            previous_layout = transcript_cache;
+            transcript_cache = target;
+        }
         if state.exit != None() { break; }
         let handoff = perform InterfaceInbox.requested_handoff();
         if handoff && opened {
@@ -499,7 +517,7 @@ flow interact(initial: Session) -> Session {
 
         let before = state;
         var event = std.terminal.read_event(terminal, Some(Duration {
-            millis = 80
+            millis = if incoming.is_empty() { 80 } else { 0 }
         }));
         tick = tick + 1;
         if event == None() {
@@ -515,7 +533,11 @@ flow interact(initial: Session) -> Session {
             // frame boundary; the Host retains further input under backpressure.
             batch_limit = nomo.adapters.tui.terminal.frame_limit(current, scrolling, batch_limit);
             if batch_limit < input_batch_limit { scrolling = true; }
-            event = if input_count < batch_limit {
+            let submit_key = match current {
+                TerminalEvent.Key(key) => key.code == KeyCode.Enter && key.kind != KeyKind.Release,
+                _ => false,
+            };
+            event = if !submit_key && input_count < batch_limit {
                 std.terminal.read_event(terminal, Some(Duration { millis = 0 }))
             } else { None() };
             let input = selection.input(terminal, current, event, size, screen);
@@ -609,7 +631,9 @@ flow interact(initial: Session) -> Session {
                                         };
                                     } else {
                                         preview_start = state.lines.len();
-                                        state = send(state);
+                                        let (sent, request) = send(state);
+                                        state = sent;
+                                        after_paint = request;
                                     }
                                 },
                                 KeyCode.PageUp => {
@@ -701,6 +725,21 @@ flow interact(initial: Session) -> Session {
         let (after_input, held) = selection.finish_input(terminal);
         selection = after_input;
         if held { continue; }
+        match state.progress {
+            Progress.Opening(id, _) => {
+                if id != state.desk.session && state.input == InputMode.Running && state.desk.session == before.desk.session {
+                    let target = if id == previous_session { previous_layout } else { TranscriptCache.empty() };
+                    previous_session = state.desk.session;
+                    previous_layout = transcript_cache;
+                    transcript_cache = target;
+                    state = state { desk = target.opening(state.desk, id), scroll = 0 };
+                    redraw = true;
+                }
+            },
+            _ => (),
+        }
+        let echo = !redraw && before.desk.pane == Pane.Chat && before.desk.picker == Picker.Closed
+            && size.columns >= 64 && size.rows >= 18 && match after_paint { Some(Request.Ask(_)) => true, _ => false };
         redraw = redraw || state.input != before.input
             || state.desk.pane != before.desk.pane || state.desk.picker != before.desk.picker
             || state.desk.cursor != before.desk.cursor
@@ -709,12 +748,27 @@ flow interact(initial: Session) -> Session {
         if moved || redraw {
             transcript_cache = transcript_cache.project(visible_desk(state), size, state.scroll, state.lines, state.partial, colors);
             if state.desk.picker == Picker.Closed && visible_desk(state).pane != Pane.Graph {
+                while visible_desk(state).pane == Pane.Chat && state.desk.earlier > 0
+                    && transcript_cache.needs_earlier(size, state.scroll) {
+                    let page = history.transcript(state.desk.session, 0, state.desk.earlier, Some(TranscriptPageSize));
+                    let desk = state.desk;
+                    state = state { desk = desk { earlier = page.earlier, turns = page.messages.iter().map(turn).collect().extend(desk.turns) } };
+                    transcript_cache = transcript_cache.prepend(state.desk.turns, page.messages.len())
+                        .project(state.desk, size, state.scroll, state.lines, state.partial, colors);
+                }
                 state = state { scroll = transcript_cache.limit(size, state.scroll) };
             }
         }
         let graph = state.desk.pane == Pane.Graph && state.desk.picker == Picker.Closed
             && state.input != InputMode.Reply && state.input != InputMode.Ended;
-        if redraw {
+        if echo {
+            let (body, next) = transcript_cache.viewport(size, state.scroll, colors, screen.base);
+            let label = status(state, tick);
+            let editor = nomo.adapters.tui.view.editor(state.desk, size, state.draft.left, state.draft.right, label, colors);
+            let progress = nomo.adapters.tui.view.progress(size, label, tick, colors);
+            screen = Screen { base = next, editor, status = progress };
+            selection.present(terminal, body + editor.ansi.utf8 + progress.ansi.utf8, screen);
+        } else if redraw {
             let next = if graph {
                 let current = compose(state.dashboard, size, "nomo", colors, true);
                 scene = Some(current);
@@ -746,12 +800,19 @@ flow interact(initial: Session) -> Session {
             selection.present(terminal, status.ansi.utf8, screen);
         }
         std.terminal.flush(terminal);
+        match after_paint {
+            Some(request) => {
+                perform InterfaceInbox.submit(request);
+                after_paint = None();
+            },
+            None() => (),
+        }
     }
     if opened { nomo.adapters.tui.terminal.close(terminal); }
     return state;
 }
 
-public flow run<S ~ DraftStore>(args: Array<string>, body: WorkerTask, drafts: S) -> Outcome ![
+public flow run<S ~ DraftStore, R ~ TranscriptReader>(args: Array<string>, body: WorkerTask, drafts: S, history: R) -> Outcome ![
     Command,
     Async,
     Clock,
@@ -836,7 +897,7 @@ public flow run<S ~ DraftStore>(args: Array<string>, body: WorkerTask, drafts: S
                     return status;
                 };
                 let worker = task_start(work);
-                let state = interact(initial(args, draft)) with from_ui;
+                let state = interact(initial(args, draft), history) with from_ui;
                 perform InterfaceLifetime.close(state)
             })
         } with {

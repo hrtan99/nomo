@@ -9,6 +9,7 @@ public type Choice = {
 };
 
 public type Turn = {
+    id: usize,
     role: string,
     text: string,
     elapsed: Option<std.runtime.time.Duration>
@@ -27,6 +28,7 @@ public type Snapshot = {
     sessions: Array<Choice>,
     unresolved: Array<Choice>,
     reset: bool,
+    earlier: i64,
     messages: Array<Turn>
 };
 
@@ -35,6 +37,7 @@ public enum Picker { Closed, Projects, Sessions, Folder, Recovery, Models, Model
 public enum Action { Pass, Handled, Open(string), Resume(string), Resolve(string), Model(string), NewChat }
 
 public type Desk = {
+    earlier: i64,
     session: string,
     title: string,
     projects: Array<string>,
@@ -53,7 +56,7 @@ public type Desk = {
 
 public flow empty() -> Desk {
     return Desk {
-        session = "", title = "", projects = [], sessions = [], unresolved = [], turns = [], pending = "",
+        earlier = 0, session = "", title = "", projects = [], sessions = [], unresolved = [], turns = [], pending = "",
         pane = Pane.Chat, picker = Picker.Closed, cursor = 0, path = "",
         model = "demo model", service = "Offline demo", models = ["demo model"]
     };
@@ -63,6 +66,7 @@ public flow receive(desk: Desk, frame: Snapshot) -> Desk {
     let turns: Array<Turn> = if frame.reset { [] } else { desk.turns };
     return desk {
         session = frame.session,
+        earlier = if frame.reset { frame.earlier } else { desk.earlier },
         title = frame.title,
         projects = frame.projects,
         sessions = frame.sessions,

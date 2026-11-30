@@ -195,9 +195,12 @@ records the backpressure fix. Queue capacity is not a cancellation policy.
 
 Input is processed in bounded batches before painting; a long trackpad gesture
 can span multiple frames rather than delaying every frame until input stops.
-The live interface caches wrapped conversation rows by message content, pending
-text and column width. Menu clicks reuse that layout; new replies and resized
-columns invalidate it. Drag selection reads text and styles from the painted rows.
+Opening a conversation reads the latest two visible messages and fills the
+viewport. Scrolling upward fetches earlier messages in pages. When you return
+to the preceding session, its cached transcript appears while the workbench
+loads the saved state. READY means you can submit a message. Enter paints the
+message and Thinking indicator before dispatching the request.
+Drag selection reads text and styles from the painted rows.
 While the button is held, consecutive motion events share a highlight update.
 Release copies once. Selected conversation rows follow their messages when the
 viewport scrolls. Click or press Esc to clear the highlight. Both the demo and
@@ -354,6 +357,7 @@ positive workflow with the installed SDKs and Docker image:
 ```sh
 python3 tests/gui_terminal_probe.py demo
 python3 tests/gui_terminal_probe.py live
+python3 tests/gui_terminal_probe.py latency   # long-history switch, prompt echo and Thinking frames
 python3 tests/gui_terminal_probe.py tool      # asynchronous input and native model-tool approval
 python3 tests/gui_terminal_probe.py recovery  # model errors, next prompt and restored history
 python3 tests/gui_terminal_probe.py models    # model switching and readable text envelopes

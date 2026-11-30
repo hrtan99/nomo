@@ -62,7 +62,7 @@ type Pulse = {
 // selection can use the same layout that was written to the terminal.
 public type Span = { x: usize, text: string, style: string };
 type Viewport = { rows: Array<ChatRow>, start: usize, count: usize, x: usize, activity: bool, palette: Palette };
-public type RowId = { turn: usize, line: usize };
+public type RowId = { turn: usize, paragraph: usize, line: usize };
 public type Surface = { project: string, session: string, pane: Pane, picker: Picker };
 public type Frame = { surface: Option<Surface>, ansi: string, private layers: Array<Map<usize, Array<Span>>>, private body: Option<Viewport> };
 
@@ -94,7 +94,8 @@ impl Frame {
             let row = view.rows.get(mid).unwrap();
             let key = row.id;
             if key == id { return if row.text == text { Some(5 + mid - view.start) } else { None() }; }
-            if key.turn < id.turn || (key.turn == id.turn && key.line < id.line) { low = mid + 1; }
+            if key.turn < id.turn || (key.turn == id.turn && (key.paragraph < id.paragraph
+                || (key.paragraph == id.paragraph && key.line < id.line))) { low = mid + 1; }
             else { high = mid; }
         }
         return None();
@@ -170,15 +171,15 @@ flow status_glyph(status: Status) -> string {
 }
 
 // Text from the application is content, never terminal control sequences.
+flow printable(scalar: char) -> bool {
+    let code = scalar.to_u32();
+    return code == 9 || (code >= 32 && !(code >= 127 && code < 160) && code != 8232 && code != 8233);
+}
+
 flow plain(text: string) -> string {
-    var clean = TextBuilder.new();
-    for scalar in chars(text) {
-        let code = scalar.to_u32();
-        if code == 9 || (code >= 32 && !(code >= 127 && code < 160) && code != 8232 && code != 8233) {
-            clean.append_char(scalar);
-        }
-    }
-    return expand_tabs(clean.build(), 4).unwrap();
+    let clean = if chars(text).all(printable) { text }
+        else { string { scalars = chars(text).filter(printable).collect() } };
+    return if std.text.contains(clean, "\t") { expand_tabs(clean, 4).unwrap() } else { clean };
 }
 
 public flow clipped(text: string, columns: usize) -> string {
@@ -1014,42 +1015,98 @@ public flow help(size: Size, palette: Palette) -> Frame {
     return painter.finish();
 }
 
-flow wrapped(lines: Array<string>, columns: usize, prose: bool = false) -> Array<string> {
-    var result: Array<string> = [];
-    for raw in lines.iter().flat_map(raw => std.text.split_iter(raw, "\n")) {
-        let clean = plain(raw);
-        if display_width(clean).unwrap() <= columns {
-            result = result.push(clean);
-            continue;
-        }
-        var line = TextBuilder.new();
-        var used: usize = 0;
-        for part in std.text.unicode.graphemes(clean) {
-            let width = display_width(part).unwrap();
-            if used + width > columns {
-                let full = line.build();
+// Plain prose wraps at spaces. Measure each distinct word once, leaving Unicode
+// segmentation and ambiguous terminal widths to the standard library.
+flow word_width(word: string) -> Option<usize> {
+    if std.text.is_ascii(word) { return Some(word.length); }
+    // A space can be part of a grapheme (combining mark or Prepend). Such
+    // lines use the grapheme path so a line break never splits that cluster.
+    if std.text.unicode.graphemes(" " + word).nth(0) != Some(" ")
+        || std.text.unicode.graphemes(word + " ").last() != Some(" ") { return None(); }
+    return Some(display_width(word).unwrap());
+}
+
+flow wrap_words(clean: string, columns: usize) -> Option<Array<string>> {
+    var rows: Array<string> = [];
+    var line = TextBuilder.new();
+    var used: usize = 0;
+    var first = true;
+    var widths: Map<string, usize> = Map.new();
+    for word in std.text.split_iter(clean, " ") {
+        let width = match widths.get(word) {
+            Some(value) => value,
+            None() => {
+                let measured = match word_width(word) { Some(value) => value, None() => { return None(); } };
+                if measured > columns { return None(); }
+                widths = widths.insert(word, measured);
+                measured
+            },
+        };
+        if !first {
+            if used + 1 + width > columns {
+                rows = rows.push(line.build());
                 line = TextBuilder.new();
                 used = 0;
-                if prose && part == " " {
-                    result = result.push(full);
-                    continue;
-                }
-                let at_space = if prose && !std.text.starts_with(raw, " ") {
-                    std.text.rsplit_once(full, " ")
-                } else { None() };
-                match at_space {
-                    Some((head, tail)) => {
-                        result = result.push(head);
-                        line.append(tail);
-                        used = display_width(tail).unwrap();
-                    },
-                    None() => { result = result.push(full); },
-                }
-            }
-            line.append(part);
-            used = used + width;
+            } else { line.append(" "); used = used + 1; }
         }
-        result = result.push(line.build());
+        line.append(word);
+        used = used + width;
+        first = false;
+    }
+    return Some(rows.push(line.build()));
+}
+
+flow wrap_line(raw: string, columns: usize, prose: bool) -> Array<string> {
+    let clean = plain(raw);
+    if clean.length <= columns { return [clean]; }
+    if prose && !std.text.starts_with(clean, " ") {
+        match wrap_words(clean, columns) { Some(rows) => { return rows; }, None() => (), }
+    }
+    var rows: Array<string> = [];
+    var line = TextBuilder.new();
+    var used: usize = 0;
+    var widths: Map<string, usize> = Map.new();
+    for part in std.text.unicode.graphemes(clean) {
+        let width = match widths.get(part) {
+            Some(value) => value,
+            None() => {
+                let cells = if part.length == 1 { 1 } else { display_width(part).unwrap() };
+                widths = widths.insert(part, cells);
+                cells
+            },
+        };
+        if used + width > columns {
+            let full = line.build();
+            line = TextBuilder.new();
+            used = 0;
+            if prose && part == " " { rows = rows.push(full); continue; }
+            let space = if prose && !std.text.starts_with(raw, " ") { std.text.rsplit_once(full, " ") } else { None() };
+            match space {
+                Some((head, tail)) => {
+                    rows = rows.push(head);
+                    line.append(tail);
+                    used = display_width(tail).unwrap();
+                },
+                None() => { rows = rows.push(full); },
+            }
+        }
+        line.append(part);
+        used = used + width;
+    }
+    return rows.push(line.build());
+}
+
+flow body_rows(turn: Turn, paragraph: usize, text: string, width: usize) -> Array<ChatRow> {
+    return wrap_line(text, width, true).iter().enumerate().map(pair => {
+        let (line, text) = pair;
+        return ChatRow { id = RowId { turn = turn.id, paragraph, line }, text, speaker = false, role = turn.role };
+    }).collect();
+}
+
+flow wrapped(lines: Array<string>, columns: usize) -> Array<string> {
+    var result: Array<string> = [];
+    for raw in lines.iter().flat_map(raw => std.text.split_iter(raw, "\n")) {
+        result = result.extend(wrap_line(raw, columns, false));
     }
     return result;
 }
@@ -1058,6 +1115,8 @@ type ChatRow = { id: RowId, text: string, speaker: bool, role: string };
 type TranscriptRows = {
     rows: Array<ChatRow>,
     remaining_turns: usize,
+    paragraphs: Array<string>,
+    remaining_lines: usize,
 };
 
 public type TranscriptCache = {
@@ -1077,7 +1136,7 @@ impl TranscriptCache {
     public flow empty() -> TranscriptCache {
         return TranscriptCache {
             turns = [], pending = "", lines = [], partial = "", activity = false,
-            columns = 0, ink = "", layout = TranscriptRows { rows = [], remaining_turns = 0 },
+            columns = 0, ink = "", layout = TranscriptRows { rows = [], remaining_turns = 0, paragraphs = [], remaining_lines = 0 },
             painted = "".utf8, offsets = [0],
         };
     }
@@ -1088,35 +1147,59 @@ impl TranscriptCache {
             return self;
         }
         let activity = desk.pane == Pane.Activity;
-        let same = self.columns == size.columns && self.activity == activity && self.ink == colors.ink
-            && (if activity { self.lines == lines && self.partial == partial }
-                else { self.turns == desk.turns && self.pending == desk.pending });
+        let compatible = self.columns == size.columns && self.activity == activity && self.ink == colors.ink;
+        let same_turns = compatible && !activity && self.turns == desk.turns;
+        let same = if activity { compatible && self.lines == lines && self.partial == partial }
+            else { same_turns && self.pending == desk.pending };
         let needed = size.rows - 9 + scroll;
-        if same && (self.layout.remaining_turns == 0 || self.layout.rows.len() >= needed) {
+        if same && ((self.layout.remaining_turns == 0 && self.layout.remaining_lines == 0) || self.layout.rows.len() >= needed) {
             return self;
         }
         let x: usize = if size.columns >= 100 { 31 } else { 22 };
         let width = size.columns - x;
-        let layout = if activity {
-            TranscriptRows { rows = activity_rows(lines, partial, width), remaining_turns = 0 }
+        let prose_width = if width > 94 { 94 } else { width };
+        let append_prompt = same_turns && self.pending == "" && desk.pending != "" && desk.pending.length <= needed * width
+            && ((self.layout.remaining_turns == 0 && self.layout.remaining_lines == 0) || self.layout.rows.len() >= needed);
+        let added = if append_prompt { turn_rows(pending_turn(desk), prose_width) } else { [] };
+        let layout = if append_prompt {
+            let previous = self.layout;
+            previous { rows = previous.rows.extend(added) }
+        } else if activity {
+            TranscriptRows { rows = activity_rows(lines, partial, width), remaining_turns = 0, paragraphs = [], remaining_lines = 0 }
         } else {
-            transcript(desk, if width > 94 { 94 } else { width }, needed + size.rows,
-                if same { Some(self.layout) } else { None() })
+            transcript(desk, prose_width, if same && scroll > 0 { needed + size.rows } else { needed }, if same { Some(self.layout) } else { None() })
         };
         // Every row starts on a UTF-8 boundary. Scroll with a single byte slice
         // and keep the sidebar, title, input field and status line on screen.
         let next_line = escape() + "K" + escape() + "1E" + escape() + from_usize(x) + "G";
         var paint = TextBuilder.new();
-        var offsets: Array<usize> = [0];
-        for row in layout.rows {
+        let base = if append_prompt { self.painted } else { "".utf8 };
+        var offsets: Array<usize> = if append_prompt { self.offsets } else { [0] };
+        for row in (if append_prompt { added } else { layout.rows }) {
             let color = row_color(row, activity, colors);
             paint.append(escape() + (if row.speaker { "0;1;" } else { "0;" }) + color + ";49m" + row.text + next_line);
-            offsets = offsets.push(paint.len_bytes());
+            offsets = offsets.push(base.length + paint.len_bytes());
         }
         return TranscriptCache {
             turns = desk.turns, pending = desk.pending, lines, partial, activity, columns = size.columns,
-            ink = colors.ink, layout, painted = paint.build().utf8, offsets,
+            ink = colors.ink, layout, painted = base + paint.build().utf8, offsets,
         };
+    }
+
+    // Opening is read-only until the worker publishes the authoritative snapshot.
+    public flow opening(self, desk: Desk, id: string) -> Desk {
+        let title = desk.sessions.iter().find(item => item.id == id).map(item => item.title).unwrap_or(id);
+        return desk { session = id, title, turns = self.turns, pending = "", earlier = 0, unresolved = [] };
+    }
+
+    public flow prepend(self, turns: Array<Turn>, added: usize) -> TranscriptCache {
+        let previous = self.layout;
+        return self { turns, layout = previous { remaining_turns = previous.remaining_turns + added } };
+    }
+
+    public flow needs_earlier(self, size: Size, scroll: usize) -> bool {
+        return size.columns >= 64 && size.rows >= 18 && (self.layout.remaining_turns == 0 && self.layout.remaining_lines == 0)
+            && self.layout.rows.len() < size.rows - 9 + scroll;
     }
 
     public flow limit(self, size: Size, requested: usize) -> usize {
@@ -1146,7 +1229,7 @@ impl TranscriptCache {
 flow activity_rows(lines: Array<string>, partial: string, width: usize) -> Array<ChatRow> {
     return wrapped(lines.push(partial), width).iter().enumerate().map(pair => {
         let (line, text) = pair;
-        return ChatRow { id = RowId { turn = 0, line }, text, speaker = false, role = "" };
+        return ChatRow { id = RowId { turn = 0, paragraph = 0, line }, text, speaker = false, role = "" };
     }).collect();
 }
 
@@ -1157,31 +1240,52 @@ flow row_color(row: ChatRow, activity: bool, palette: Palette) -> string {
         else { palette.ink };
 }
 
-flow transcript(desk: Desk, width: usize, needed: usize, previous: Option<TranscriptRows> = None()) -> TranscriptRows {
-    let turns = if desk.pending == "" { desk.turns } else {
-        desk.turns.push(Turn { role = "user", text = desk.pending, elapsed = None() })
+flow pending_turn(desk: Desk) -> Turn {
+    return Turn { id = desk.turns.iter().last().map(item => item.id + 1).unwrap_or(0),
+        role = "user", text = desk.pending, elapsed = None() };
+}
+
+flow heading(turn: Turn) -> ChatRow {
+    return ChatRow {
+        text = (match turn.role { "error" => "Model error", "assistant" => "Nomo", _ => "You" }) + match turn.elapsed {
+            Some(value) => "  ·  " + duration_text(value),
+            None() => "",
+        },
+        id = RowId { turn = turn.id, paragraph = 0, line = 0 }, speaker = true, role = turn.role,
     };
-    let existing = previous.unwrap_or(TranscriptRows { rows = [], remaining_turns = turns.len() });
-    var rows = existing.rows;
-    var i = existing.remaining_turns;
-    while i > 0 && rows.len() < needed {
-        i = i - 1;
-        let turn = turns.get(i).unwrap();
-        let role = turn.role;
-        let heading = ChatRow {
-            text = (match role { "error" => "Model error", "assistant" => "Nomo", _ => "You" }) + match turn.elapsed {
-                Some(value) => "  ·  " + duration_text(value),
-                None() => "",
-            },
-            id = RowId { turn = i, line = 0 }, speaker = true, role
-        };
-        let body = wrapped([turn.text], width, true).iter().enumerate().map(pair => {
-            let (line, text) = pair;
-            return ChatRow { id = RowId { turn = i, line = line + 1 }, text, speaker = false, role };
-        }).collect();
-        rows = [heading].extend(body).push(ChatRow { id = RowId { turn = i, line = body.len() + 1 }, text = "", speaker = false, role }).extend(rows);
+}
+
+flow separator(turn: Turn, count: usize) -> ChatRow {
+    return ChatRow { id = RowId { turn = turn.id, paragraph = count + 1, line = 0 }, text = "", speaker = false, role = turn.role };
+}
+
+flow turn_rows(turn: Turn, width: usize) -> Array<ChatRow> {
+    var rows = [heading(turn)];
+    let parts = std.text.split(turn.text, "\n");
+    for (index, part) in parts.iter().enumerate() {
+        rows = rows.extend(body_rows(turn, index + 1, part, width));
     }
-    return TranscriptRows { rows, remaining_turns = i };
+    return rows.push(separator(turn, parts.len()));
+}
+
+flow transcript(desk: Desk, width: usize, needed: usize, previous: Option<TranscriptRows> = None()) -> TranscriptRows {
+    let turns = if desk.pending == "" { desk.turns } else { desk.turns.push(pending_turn(desk)) };
+    var layout = previous.unwrap_or(TranscriptRows { rows = [], remaining_turns = turns.len(), paragraphs = [], remaining_lines = 0 });
+    while layout.rows.len() < needed && (layout.remaining_turns > 0 || layout.remaining_lines > 0) {
+        if layout.remaining_lines == 0 {
+            let index = layout.remaining_turns - 1;
+            let turn = turns.get(index).unwrap();
+            let paragraphs = std.text.split(turn.text, "\n");
+            layout = layout { paragraphs, remaining_lines = paragraphs.len(), remaining_turns = index,
+                rows = [separator(turn, paragraphs.len())].extend(layout.rows) };
+        }
+        let turn = turns.get(layout.remaining_turns).unwrap();
+        let line = layout.remaining_lines - 1;
+        let body = body_rows(turn, line + 1, layout.paragraphs.get(line).unwrap(), width);
+        layout = layout { remaining_lines = line, rows = body.extend(layout.rows) };
+        if line == 0 { layout = layout { paragraphs = [], rows = [heading(turn)].extend(layout.rows) }; }
+    }
+    return layout;
 }
 
 flow picker_view(input: Painter, desk: Desk, x: usize, top: usize, width: usize, height: usize) -> Painter {
@@ -1306,7 +1410,8 @@ public flow conversation(
         0
     };
     if rows.is_empty() && !activity {
-        painter.put(x, top + 1, clipped("What would you like to work on?", width), palette.secondary);
+        painter.put(x, top + 1, clipped(if status == "Opening conversation…" { status }
+            else { "What would you like to work on?" }, width), palette.secondary);
     }
     for (index, row) in rows.iter().skip(start).take(end - start).enumerate() {
         let color = row_color(row, activity, palette);

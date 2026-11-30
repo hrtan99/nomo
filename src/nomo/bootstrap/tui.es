@@ -2,6 +2,7 @@ module nomo.bootstrap.tui;
 
 import nomo.adapters.filesystem.workspace.NativeProjectLaunch;
 import nomo.adapters.storage.tui.NativeDrafts;
+import nomo.adapters.storage.conversations.NativeHistory;
 import nomo.adapters.tui.bindings.run as bind_ui;
 import nomo.adapters.tui.controller.{ApplicationTask, WorkerTask, Outcome, application_args, run as run_ui};
 import nomo.application.workspace.ports.ProjectLaunchControl;
@@ -40,7 +41,7 @@ public flow run(args: Array<string>) -> i32 ![
     let arguments = application_args(args);
     let application: ApplicationTask = () => application_run(arguments, EntryMode.Workbench);
     let worker: WorkerTask = () => bind_ui(application);
-    let outcome = run_ui(args, worker, NativeDrafts {});
+    let outcome = run_ui(args, worker, NativeDrafts {}, NativeHistory {});
     return match outcome {
         Outcome.Exited(code) => code,
         Outcome.Restart(model, session) => {

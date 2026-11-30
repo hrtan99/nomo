@@ -1,7 +1,7 @@
 module nomo.adapters.storage.conversations;
 
 import nomo.domain.archives.{CopyKind, CopyPhase};
-import nomo.application.conversation.ports.{ConversationCatalog, ConversationReader, ConversationWriter, GenerationReservation, ResultPublication};
+import nomo.application.conversation.ports.{ConversationCatalog, TranscriptReader, TranscriptPage, ConversationReader, ConversationWriter, GenerationReservation, ResultPublication};
 import nomo.application.editing.ports.MutationHistoryStore;
 import nomo.application.scope.SessionContext;
 import nomo.application.transfer.ports.CopyRepository;
@@ -169,6 +169,30 @@ impl NativeHistory ~ ConversationReader {
 
     flow message(self, id: string, index: i64) -> ChatMessage {
         return read_message(id, index);
+    }
+}
+
+impl NativeHistory ~ TranscriptReader {
+    flow transcript(self, id: string, first: i64, end: i64, count: Option<usize>) -> TranscriptPage {
+        var earlier = end;
+        var messages: Array<ChatMessage> = [];
+        while earlier > first && Some(messages.len()) != count {
+            earlier = earlier - 1;
+            let event_key = key(id, earlier);
+            match Data.Events.get(event_key) {
+                Some(event) => {
+                    if event.complete && (event.role == "user" || event.role == "assistant"
+                        || (event.role == "error" && event.name == "model")) {
+                        let message = materialize(event_key, earlier, event);
+                        messages = messages.push(if message.role == "assistant" {
+                            message { text = nomo.domain.conversation.answer_text(message.text) }
+                        } else { message });
+                    }
+                },
+                None() => (),
+            }
+        }
+        return TranscriptPage { earlier, messages = messages.reverse() };
     }
 }
 
@@ -365,6 +389,10 @@ public flow read_message(id: string, index: i64) -> ChatMessage ![
             text = "This archive record is incomplete. No completed outcome is available; inspect retained state before proceeding."
         };
     }
+    return materialize(event_key, index, event);
+}
+
+flow materialize(event_key: string, index: i64, event: StoredEvent) -> ChatMessage {
     var text = TextBuilder.new();
     var part: usize = 0;
     @limits([Iterations(2147483647)]) while part < event.chunks {
