@@ -1646,6 +1646,74 @@ impl ComposerLayout {
     }
 }
 
+public type DraftSlice = { prefix: string, text: string, suffix: string };
+
+public type DraftSurface = { left: string, right: string, layout: ComposerLayout };
+
+impl DraftSurface {
+    // Convert a displayed cell to an original UTF-8 boundary, skipping the
+    // synthetic caret and keeping every tab and wide glyph indivisible.
+    flow byte_at(self, size: Size, point: Point, include_cell: bool, printable_ascii: bool) -> usize {
+        let width = reading_width(size) - 3;
+        let first_column = reading_left(size) + 3;
+        let wanted_row = self.layout.first + point.y - (size.rows - 1 - self.layout.height);
+        let wanted_column = if point.x < first_column { 0 } else { point.x - first_column };
+        if printable_ascii {
+            let end = if include_cell && point.x >= first_column { wanted_column + 1 } else { wanted_column };
+            let position = wanted_row * width + std.math.min(end, width);
+            let offset = if position > self.left.length { position - 1 } else { position };
+            return std.math.min(offset, self.left.length + self.right.length);
+        }
+        var byte: usize = 0;
+        var row: usize = 0;
+        var column: usize = 0;
+        var logical_column: usize = 0;
+        for (part, text) in [self.left, "▏", self.right].iter().enumerate() {
+            for glyph in std.text.unicode.graphemes(text) {
+                let next = if part == 1 { byte } else { byte + glyph.length };
+                if glyph == "\n" {
+                    if row == wanted_row { return byte; }
+                    row = row + 1;
+                    column = 0;
+                    logical_column = 0;
+                } else {
+                    let tab = glyph == "\t";
+                    let cells = if tab { 4 - logical_column % 4 } else { display_width(glyph).unwrap_or(0) };
+                    var count = if tab { cells } else { 1 };
+                    let step = if tab { 1 } else { cells };
+                    while count > 0 {
+                        if column + step > width {
+                            if row == wanted_row { return byte; }
+                            row = row + 1;
+                            column = 0;
+                        }
+                        if row == wanted_row && wanted_column < column + step {
+                            return if include_cell && point.x >= first_column { next } else { byte };
+                        }
+                        column = column + step;
+                        count = count - 1;
+                    }
+                    logical_column = logical_column + cells;
+                }
+                byte = next;
+            }
+        }
+        return byte;
+    }
+
+    public flow selection(self, size: Size, first: Point, last: Point) -> Option<DraftSlice> {
+        if !self.layout.contains(size, first.x, first.y) || !self.layout.contains(size, last.x, last.y) { return None(); }
+        let raw = self.left + self.right;
+        let printable_ascii = std.text.is_ascii(raw) && display_width(raw).is_ok();
+        let start = self.byte_at(size, first, false, printable_ascii);
+        let end = self.byte_at(size, last, true, printable_ascii);
+        let prefix = std.text.get_byte_slice(raw, [0, start)).unwrap();
+        let text = std.text.get_byte_slice(raw, [start, end)).unwrap();
+        let suffix = std.text.get_byte_slice(raw, [end, raw.length)).unwrap();
+        return Some(DraftSlice { prefix, text, suffix });
+    }
+}
+
 flow composer(input: Painter, size: Size, layout: ComposerLayout, placeholder: string) -> Painter {
     var painter = input;
     let x = reading_left(size);

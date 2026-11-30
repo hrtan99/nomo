@@ -126,6 +126,12 @@ class Terminal:
         payload = base64.b64encode(text.encode()).decode()
         self.wait(f'\x1b]52;;{payload}\x1b\\', start)
 
+    def command_shortcut(self, char):
+        profile = Path(__file__).resolve().parents[1] / 'gui/Nomo.itermkeymap'
+        mapping = json.loads(profile.read_text())['Key Mappings'][f'0x{ord(char):x}-0x100000']
+        assert mapping['Action'] == 11  # iTerm2 Send Hex Codes
+        return self.send(bytes(int(byte, 16) for byte in mapping['Text'].split()))
+
     def send(self, data):
         at = len(self.data)
         os.write(self.master, data if isinstance(data, bytes) else data.encode())
@@ -332,7 +338,37 @@ def live():
         ui.wait('? Conversation number or ID', at)
         ui.wait('▏ Your answer…', at)
         ui.command('1')
-        # A long single physical line wraps without changing the submitted text.
+        # Select the second of two identical words by its displayed position.
+        at = ui.paste('abc abc tail')
+        ui.wait('abc abc tail▏', at)
+        started = time.monotonic()
+        at = ui.send(b'\x1b[<0;38;46M\x1b[<32;40;46M\x1b[<0;40;46m')
+        ui.expect_copy('abc', at)
+        released = time.monotonic()
+        at = ui.command_shortcut('c')
+        ui.expect_copy('abc', at)
+        copied = time.monotonic()
+        at = ui.command_shortcut('x')
+        ui.expect_copy('abc', at)
+        ui.wait('abc ▏ tail', at)
+        record('selection_ms', {'drag_to_clipboard_request': round((released - started) * 1000),
+                                'command_c_to_clipboard_request': round((copied - released) * 1000),
+                                'command_x_to_draft_paint': round((time.monotonic() - copied) * 1000)})
+        at = ui.send(b'\x1a')
+        ui.wait('abc abc tail▏', at)
+        at = ui.send(b'\x15')
+        ui.wait('▏ Message Nomo', at)
+        at = ui.paste('A\t鹈鹕\nsecond')
+        ui.wait('second▏', at)
+        at = ui.send(b'\x1b[<0;35;45M\x1b[<32;35;46M\x1b[<0;35;46m')
+        ui.expect_copy('\t鹈鹕\nse', at)
+        at = ui.command_shortcut('x')
+        ui.expect_copy('\t鹈鹕\nse', at)
+        ui.wait('A▏cond', at)
+        at = ui.send(b'\x1a')
+        ui.wait('second▏', at)
+        at = ui.send(b'\x15')
+        ui.wait('▏ Message Nomo', at)
         at = ui.paste('code 鹈鹕')
         ui.wait('code 鹈鹕▏', at)
         at = ui.send(b'\x01\x03')
@@ -606,6 +642,9 @@ def tool():
         at = ui.send(b'\x1b[<65;45;20M')
         ui.wait('MODEL_TOOL_VERIFIED', at)
         at = ui.send(b'\x1b[<0;31;12M\x1b[<32;41;12M\x1b[<0;41;12m')
+        ui.expect_copy('Interaction', at)
+        ui.command_shortcut('x')  # Transcript text remains selectable and read-only.
+        at = ui.command_shortcut('c')
         ui.expect_copy('Interaction', at)
         at = ui.send(b'\x1b[<0;104;45M\x1b[<0;104;45m')
         ui.wait('Choose model', at)

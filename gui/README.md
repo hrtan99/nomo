@@ -157,7 +157,7 @@ Read the operation preview in the conversation, then enter your decision at the 
 | Shift+Enter | Insert a newline, when supported by the terminal's keyboard protocol |
 | ⌘V in iTerm2, or the terminal’s Paste action | Insert text or code at the caret, preserving indentation and newlines. Enter sends the complete draft |
 | Left / Right, Home / End | Move the draft caret; Unicode grapheme boundaries are preserved |
-| Ctrl+A, Ctrl+C, Ctrl+X | Select the draft, copy the selected text, or cut the selected draft. A highlighted transcript range can also be copied with Ctrl+C |
+| Ctrl+A, Ctrl+C, Ctrl+X | Select the whole draft, copy a highlighted range, or cut the highlighted part of the draft. Ctrl+Z restores the cut |
 | Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y | Undo or redo a draft edit, including paste and cut. Shift+Z requires a terminal that reports modified keys |
 | Backspace / Delete, Ctrl+U | Edit the draft or clear it |
 | Tab or the Conversation / Agents tabs | Switch views within the current project and session |
@@ -183,9 +183,17 @@ This elapsed timer uses the monotonic clock and lasts for the current interface 
 
 Dragging selects text directly in conversations, pickers and the topology. On release,
 Nomo asks the terminal to write the selection to the clipboard using OSC 52.
-The terminal controls clipboard access. In iTerm2, enable “Applications in terminal
-may access clipboard” to allow this. Option-drag and Cmd+C use iTerm2’s native
-selection. [iTerm2 clipboard settings](https://iterm2.com/documentation-preferences-general.html)
+In iTerm2, enable **Settings → General → Selection → Applications in terminal
+may access clipboard** for this gesture. Dragging inside the draft selects the
+original text, including tabs and newlines. Dragging in the conversation selects
+read-only text. [iTerm2 clipboard settings](https://iterm2.com/documentation-preferences-general.html)
+
+For **⌘C / ⌘X** on Nomo selections, use a dedicated iTerm2 profile and import
+[Nomo.itermkeymap](Nomo.itermkeymap) under **Settings → Profiles → Keys → Key
+Mappings → Presets → Import**. Open the profile and start Nomo. The two bindings
+forward the Command keys to the workbench. To copy using a default iTerm2 profile
+with its native Edit menu, hold **Option** while dragging and press **⌘C**.
+[iTerm2 key mappings](https://iterm2.com/documentation-preferences-profiles-keys.html)
 
 Mouse input uses the existing Etas `TerminalEvent.Mouse` decoder. The VT adapter
 enables SGR drag reporting directly, without capability-query delays, and releases

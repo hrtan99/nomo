@@ -4,7 +4,7 @@ import nomo.adapters.tui.selection.Selection;
 import nomo.adapters.tui.state.{Agent, Dashboard, Status};
 import nomo.adapters.tui.workspace.{Desk, Pane, Picker, Action, navigate, receive, single_line};
 import nomo.adapters.tui.theme.{AutoTheme, Palette, palette};
-import nomo.adapters.tui.view.{ComposerLayout, Frame, Scene, Screen, Size, TranscriptCache, animate, compose};
+import nomo.adapters.tui.view.{ComposerLayout, DraftSurface, Frame, Scene, Screen, Size, TranscriptCache, animate, compose};
 import nomo.application.conversation.ports.{ApplicationEvent, ApplicationEvents, ApplicationRequests, ToolProgress, TurnControl, TranscriptReader, TranscriptPageSize, WorkspaceSnapshot};
 import nomo.domain.commands.Command as Request;
 import nomo.adapters.cli.input.command as parse_command;
@@ -625,9 +625,11 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore, F ~ ProjectFileSource>(i
     var screen = Screen.new(opening);
     std.terminal.write(terminal, opening.ansi.utf8);
     var scene: Option<Scene> = None();
+    var deferred_redraw = false;
     while true {
         let incoming = perform InterfaceInbox.drain();
-        var redraw = !incoming.is_empty();
+        var redraw = deferred_redraw || !incoming.is_empty();
+        deferred_redraw = false;
         let displayed_session = state.desk.session;
         let previous_input = state.input;
         state = events(state, incoming);
@@ -734,9 +736,28 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore, F ~ ProjectFileSource>(i
             event = if !submit_key && input_count < batch_limit {
                 std.terminal.read_event(terminal, Some(Duration { millis = 0 }))
             } else { None() };
-            let input = selection.input(terminal, current, event, size, screen, !edits.future.is_empty());
+            let draft_surface = match current {
+                TerminalEvent.Mouse(mouse) => if mouse.kind == std.terminal.MouseKind.Up && state.desk.picker == Picker.Closed
+                    && state.desk.pane != Pane.Graph && measured == state.draft && measured_size == size {
+                        Some(DraftSurface { left = measured.left, right = measured.right, layout })
+                    }
+                    else { None() },
+                _ => None(),
+            };
+            let input = selection.input(terminal, current, event, size, screen, !edits.future.is_empty(), draft_surface);
             selection = input.state;
             redraw = redraw || input.redraw;
+            match input.cut {
+                Some(slice) => {
+                    if slice.text != "" && state.draft.left + state.draft.right == slice.prefix + slice.text + slice.suffix {
+                        std.terminal.write(terminal, nomo.adapters.tui.selection.clipboard(slice.text));
+                        edits = edits.record(state.draft, EditGroup.Separate);
+                        state = state { draft = Draft { left = slice.prefix, right = slice.suffix }, recall = None(), completion = 0 };
+                        edit = true;
+                    }
+                },
+                None() => (),
+            }
             if input.consumed { continue; }
             match current {
                 TerminalEvent.Unknown(data) => {
@@ -1037,7 +1058,10 @@ flow interact<R ~ TranscriptReader, S ~ WorkbenchStore, F ~ ProjectFileSource>(i
         if input_count < batch_limit { scrolling = false; }
         let (after_input, held) = selection.finish_input(terminal);
         selection = after_input;
-        if held { continue; }
+        if held {
+            deferred_redraw = redraw || edit || state.scroll != before.scroll;
+            continue;
+        }
         match state.progress {
             Progress.Opening(id, _) => {
                 if id != state.desk.session && state.input == InputMode.Running && state.desk.session == before.desk.session {
