@@ -520,6 +520,8 @@ public flow command(request: string) -> commands_Command {
         }
         None() => (),
     }
+    if request == "/diff" { return commands_Command.Git(git_parse("diff")); }
+    if std.text.starts_with(request, "/diff ") { return commands_Command.Git(git_parse(std.text.strip_prefix(request, "/").unwrap())); }
     if request == "/git" {
         return commands_Command.Git(git_parse("status"));
     }
