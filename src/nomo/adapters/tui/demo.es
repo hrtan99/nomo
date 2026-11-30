@@ -1,10 +1,10 @@
 module nomo.adapters.tui.demo;
 
-import nomo.adapters.tui.selection.Pointer;
+import nomo.adapters.tui.selection.Selection;
 import nomo.adapters.tui.state.{Activity, Agent, Dashboard, Link, Status};
 import nomo.adapters.tui.workspace.{Action, Pane, Picker, navigate};
 import nomo.adapters.tui.theme.{Appearance, AutoTheme, palette};
-import nomo.adapters.tui.view.{Frame, Size, TranscriptCache, animate, compose};
+import nomo.adapters.tui.view.{Screen, Size, TranscriptCache, animate, compose};
 import std.io.{IOError, print, println};
 import std.runtime.time.Duration;
 import std.terminal.{KeyCode, KeyKind, KeyModifier, TerminalEvent};
@@ -286,13 +286,12 @@ public flow interactive(args: Array<string>) -> i32 {
             var scene = compose(dashboard, size, config.selected, palette(theme.appearance), true);
             var tick: usize = 0;
             var paused = false;
-            var selecting = false;
             var focused = true;
             var help = false;
             var scroll: usize = 0;
             var displayed_scroll: usize = 0;
             var cache = TranscriptCache.empty().project(desk, size, scroll, nomo.adapters.tui.samples.ActivityLines, "", palette(theme.appearance));
-            var pointer = Pointer.idle();
+            var selection = Selection.empty();
             var queued: Option<TerminalEvent> = None();
             var batch_events: usize = 0;
             let terminal_defaults = std.terminal.DefaultTerminalOptions;
@@ -304,38 +303,28 @@ public flow interactive(args: Array<string>) -> i32 {
             var frame = false;
             let opening = if desk.pane == Pane.Graph { scene.background.over(animate(scene, tick)) }
                 else { nomo.adapters.tui.samples.render(desk, dashboard, size, palette(theme.appearance), scroll, Some(cache)) };
-            var displayed = opening;
-            var overlay = Frame.empty();
+            var screen = Screen.new(opening);
             std.terminal.write(terminal, opening.ansi.utf8);
             while !config.bounded || tick < config.frames {
                 let event = if queued != None() { queued } else { std.terminal.read_event(terminal, Some(Duration {
                     millis = 80
                 })) };
                 queued = None();
-                match event {
-                    Some(current) => {
-                        let (next_selection, consumed) = nomo.adapters.tui.terminal.selection_input(terminal, current, selecting, size.columns, size.rows);
-                        if pointer.interrupted(current) {
-                            redraw = redraw || pointer.dragging();
-                            pointer = Pointer.idle();
-                        }
-                        if selecting && !next_selection {
-                            redraw = true;
-                            pointer = Pointer.idle();
-                        }
-                        selecting = next_selection;
-                        if consumed { continue; }
-                    },
-                    None() => (),
-                }
-                if selecting { continue; }
+                var click = false;
                 if event != None() {
                     batch_events = batch_events + 1;
                     batch_limit = nomo.adapters.tui.terminal.frame_limit(event.unwrap(), scrolling, batch_limit);
                     if batch_limit < input_batch_limit { scrolling = true; }
                     if batch_events < batch_limit {
                         queued = std.terminal.read_event(terminal, Some(Duration { millis = 0 }));
-                        if pointer.dragging() && nomo.adapters.tui.terminal.superseded_drag(event.unwrap(), queued) { continue; }
+                    }
+                    let input = selection.input(terminal, event.unwrap(), queued, size, screen);
+                    selection = input.state;
+                    redraw = redraw || input.redraw;
+                    click = input.click;
+                    if input.consumed {
+                        if queued == None() { batch_events = 0; batch_limit = input_batch_limit; scrolling = false; }
+                        continue;
                     }
                 }
                 match event {
@@ -374,12 +363,6 @@ public flow interactive(args: Array<string>) -> i32 {
                         let x = mouse.column + 1;
                         let y = mouse.row + 1;
                         let graph = desk.pane == Pane.Graph && desk.picker == Picker.Closed;
-                        let frame_text = if pointer.needs_frame(mouse) {
-                            Some(displayed.over(overlay))
-                        } else { None() };
-                        let (next_pointer, click, restore) = pointer.mouse(terminal, mouse, size, !graph, frame_text);
-                        pointer = next_pointer;
-                        redraw = redraw || restore;
                         if graph {
                             if click {
                                 if y == size.rows { desk = desk { pane = Pane.Chat }; }
@@ -490,11 +473,11 @@ public flow interactive(args: Array<string>) -> i32 {
                             }
                         }
                     },
-                    _ => (),
                 }
                 if queued != None() { continue; }
-                if pointer.dragging() {
-                    pointer = pointer.paint(terminal);
+                let (after_input, held) = selection.finish_input(terminal);
+                selection = after_input;
+                if held {
                     if batch_events < batch_limit { scrolling = false; }
                     batch_events = 0;
                     batch_limit = input_batch_limit;
@@ -507,9 +490,8 @@ public flow interactive(args: Array<string>) -> i32 {
                 }
                 if redraw && !graph {
                     let next = nomo.adapters.tui.samples.render(desk, dashboard, size, palette(theme.appearance), scroll, Some(cache));
-                    displayed = next;
-                    overlay = Frame.empty();
-                    std.terminal.write(terminal, next.ansi.utf8);
+                    screen = Screen.new(next);
+                    selection.present(terminal, next.ansi.utf8, screen);
                     if relayout {
                         scene = compose(dashboard, size, dashboard.agents.get(selected).unwrap().id, palette(theme.appearance), true);
                     }
@@ -521,18 +503,18 @@ public flow interactive(args: Array<string>) -> i32 {
                     else {
                         nomo.adapters.tui.view.select(scene, dashboard, size, id)
                     };
-                    displayed = scene.background;
-                    overlay = animate(scene, tick);
+                    var overlay = animate(scene, tick);
                     if help { overlay = overlay.over(nomo.adapters.tui.view.help(size, palette(theme.appearance))); }
-                    std.terminal.write(terminal, (scene.background.ansi + overlay.ansi).utf8);
+                    screen = screen { base = scene.background, status = overlay };
+                    selection.present(terminal, (scene.background.ansi + overlay.ansi).utf8, screen);
                 } else if !graph && scroll != displayed_scroll && desk.picker == Picker.Closed {
-                    let (output, next) = cache.viewport(size, scroll, palette(theme.appearance), displayed);
-                    displayed = next;
-                    std.terminal.write(terminal, output);
+                    let (output, next) = cache.viewport(size, scroll, palette(theme.appearance), screen.base);
+                    screen = screen { base = next };
+                    selection.present(terminal, output, screen);
                 } else if frame && graph {
-                    displayed = scene.background;
-                    overlay = animate(scene, tick);
-                    std.terminal.write(terminal, overlay.ansi.utf8);
+                    let overlay = animate(scene, tick);
+                    screen = screen { base = scene.background, status = overlay };
+                    selection.present(terminal, overlay.ansi.utf8, screen);
                 }
                 std.terminal.flush(terminal);
                 redraw = false;

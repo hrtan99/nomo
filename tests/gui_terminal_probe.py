@@ -172,6 +172,11 @@ def demo():
         at = ui.send(b'\x1b[<0;4;11M\x1b[<32;11;11M\x1b[<0;11;11m')
         ui.expect_copy('Bookmark', at)
         ui.wait('Where does the reader save its position?', at)
+        repaint = ui.data.index(b'Where does the reader save its position?', at)
+        ui.wait('\x1b[11;4H\x1b[0;7mBookmark', repaint)
+        at = ui.send(b'\x1b')
+        ui.wait('Drag to copy', at)
+        assert b'\x1b[0;7mBookmark' not in ui.data[at:]
         at = ui.send(b'\x1b[<0;5;4M\x1b[<0;5;4m')
         ui.wait('Choose project', at)
         at = ui.send(b'\x1b[<0;40;9M\x1b[<0;40;9m')
@@ -436,6 +441,25 @@ def tool():
         assert top, 'missing first visible row after scrolling'
         at = ui.send(b'\x1b[<0;59;5M\x1b[<32;61;5M\x1b[<0;61;5m')
         ui.expect_copy(top[1].decode(), at)
+        # Release copies once; the following full paint must retain the visible selection.
+        ui.wait('Drag to copy', at)
+        after_frame = ui.data.index(b'Drag to copy', at)
+        ui.wait('\x1b[5;59H\x1b[0;7m' + top[1].decode(), after_frame, timeout=3)
+        # Scroll the selected line out of view, then back. Wheel input must
+        # preserve its buffer anchor and must never write the clipboard again.
+        after_copy = len(ui.data)
+        at = ui.send(b'\x1b[<65;45;20M')
+        ui.wait('MODEL_TOOL_VERIFIED', at)
+        at = ui.send(b'\x1b[<64;45;20M')
+        ui.wait('\x1b[5;59H\x1b[0;7m' + top[1].decode(), at)
+        at = ui.send(b'\x1b[<64;45;20M')
+        ui.wait('\x1b[8;59H\x1b[0;7m' + top[1].decode(), at)
+        assert b'\x1b]52;;' not in ui.data[after_copy:]
+        at = ui.send(b'\x1b[<0;59;8M\x1b[<0;59;8m')
+        ui.wait('\x1b[8;31H\x1b[0m', at)
+        # Return to the original transcript position for the next gesture.
+        at = ui.send(b'\x1b[<65;45;20M')
+        ui.wait('Interaction transcript line 043', at)
         at = ui.send(b'\x1b[<65;45;20M')
         ui.wait('MODEL_TOOL_VERIFIED', at)
         at = ui.send(b'\x1b[<0;31;12M\x1b[<32;41;12M\x1b[<0;41;12m')

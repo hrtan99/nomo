@@ -62,14 +62,42 @@ type Pulse = {
 // selection can use the same layout that was written to the terminal.
 public type Span = { x: usize, text: string, style: string };
 type Viewport = { rows: Array<ChatRow>, start: usize, count: usize, x: usize, activity: bool, palette: Palette };
-public type Frame = { ansi: string, private layers: Array<Map<usize, Array<Span>>>, private body: Option<Viewport> };
+public type RowId = { turn: usize, line: usize };
+public type Surface = { project: string, session: string, pane: Pane, picker: Picker };
+public type Frame = { surface: Option<Surface>, ansi: string, private layers: Array<Map<usize, Array<Span>>>, private body: Option<Viewport> };
 
 impl Frame {
-    public flow empty() -> Frame { return Frame { ansi = "", layers = [], body = None() }; }
+    public flow empty() -> Frame { return Frame { surface = None(), ansi = "", layers = [], body = None() }; }
 
     public flow over(self, next: Frame) -> Frame {
         if next.layers.is_empty() { return self; }
         return self { ansi = self.ansi + next.ansi, layers = self.layers.extend(next.layers) };
+    }
+
+    // Selection needs the visible spans, without concatenating the terminal output.
+    flow with_layers(self, overlay: Frame, status: Frame) -> Frame {
+        return self { layers = self.layers.extend(overlay.layers).extend(status.layers) };
+    }
+
+    public flow row_id(self, x: usize, y: usize) -> Option<RowId> {
+        let view = match self.body { Some(value) => value, None() => { return None(); } };
+        if x < view.x || y < 5 || y - 5 >= view.count { return None(); }
+        return Some(view.rows.get(view.start + y - 5).unwrap().id);
+    }
+
+    public flow visible_y(self, id: RowId, text: string) -> Option<usize> {
+        let view = match self.body { Some(value) => value, None() => { return None(); } };
+        var low = view.start;
+        var high = low + view.count;
+        while low < high {
+            let mid = low + (high - low) / 2;
+            let row = view.rows.get(mid).unwrap();
+            let key = row.id;
+            if key == id { return if row.text == text { Some(5 + mid - view.start) } else { None() }; }
+            if key.turn < id.turn || (key.turn == id.turn && key.line < id.line) { low = mid + 1; }
+            else { high = mid; }
+        }
+        return None();
     }
 
     public flow spans(self, y: usize) -> Array<Span> {
@@ -83,6 +111,27 @@ impl Frame {
             spans = spans.retain(span => span.x < view.x).push(Span { x = view.x, text = row.text, style });
         }
         return spans;
+    }
+}
+
+// The last paint of each layer is also the selection hit-test surface.
+public type Screen = { base: Frame, editor: Frame, status: Frame };
+
+impl Screen {
+    public flow new(base: Frame) -> Screen {
+        return Screen { base, editor = Frame.empty(), status = Frame.empty() };
+    }
+
+    public flow snapshot(self) -> Frame {
+        return self.base.with_layers(self.editor, self.status);
+    }
+
+    public flow panel_columns(self, at: Point, size: Size) -> (usize, usize) {
+        if self.base.surface == None() || at.y < 3 || at.y >= size.rows { return (1, size.columns); }
+        let rail: usize = if size.columns >= 100 { 28 } else { 19 };
+        if at.x < rail { return (1, rail - 1); }
+        if at.x > rail { return (rail + 3, size.columns); }
+        return (rail, rail);
     }
 }
 
@@ -166,7 +215,7 @@ type Painter = {
 
 impl Painter {
     flow finish(self) -> Frame {
-        return Frame { ansi = self.text.build(), layers = [self.rows], body = None() };
+        return Frame { surface = None(), ansi = self.text.build(), layers = [self.rows], body = None() };
     }
 
     flow append(var self, value: string) -> unit {
@@ -1005,7 +1054,7 @@ flow wrapped(lines: Array<string>, columns: usize, prose: bool = false) -> Array
     return result;
 }
 
-type ChatRow = { text: string, speaker: bool, role: string };
+type ChatRow = { id: RowId, text: string, speaker: bool, role: string };
 type TranscriptRows = {
     rows: Array<ChatRow>,
     remaining_turns: usize,
@@ -1095,8 +1144,9 @@ impl TranscriptCache {
 }
 
 flow activity_rows(lines: Array<string>, partial: string, width: usize) -> Array<ChatRow> {
-    return wrapped(lines.push(partial), width).iter().map(text => ChatRow {
-        text, speaker = false, role = ""
+    return wrapped(lines.push(partial), width).iter().enumerate().map(pair => {
+        let (line, text) = pair;
+        return ChatRow { id = RowId { turn = 0, line }, text, speaker = false, role = "" };
     }).collect();
 }
 
@@ -1123,12 +1173,13 @@ flow transcript(desk: Desk, width: usize, needed: usize, previous: Option<Transc
                 Some(value) => "  ·  " + duration_text(value),
                 None() => "",
             },
-            speaker = true, role
+            id = RowId { turn = i, line = 0 }, speaker = true, role
         };
-        let body = wrapped([turn.text], width, true).iter().map(text => ChatRow {
-            text, speaker = false, role
+        let body = wrapped([turn.text], width, true).iter().enumerate().map(pair => {
+            let (line, text) = pair;
+            return ChatRow { id = RowId { turn = i, line = line + 1 }, text, speaker = false, role };
         }).collect();
-        rows = [heading].extend(body).push(ChatRow { text = "", speaker = false, role }).extend(rows);
+        rows = [heading].extend(body).push(ChatRow { id = RowId { turn = i, line = body.len() + 1 }, text = "", speaker = false, role }).extend(rows);
     }
     return TranscriptRows { rows, remaining_turns = i };
 }
@@ -1231,11 +1282,13 @@ public flow conversation(
     painter.put(2, size.rows - 5, clipped(desk.model, rail - 3), palette.ink);
     painter.put(2, size.rows - 3, "Topology  Tab", palette.secondary);
     painter.put(2, size.rows - 2, "Activity  Ctrl+L", palette.secondary);
+    let surface = Some(Surface { project = state.project, session = desk.session, pane = desk.pane, picker = desk.picker });
     let active_title = desk.title + (if desk.session == "" { "" } else { "  ·  " + desk.session });
     painter.put(x, 3, clipped(active_title, width), palette.secondary);
     if desk.picker != Picker.Closed {
         painter = picker_view(painter, desk, x, 5, width, size.rows - 6);
-        return painter.finish();
+        let frame = painter.finish();
+        return frame { surface };
     }
     let top: usize = 5;
     let capacity = size.rows - top - 4;
@@ -1270,7 +1323,9 @@ public flow conversation(
         clipped(if state.demo { "Drag to copy   Wheel scroll   Tab topology   Ctrl+O projects   q quit" } else { "Enter send   Drag to copy   Wheel scroll   Tab topology   Ctrl+Q quit" }, size.columns),
         palette.quiet
     );
-    return painter.finish().over(live_tick(size, tick, palette));
+    let view = Viewport { rows, start, count = end - start, x, activity, palette };
+    let frame = painter.finish().over(live_tick(size, tick, palette));
+    return frame { surface, body = Some(view) };
 }
 
 // Coordinates here are painter cells (one based), shared by live and demo input.

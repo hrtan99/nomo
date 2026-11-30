@@ -157,7 +157,7 @@ its requested answer. The GUI never generates approval answers.
 | PageUp / PageDown | Scroll the conversation panel |
 | Left click | Open the project/session/model picker, choose an item, create a conversation or switch panels |
 | Mouse wheel / trackpad | Scroll conversation/activity; move the highlighted item inside a picker |
-| Left drag | Highlight visible text in a panel. Release to copy it to the clipboard |
+| Left drag | Highlight visible text in a panel. Release to copy and keep it highlighted. Click or press Esc to clear |
 | Ctrl+Y (optional) | Use the terminal’s own selection. Drag, use the terminal's Copy command, then press Esc to return. |
 | Click a demo topology card or agent in the rail | Select the agent; wheel moves between agents |
 | Click the topology footer | Return to the conversation |
@@ -199,7 +199,12 @@ The live interface caches wrapped conversation rows by message content, pending
 text and column width. Menu clicks reuse that layout; new replies and resized
 columns invalidate it. Drag selection reads text and styles from the painted rows.
 While the button is held, consecutive motion events share a highlight update.
-A direction change restores the affected rows, and release copies the final range.
+Release copies once. Selected conversation rows follow their messages when the
+viewport scrolls. Click or press Esc to clear the highlight. Both the demo and
+the live workbench use the Etas `Selection` API in
+[`selection.es`](../src/nomo/adapters/tui/selection.es). Its separation of
+mouse release from selection clearing follows the
+[xterm.js selection service](https://github.com/xtermjs/xterm.js/blob/master/src/browser/services/SelectionService.ts).
 The earlier capacity workaround is recorded in [mouse-0273.json](mouse-0273.json);
 current default-capacity delivery and latency evidence is in
 [backpressure-0275.json](backpressure-0275.json).

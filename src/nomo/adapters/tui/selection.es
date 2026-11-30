@@ -1,8 +1,8 @@
 module nomo.adapters.tui.selection;
 
-import nomo.adapters.tui.view.{Frame, Point, Size};
+import nomo.adapters.tui.view.{Frame, Point, RowId, Screen, Size, Surface};
 import std.collections.Map;
-import std.terminal.{MouseButton, MouseEvent, MouseKind, TerminalEvent, TerminalSession};
+import std.terminal.{KeyCode, KeyKind, KeyModifier, MouseButton, MouseEvent, MouseKind, TerminalEvent, TerminalSession};
 import std.text.{ColumnBias, TextBuilder, column_to_byte, display_width, from_usize, get_byte_slice, pad_end};
 
 flow ordered(a: Point, b: Point) -> bool {
@@ -117,7 +117,7 @@ flow clipboard(text: string) -> bytes {
     return encoded.build();
 }
 
-public type Pointer = {
+type Pointer = {
     private anchor: Option<Point>,
     private end: Point,
     private frame: Option<Frame>,
@@ -128,15 +128,15 @@ public type Pointer = {
 };
 
 impl Pointer {
-    public flow idle() -> Pointer {
+    flow idle() -> Pointer {
         return Pointer { anchor = None(), end = Point { x = 0, y = 0 }, frame = None(), painted = None(), lines = Map.new(), left = 1, right = 1 };
     }
 
-    public flow dragging(self) -> bool {
+    flow dragging(self) -> bool {
         return self.frame != None();
     }
 
-    public flow interrupted(self, event: TerminalEvent) -> bool {
+    flow interrupted(self, event: TerminalEvent) -> bool {
         if self.anchor == None() { return false; }
         return match event {
             TerminalEvent.Mouse(mouse) => match mouse.kind { MouseKind.Scroll { columns, rows } => true, _ => false },
@@ -148,7 +148,7 @@ impl Pointer {
         };
     }
 
-    public flow needs_frame(self, event: MouseEvent) -> bool {
+    flow needs_frame(self, event: MouseEvent) -> bool {
         return self.anchor != None() && !self.dragging() && (event.kind == MouseKind.Drag || event.kind == MouseKind.Up)
             && (self.end.x != event.column + 1 || self.end.y != event.row + 1);
     }
@@ -172,7 +172,7 @@ impl Pointer {
         };
     }
 
-    public flow paint(self, terminal: TerminalSession) -> Pointer {
+    flow paint(self, terminal: TerminalSession) -> Pointer {
         if !self.dragging() || self.painted == Some(self.end) { return self; }
         var next = self;
         let previous = self.painted.unwrap_or(self.anchor.unwrap());
@@ -207,7 +207,9 @@ impl Pointer {
         return next { painted = Some(self.end) };
     }
 
-    flow selected_text(self) -> string {
+    flow finish(self) -> (string, Array<Mark>) {
+        var marks: Array<Mark> = [];
+        let frame = self.frame.unwrap();
         let anchor = self.anchor.unwrap();
         var y = smaller(anchor.y, self.end.y);
         let last = larger(anchor.y, self.end.y);
@@ -217,46 +219,167 @@ impl Pointer {
             let source = self.row(y);
             let row = source.through(smaller(source.width, stop));
             if start < stop && start < row.width {
-                let a = row.boundary(start).byte_start;
+                let first = row.boundary(start);
+                let a = first.byte_start;
                 let b = row.boundary(smaller(stop, row.width)).byte_end;
                 let part = get_byte_slice(row.text, [a, b)).unwrap();
+                marks = marks.push(Mark { id = frame.row_id(self.left, y), y, x = self.left + first.column,
+                    left = self.left, right = self.right, original = row.text, text = part });
                 output.append(if y == last { part } else { std.text.trim_end(part) });
             }
             if y < last { output.append("\n"); }
             y = y + 1;
         }
-        return output.build();
+        return (output.build(), marks);
+    }
+}
+
+type Mark = {
+    id: Option<RowId>, y: usize, x: usize, left: usize, right: usize,
+    original: string, text: string,
+};
+
+type Range = { surface: Option<Surface>, marks: Array<Mark> };
+
+impl Range {
+    flow overlay(self, frame: Frame, erase: bool) -> bytes {
+        if self.surface != frame.surface { return "".utf8; }
+        var output = TextBuilder.new();
+        for mark in self.marks {
+            let projected = match mark.id { Some(id) => frame.visible_y(id, mark.original), None() => Some(mark.y) };
+            if projected == None() { continue; }
+            let y = projected.unwrap();
+            if erase || mark.id == None() {
+                let row = Row.read(frame, y, mark.left, mark.right);
+                if row.text != mark.original { continue; }
+                if erase {
+                    output.append(cursor(mark.left, y) + "\u{1b}[0m\u{1b}[" + from_usize(row.width) + "X" + row.restore + "\u{1b}[0m");
+                    continue;
+                }
+            }
+            output.append(cursor(mark.x, y) + "\u{1b}[0;7m" + mark.text + "\u{1b}[0m");
+        }
+        return output.build().utf8;
+    }
+}
+
+flow left_drag(event: TerminalEvent) -> bool {
+    return match event {
+        TerminalEvent.Mouse(mouse) => mouse.kind == std.terminal.MouseKind.Drag
+            && (mouse.button == Some(std.terminal.MouseButton.Left) || mouse.button == None()),
+        _ => false,
+    };
+}
+
+// Once the gesture is established, only the final endpoint in a frame matters.
+// Press, release, wheel, and other input always keep their place in the queue.
+flow superseded_drag(event: TerminalEvent, following: Option<TerminalEvent>) -> bool {
+    return left_drag(event) && match following { Some(next) => left_drag(next), None() => false };
+}
+
+flow native_mode(active: bool, event: TerminalEvent) -> (bool, bool) {
+    return match event {
+        TerminalEvent.Key(key) => {
+            let ctrl = key.modifiers.contains(KeyModifier.Ctrl);
+            if key.kind == KeyKind.Release { (active, active) }
+            else if ctrl && key.code == KeyCode.Char('y') { (!active, true) }
+            else if active && key.code == KeyCode.Escape { (false, true) }
+            else if ctrl && (key.code == KeyCode.Char('c') || key.code == KeyCode.Char('q')) { (false, false) }
+            else { (active, active) }
+        },
+        TerminalEvent.Resize(_) => (false, false),
+        _ => (active, active),
+    };
+}
+
+public type Selection = { private pointer: Pointer, private retained: Option<Range>, private native: bool };
+public type SelectionInput = { state: Selection, consumed: bool, click: bool, redraw: bool };
+
+impl Selection {
+    public flow empty() -> Selection {
+        return Selection { pointer = Pointer.idle(), retained = None(), native = false };
     }
 
-    // Navigation only fires for a press and release without a drag.
-    public flow mouse(self, terminal: TerminalSession, event: MouseEvent, size: Size, panels: bool, frame: Option<Frame>) -> (Pointer, bool, bool) {
-        var pointer = self;
-        let at = Point { x = smaller(size.columns, event.column + 1), y = smaller(size.rows, event.row + 1) };
-        if event.kind == MouseKind.Down && event.button == Some(MouseButton.Left) {
-            let next = Pointer.idle();
-            return (next { anchor = Some(at), end = at }, false, false);
-        }
-        if pointer.anchor == None() || (event.kind != MouseKind.Drag && event.kind != MouseKind.Up)
-            || (event.button != None() && event.button != Some(MouseButton.Left)) {
-            return (pointer, false, false);
-        }
-        if frame != None() {
-            let anchor = pointer.anchor.unwrap();
-            let rail: usize = if size.columns >= 100 { 28 } else { 19 };
-            let split = panels && size.columns >= 64 && size.rows >= 18 && anchor.y >= 3 && anchor.y < size.rows;
-            pointer = pointer { frame, left = if split && anchor.x > rail { rail + 3 } else { 1 },
-                right = if split && anchor.x < rail { rail - 1 } else { size.columns } };
-        }
-        if event.kind == MouseKind.Up {
-            let dragged = pointer.dragging();
-            let click = !dragged && pointer.anchor == Some(at);
-            if dragged {
-                pointer = pointer { end = at };
-                let text = pointer.selected_text();
-                if text != "" { std.terminal.write(terminal, clipboard(text)); }
+    // Like xterm.js, releasing the mouse ends tracking but keeps the selection.
+    public flow input(self, terminal: TerminalSession, event: TerminalEvent, following: Option<TerminalEvent>,
+        size: Size, screen: Screen) -> SelectionInput {
+        let (native, consumed) = native_mode(self.native, event);
+        var result = SelectionInput { state = self, consumed, click = false, redraw = false };
+        if native != self.native {
+            if native && self.retained != None() {
+                std.terminal.write(terminal, self.retained.unwrap().overlay(screen.snapshot(), true));
             }
-            return (Pointer.idle(), click, dragged);
+            nomo.adapters.tui.terminal.mouse(terminal, !native);
+            if native {
+                let hint = "Select text: drag, then copy. Esc to return";
+                let visible = get_byte_slice(hint, [0, smaller(hint.length, size.columns))).unwrap();
+                std.terminal.write(terminal, (cursor(1, size.rows) + "\u{1b}[0m\u{1b}[2K" + visible).utf8);
+            }
+            std.terminal.flush(terminal);
+            let empty = Selection.empty();
+            return result { state = empty { native }, redraw = !native };
         }
-        return (pointer { end = at }, false, false);
+        if consumed { return result; }
+        if self.pointer.dragging() && superseded_drag(event, following) {
+            return result { consumed = true };
+        }
+        let press = match event {
+            TerminalEvent.Mouse(mouse) => mouse.kind == MouseKind.Down && mouse.button == Some(MouseButton.Left),
+            _ => false,
+        };
+        let clears = match event {
+            TerminalEvent.Key(key) => key.kind != KeyKind.Release && key.code != KeyCode.PageUp && key.code != KeyCode.PageDown,
+            TerminalEvent.Resize(_) => true,
+            TerminalEvent.Paste(_) => true,
+            _ => press,
+        };
+        if clears && self.retained != None() {
+            if press {
+                std.terminal.write(terminal, self.retained.unwrap().overlay(screen.snapshot(), true));
+            }
+            let escape = match event { TerminalEvent.Key(key) => key.code == KeyCode.Escape, _ => false };
+            result = result { state = Selection.empty(), consumed = escape, redraw = !press };
+        }
+        if self.pointer.interrupted(event) {
+            return result { state = Selection.empty(), redraw = self.pointer.dragging() || result.redraw };
+        }
+        let mouse = match event { TerminalEvent.Mouse(value) => value, _ => { return result; } };
+        let at = Point { x = smaller(size.columns, mouse.column + 1), y = smaller(size.rows, mouse.row + 1) };
+        var pointer = self.pointer;
+        if press {
+            pointer = Pointer.idle();
+            let next = pointer { anchor = Some(at), end = at };
+            return result { state = self { pointer = next, retained = None() } };
+        }
+        if pointer.anchor == None() || (mouse.kind != MouseKind.Drag && mouse.kind != MouseKind.Up)
+            || (mouse.button != None() && mouse.button != Some(MouseButton.Left)) { return result; }
+        if pointer.needs_frame(mouse) {
+            let (left, right) = screen.panel_columns(pointer.anchor.unwrap(), size);
+            pointer = pointer { frame = Some(screen.snapshot()), left, right };
+        }
+        pointer = pointer { end = at };
+        if mouse.kind == MouseKind.Drag { return result { state = self { pointer } }; }
+        if !pointer.dragging() {
+            return result { state = Selection.empty(), click = pointer.anchor == Some(at) };
+        }
+        let (text, marks) = pointer.finish();
+        if text != "" { std.terminal.write(terminal, clipboard(text)); }
+        let range = Range { surface = pointer.frame.unwrap().surface, marks };
+        return result { state = self { pointer = Pointer.idle(), retained = Some(range) }, redraw = true };
+    }
+
+    public flow finish_input(self, terminal: TerminalSession) -> (Selection, bool) {
+        if self.native { return (self, true); }
+        if !self.pointer.dragging() { return (self, false); }
+        let pointer = self.pointer.paint(terminal);
+        return (self { pointer }, true);
+    }
+
+    public flow present(self, terminal: TerminalSession, output: bytes, screen: Screen) -> unit {
+        let data = match self.retained {
+            Some(range) => output + range.overlay(screen.snapshot(), false),
+            None() => output,
+        };
+        std.terminal.write(terminal, data);
     }
 }

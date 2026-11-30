@@ -1,10 +1,10 @@
 module nomo.adapters.tui.controller;
 
-import nomo.adapters.tui.selection.Pointer;
+import nomo.adapters.tui.selection.Selection;
 import nomo.adapters.tui.state.{Agent, Dashboard, Status};
 import nomo.adapters.tui.workspace.{Desk, Pane, Picker, Action, navigate, receive, single_line};
 import nomo.adapters.tui.theme.{AutoTheme, Palette, palette};
-import nomo.adapters.tui.view.{Frame, Scene, Size, TranscriptCache, animate, compose};
+import nomo.adapters.tui.view.{Frame, Scene, Screen, Size, TranscriptCache, animate, compose};
 import nomo.application.conversation.ports.{ApplicationEvent, ApplicationEvents, ApplicationRequests, WorkspaceSnapshot};
 import nomo.domain.commands.Command as Request;
 import nomo.adapters.cli.input.command as parse_command;
@@ -454,8 +454,7 @@ flow interact(initial: Session) -> Session {
     var terminal = nomo.adapters.tui.terminal.open();
     let dimensions = std.terminal.size(terminal);
     var opened = true;
-    var selecting = false;
-    var pointer = Pointer.idle();
+    var selection = Selection.empty();
     var preview_start: usize = 0;
     var theme = AutoTheme.open(terminal);
     var colors = palette(theme.appearance);
@@ -470,9 +469,7 @@ flow interact(initial: Session) -> Session {
     var scrolling = false;
     var transcript_cache = TranscriptCache.empty().project(visible_desk(state), size, state.scroll, state.lines, state.partial, colors);
     let opening = render(state, size, tick, colors, transcript_cache);
-    var displayed = opening;
-    var editor_frame = Frame.empty();
-    var status_frame = Frame.empty();
+    var screen = Screen.new(opening);
     std.terminal.write(terminal, opening.ansi.utf8);
     var scene: Option<Scene> = None();
     while true {
@@ -482,8 +479,7 @@ flow interact(initial: Session) -> Session {
         if state.exit != None() { break; }
         let handoff = perform InterfaceInbox.requested_handoff();
         if handoff && opened {
-            selecting = false;
-            pointer = Pointer.idle();
+            selection = Selection.empty();
             nomo.adapters.tui.terminal.close(terminal);
             opened = false;
             for line in state.lines.iter().skip(preview_start) { std.io.println(line); }
@@ -522,18 +518,10 @@ flow interact(initial: Session) -> Session {
             event = if input_count < batch_limit {
                 std.terminal.read_event(terminal, Some(Duration { millis = 0 }))
             } else { None() };
-            if pointer.dragging() && nomo.adapters.tui.terminal.superseded_drag(current, event) { continue; }
-            let (next_selection, consumed) = nomo.adapters.tui.terminal.selection_input(terminal, current, selecting, size.columns, size.rows);
-            if pointer.interrupted(current) {
-                redraw = redraw || pointer.dragging();
-                pointer = Pointer.idle();
-            }
-            if selecting && !next_selection {
-                redraw = true;
-                pointer = Pointer.idle();
-            }
-            selecting = next_selection;
-            if consumed { continue; }
+            let input = selection.input(terminal, current, event, size, screen);
+            selection = input.state;
+            redraw = redraw || input.redraw;
+            if input.consumed { continue; }
             match current {
                 TerminalEvent.Unknown(data) => {
                     let next = theme.observe(data);
@@ -574,14 +562,8 @@ flow interact(initial: Session) -> Session {
                             continue;
                         },
                         None() => {
+                            if !input.click { continue; }
                             let panels = visible_desk(state).pane != Pane.Graph || state.desk.picker != Picker.Closed;
-                            let frame = if pointer.needs_frame(mouse) {
-                                Some(displayed.over(editor_frame).over(status_frame))
-                            } else { None() };
-                            let (next_pointer, click, restore) = pointer.mouse(terminal, mouse, size, panels, frame);
-                            pointer = next_pointer;
-                            redraw = redraw || restore;
-                            if !click { continue; }
                             if panels {
                                 let (desk, action) = nomo.adapters.tui.view.point(state.desk, size, x, y, state.input == InputMode.Prompt);
                                 state = dispatch(state, desk, action);
@@ -716,11 +698,9 @@ flow interact(initial: Session) -> Session {
             edit = true;
         }
         if input_count < batch_limit { scrolling = false; }
-        if selecting { continue; }
-        if pointer.dragging() {
-            pointer = pointer.paint(terminal);
-            continue;
-        }
+        let (after_input, held) = selection.finish_input(terminal);
+        selection = after_input;
+        if held { continue; }
         redraw = redraw || state.input != before.input
             || state.desk.pane != before.desk.pane || state.desk.picker != before.desk.picker
             || state.desk.cursor != before.desk.cursor
@@ -740,30 +720,30 @@ flow interact(initial: Session) -> Session {
                 scene = Some(current);
                 current.background.over(animate(current, tick))
             } else { render(state, size, tick, colors, transcript_cache) };
-            displayed = next;
-            editor_frame = Frame.empty();
-            status_frame = Frame.empty();
-            std.terminal.write(terminal, next.ansi.utf8);
+            screen = Screen.new(next);
+            selection.present(terminal, next.ansi.utf8, screen);
         } else if graph {
             let current = scene.unwrap();
             let movement = animate(current, tick);
-            displayed = current.background;
-            status_frame = movement;
-            std.terminal.write(terminal, movement.ansi.utf8);
+            screen = screen { base = current.background, status = movement };
+            selection.present(terminal, movement.ansi.utf8, screen);
         } else if state.scroll != before.scroll && state.desk.picker == Picker.Closed && size.columns >= 64 && size.rows >= 18 {
-            let (output, next) = transcript_cache.viewport(size, state.scroll, colors, displayed);
-            displayed = next;
-            std.terminal.write(terminal, output);
+            let (output, next) = transcript_cache.viewport(size, state.scroll, colors, screen.base);
+            screen = screen { base = next };
+            selection.present(terminal, output, screen);
             if edit && state.draft != before.draft {
-                editor_frame = nomo.adapters.tui.view.editor(state.desk, size, state.draft.left, state.draft.right, status(state, tick), colors);
-                std.terminal.write(terminal, editor_frame.ansi.utf8);
+                let editor = nomo.adapters.tui.view.editor(state.desk, size, state.draft.left, state.draft.right, status(state, tick), colors);
+                screen = screen { editor };
+                selection.present(terminal, editor.ansi.utf8, screen);
             }
         } else if edit {
-            editor_frame = nomo.adapters.tui.view.editor(state.desk, size, state.draft.left, state.draft.right, status(state, tick), colors);
-            std.terminal.write(terminal, editor_frame.ansi.utf8);
+            let editor = nomo.adapters.tui.view.editor(state.desk, size, state.draft.left, state.draft.right, status(state, tick), colors);
+            screen = screen { editor };
+            selection.present(terminal, editor.ansi.utf8, screen);
         } else if state.input == InputMode.Running || state.input == InputMode.Starting {
-            status_frame = nomo.adapters.tui.view.progress(size, status(state, tick), tick, colors);
-            std.terminal.write(terminal, status_frame.ansi.utf8);
+            let status = nomo.adapters.tui.view.progress(size, status(state, tick), tick, colors);
+            screen = screen { status };
+            selection.present(terminal, status.ansi.utf8, screen);
         }
         std.terminal.flush(terminal);
     }
