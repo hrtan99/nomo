@@ -286,6 +286,7 @@ public flow interactive(args: Array<string>) -> i32 {
             var scene = compose(dashboard, size, config.selected, palette(theme.appearance), true);
             var tick: usize = 0;
             var paused = false;
+            var selecting = false;
             var focused = true;
             var help = false;
             var scroll: usize = 0;
@@ -309,6 +310,19 @@ public flow interactive(args: Array<string>) -> i32 {
                     millis = 80
                 })) };
                 queued = None();
+                match event {
+                    Some(current) => {
+                        let (next_selection, consumed) = nomo.adapters.tui.terminal.selection_input(terminal, current, selecting, size.columns, size.rows);
+                        if selecting && !next_selection {
+                            redraw = true;
+                            drag = None();
+                        }
+                        selecting = next_selection;
+                        if consumed { continue; }
+                    },
+                    None() => (),
+                }
+                if selecting { continue; }
                 match event {
                     None() => {
                         theme = theme.timeout(terminal);

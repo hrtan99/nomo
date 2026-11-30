@@ -456,6 +456,7 @@ flow interact(initial: Session) -> Session {
     var terminal = nomo.adapters.tui.terminal.open();
     let dimensions = std.terminal.size(terminal);
     var opened = true;
+    var selecting = false;
     var preview_start: usize = 0;
     var theme = AutoTheme.open(terminal);
     var colors = palette(theme.appearance);
@@ -478,6 +479,7 @@ flow interact(initial: Session) -> Session {
         if state.exit != None() { break; }
         let handoff = perform InterfaceInbox.requested_handoff();
         if handoff && opened {
+            selecting = false;
             nomo.adapters.tui.terminal.close(terminal);
             opened = false;
             for line in state.lines.iter().skip(preview_start) { std.io.println(line); }
@@ -516,6 +518,13 @@ flow interact(initial: Session) -> Session {
             event = if input_count < batch_limit {
                 std.terminal.read_event(terminal, Some(Duration { millis = 0 }))
             } else { None() };
+            let (next_selection, consumed) = nomo.adapters.tui.terminal.selection_input(terminal, current, selecting, size.columns, size.rows);
+            if selecting && !next_selection {
+                redraw = true;
+                state = state { drag = None() };
+            }
+            selecting = next_selection;
+            if consumed { continue; }
             match current {
                 TerminalEvent.Unknown(data) => {
                     let next = theme.observe(data);
@@ -710,6 +719,7 @@ flow interact(initial: Session) -> Session {
             edit = true;
         }
         if input_count < batch_limit { scrolling = false; }
+        if selecting { continue; }
         redraw = redraw || state.input != before.input
             || state.desk.pane != before.desk.pane || state.desk.picker != before.desk.picker
             || state.desk.cursor != before.desk.cursor

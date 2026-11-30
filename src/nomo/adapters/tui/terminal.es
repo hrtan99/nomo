@@ -1,7 +1,7 @@
 module nomo.adapters.tui.terminal;
 
 import std.codec.text.utf8_encode;
-import std.terminal.TerminalSession;
+import std.terminal.{KeyCode, KeyKind, KeyModifier, TerminalEvent, TerminalSession};
 
 public flow wheel(kind: std.terminal.MouseKind) -> Option<i32> {
     return match kind {
@@ -25,15 +25,48 @@ public flow frame_limit(event: std.terminal.TerminalEvent, scrolling: bool, prev
 // The VT profile owns a normal shell terminal with mouse reporting initially off.
 // Use SGR drag reporting directly, without a DECRQM capability-query round trip.
 // Etas still decodes every event; close and the launcher release reporting.
+flow mouse(terminal: TerminalSession, enabled: bool) -> unit {
+    let modes = if enabled { "\u{1b}[?1000l\u{1b}[?1003l\u{1b}[?1002h\u{1b}[?1006h" }
+        else { "\u{1b}[?1000l\u{1b}[?1002l\u{1b}[?1003l\u{1b}[?1006l" };
+    std.terminal.write(terminal, utf8_encode(modes));
+}
+
+// Leave native selection and the clipboard to the terminal emulator.
+public flow selection_input(terminal: TerminalSession, event: TerminalEvent, active: bool, columns: usize, rows: usize) -> (bool, bool) {
+    let (next, consumed) = match event {
+        TerminalEvent.Key(key) => {
+            let ctrl = key.modifiers.contains(KeyModifier.Ctrl);
+            if key.kind == KeyKind.Release { (active, active) }
+            else if ctrl && key.code == KeyCode.Char('y') { (!active, true) }
+            else if active && key.code == KeyCode.Escape { (false, true) }
+            else if ctrl && (key.code == KeyCode.Char('c') || key.code == KeyCode.Char('q')) { (false, false) }
+            else { (active, active) }
+        },
+        TerminalEvent.Resize(_) => (false, false),
+        _ => (active, active),
+    };
+    if active != next {
+        mouse(terminal, !next);
+        if next {
+            let hint = "Select text: drag, then copy. Esc to return";
+            let visible = if columns < hint.length { std.text.get_byte_slice(hint, [0, columns)).unwrap() } else { hint };
+            std.terminal.write(terminal, utf8_encode("\u{1b}[" + std.text.from_usize(rows) + ";1H\u{1b}[0m\u{1b}[2K" + visible));
+        }
+        std.terminal.flush(terminal);
+    }
+    return (next, consumed);
+}
+
 public flow open() -> TerminalSession {
     let terminal = std.terminal.open();
-    std.terminal.write(terminal, utf8_encode("\u{1b}[?1000l\u{1b}[?1003l\u{1b}[?1002h\u{1b}[?1006h"));
+    mouse(terminal, true);
     std.terminal.flush(terminal);
     return terminal;
 }
 
 public flow close(terminal: TerminalSession) -> unit {
-    std.terminal.write(terminal, utf8_encode("\u{1b}[?1000l\u{1b}[?1002l\u{1b}[?1003l\u{1b}[?1006l\u{1b}[0m"));
+    mouse(terminal, false);
+    std.terminal.write(terminal, utf8_encode("\u{1b}[0m"));
     std.terminal.flush(terminal);
     std.terminal.close(terminal);
 }

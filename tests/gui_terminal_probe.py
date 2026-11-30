@@ -190,6 +190,10 @@ def demo():
         at = ui.send(b'\t')
         ui.wait('NOCTURNE / 01', at)
         assert CANVAS_CLEAR in ui.data and b'\x1b[0;39;49m' in ui.data
+        at = ui.send(b'\x19')
+        ui.wait('Select text: drag, then copy', at)
+        at = ui.send(b'\x1b')
+        ui.wait('NOCTURNE / 01', at)
         at = ui.send(b'\x1b]11;rgb:ffff/fafa/f0f0\x07')
         ui.wait('NOCTURNE / 01', at)
         for style in [LIGHT_INK, '48;2;240;243;242', '38;2;121;137;145']:
@@ -220,10 +224,10 @@ def demo():
         ui.wait('Waiting for engine', at)
         for style in [DARK_INK, '48;2;20;26;30', '38;2;94;115;124']:
             ui.wait(style, at)
-        ui.send(' ')
+        at = ui.send(' ')
         fcntl.ioctl(ui.slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
         os.kill(ui.process.pid, signal.SIGWINCH)
-        ui.wait('select   space pause', before)
+        ui.wait('Ctrl+Y select text   space pause', at)
         ui.send('q')
         record('demo', dict(ui.finish(), selection_ms=latencies))
     finally: ui.close()
@@ -639,6 +643,12 @@ def smoke():
         ui.wait('ark-code-latest  ·  Ark console selection', at)
         ui.wait('glm-latest  ·  alias of glm-5.3', at)
         ui.wait('kimi-k3.1-pro', at)
+        at = ui.send(b'\x19')
+        ui.wait('Select text: drag, then copy', at)
+        assert b'\x1b[?1002l' in ui.data[at:] and b'\x1b[?1006l' in ui.data[at:]
+        at = ui.send(b'\x1b')
+        ui.wait('Choose model', at)
+        assert b'\x1b[?1002h' in ui.data[at:] and b'\x1b[?1006h' in ui.data[at:]
         at = ui.send('DEEPSEEK')
         ui.wait('Filter: DEEPSEEK', at)
         ui.wait('› deepseek-v4.1-flash', at)

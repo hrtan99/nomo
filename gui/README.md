@@ -158,6 +158,7 @@ its requested answer. The GUI never generates approval answers.
 | Left click | Open the project/session/model picker, choose an item, create a conversation or switch panels |
 | Mouse wheel / trackpad | Scroll conversation/activity; move the highlighted item inside a picker |
 | Left drag in conversation/activity | Scroll the transcript without submitting the draft |
+| Ctrl+Y | Select text anywhere on the current screen. Drag, use the terminal's Copy command, then press Esc to return. |
 | Click a demo topology card or agent in the rail | Select the agent; wheel moves between agents |
 | Click the topology footer | Return to the conversation |
 | Ctrl+C | Quit and cancel local work owned by this application |
@@ -169,6 +170,11 @@ assistant heading show elapsed duration. This uses the monotonic clock and count
 the whole turn, including tool and native approval waits; it is not a measurement
 of private model reasoning. These presentation timings are kept in the current
 interface instance; old history does not receive invented timestamps.
+
+In iTerm2, **Option-drag** also selects text while Nomo handles mouse clicks.
+Use **Cmd+C** to copy. Ctrl+Y freezes the displayed frame and gives the mouse
+to the terminal, including in pickers and the topology. The application
+continues processing model events. [iTerm2 mouse selection](https://iterm2.com/help/)
 
 Mouse input uses the existing Etas `TerminalEvent.Mouse` decoder. The VT adapter
 enables SGR drag reporting directly, without capability-query delays, and releases
