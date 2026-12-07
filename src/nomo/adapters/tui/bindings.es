@@ -1,7 +1,8 @@
 module nomo.adapters.tui.bindings;
 
 import nomo.adapters.cli.console.show;
-import nomo.adapters.tui.controller.{ApplicationTask, Event, WorkerInbox, handoff, next_answer, next_request};
+import nomo.adapters.tui.controller.ApplicationTask;
+import nomo.adapters.tui.mailbox.{Mailbox, Event, next_request, next_answer, lend_terminal, publish};
 import nomo.application.conversation.ports.{ApplicationEvent, ApplicationEvents, ApplicationRequests, ConversationWriter};
 import nomo.application.scope.NativeInteraction;
 import nomo.application.resources.{LaunchRoot, ProjectRoot};
@@ -11,7 +12,7 @@ import nomo.domain.changes.ChangeStatus;
 import nomo.domain.commands.CommandOutput;
 
 flow exit_error(operation: string, output: CommandOutput) -> Option<string> {
-    if output.exit_code == 0 || (output.exit_code == 126 && output.stderr == nomo.domain.commands.ApprovalDeclined) { return None(); }
+    if output.exit_code == 0 || (output.exit_code == 126 && output.stderr == nomo.domain.commands.PermissionNotGranted) { return None(); }
     let reason = std.text.split_iter(std.text.trim(output.stderr), "\n").nth(0).unwrap_or("");
     return Some(operation + " exited with code " + std.text.from_i32(output.exit_code) + "."
         + (if reason == "" { "" } else { " " + nomo.adapters.tui.view.clipped(reason, 180) }) + " See Activity for the output.");
@@ -37,8 +38,7 @@ flow request_error(event: ApplicationEvent) -> Option<string> {
     };
 }
 
-public flow run<W ~ ConversationWriter>(body: ApplicationTask, history: W, interrupted: (string) -> unit ![Memory, Error<StorageError>, Error<MemoryConflict>, Error<BudgetExceeded>]) -> i32 ![
-    WorkerInbox,
+public flow run<W ~ ConversationWriter>(body: ApplicationTask, channel: Mailbox, history: W, interrupted: (string) -> unit ![Memory, Error<StorageError>, Error<MemoryConflict>, Error<BudgetExceeded>], turn_worker: bool = false) -> i32 ![
     Command,
     Async,
     Clock,
@@ -61,13 +61,20 @@ public flow run<W ~ ConversationWriter>(body: ApplicationTask, history: W, inter
     Error<IndexError>,
     Error<BudgetExceeded>
 ] {
-    var session = "";
-    let output: ![ApplicationEvents => Console, WorkerInbox, Memory, Error<StorageError>, Error<MemoryConflict>, Error<BudgetExceeded>, Error<std.io.IOError>] = handler {
+    var session = match channel.turn_control().workbench_cursor() { Some((id, _)) => id, None() => "" };
+    let output: ![ApplicationEvents => Console, Memory, Error<StorageError>, Error<MemoryConflict>, Error<BudgetExceeded>, Error<std.io.IOError>] = handler {
         ApplicationEvents.show(event) => match event {
+            ApplicationEvent.ManagedTerminal(view) => { if !channel.collect_view(view) { show(event); } },
+            ApplicationEvent.TerminalOutputPage(page) => { if !channel.collect_page(page) { show(event); } },
             ApplicationEvent.TurnInterrupted(id) => interrupted(id),
             ApplicationEvent.Workbench(frame) => {
                 session = frame.session;
-                perform WorkerInbox.publish(Event.Workspace(frame))
+                let substantial = frame.messages.iter().any(item => item.message.role == "assistant" && item.message.text.length >= 1024);
+                let prepared = if frame.reset && !frame.messages.is_empty() && !substantial {
+                    channel.history_view().map(view => view.prepare(frame))
+                } else { None() };
+                publish(channel, Event.Workspace(frame, prepared));
+                channel.history_published()
             },
             _ => {
                 match event {
@@ -89,17 +96,31 @@ public flow run<W ~ ConversationWriter>(body: ApplicationTask, history: W, inter
             },
         };
     };
-    let input: ![ApplicationRequests => WorkerInbox, Clock, Error<std.runtime.time.TimeError>] = handler {
-        ApplicationRequests.next() => next_request();
+    let input: ![ApplicationRequests => []] = handler {
+        ApplicationRequests.next() => next_request(channel);
     };
-    let console: ![Console => WorkerInbox, Clock, Error<std.runtime.time.TimeError>] = handler {
-        Console.stdout_write(text) => perform WorkerInbox.publish(Event.Output(text));
-        Console.stderr_write(text) => perform WorkerInbox.publish(Event.Output(text));
-        Console.stdin_read_line() => next_answer();
+    let console: ![Console => []] = handler {
+        Console.stdout_write(text) => publish(channel, Event.Output(text));
+        Console.stderr_write(text) => {
+            let line = std.text.trim_end(text);
+            if std.text.starts_with(line, "NOMO_MODEL_STEP ") && nomo.adapters.tui.workspace.single_line(line) {
+                publish(channel, Event.ModelTiming(line))
+            } else { publish(channel, Event.Output(text)) }
+        };
+        Console.stdin_read_line() => next_answer(channel);
     };
-    let interaction: ![NativeInteraction => WorkerInbox, Clock, Error<std.runtime.time.TimeError>] = handler {
-        NativeInteraction.begin() => handoff(true);
-        NativeInteraction.end() => handoff(false);
+    let interaction: ![NativeInteraction => []] = handler {
+        NativeInteraction.file(preview) => lend_terminal(channel, true, Some(preview));
+        NativeInteraction.begin() => {
+            // The separate conversation worker publishes committed tool events
+            // before this model worker hands stdin to native approval.
+            if turn_worker {
+                channel.request_history();
+                nomo.application.conversation.ports.mark_history_changed(channel.turn_control().peers());
+            }
+            lend_terminal(channel, true)
+        };
+        NativeInteraction.end() => lend_terminal(channel, false);
     };
     return (((body() with output) with input) with console) with interaction;
 }

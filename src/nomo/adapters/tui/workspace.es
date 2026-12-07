@@ -10,11 +10,39 @@ public type Choice = {
 
 public type Turn = {
     id: usize,
+    reply_to: Option<usize>,
     role: string,
     text: string,
     sent_at: Option<i128>,
     elapsed: Option<std.runtime.time.Duration>
 };
+
+// Older command substeps recorded a synthetic process result for a denied launch.
+flow command_failure(text: string) -> string {
+    if !std.text.starts_with(text, "{") { return text; }
+    match std.json.parse(text) {
+        Ok(std.json.JsonValue.Object(fields)) => match (fields.get("exit_code"), fields.get("stderr"), fields.get("stdout")) {
+            (Some(std.json.JsonValue.Number(code)), Some(std.json.JsonValue.String(reason)), Some(std.json.JsonValue.String(output))) =>
+                if code == 126.0 && reason == nomo.domain.commands.PermissionNotGranted && output == "" {
+                    return "The Host did not authorize this command. The command did not run.";
+                } else { () },
+            _ => (),
+        },
+        _ => (),
+    }
+    return text;
+}
+
+public flow turn(entry: nomo.application.conversation.ports.TranscriptMessage) -> Turn {
+    let item = entry.message;
+    return Turn { reply_to = entry.reply_to, sent_at = entry.sent_at, id = std.text.parse_usize(item.id).unwrap(),
+        role = if item.role == "error" && item.name == "operation" { "operation_error" }
+            else if item.role == "error" && (item.name == "command" || item.name == "count_file") { "tool_error" } else { item.role },
+        text = if item.role == "error" && item.name == "command" { command_failure(item.text) } else if item.role == "agent" {
+            nomo.application.conversation.collaboration.event(item.text).map(node => node.role + " · " + node.phase + "\n"
+                + (if node.detail == "" { node.brief } else { node.detail })).unwrap_or(item.name)
+        } else if item.role == "team" || item.role == "team_result" { item.name + " · " + item.text } else { item.text }, elapsed = entry.elapsed };
+}
 
 public flow duration_text(value: std.runtime.time.Duration) -> string {
     return std.text.from_u128(value.millis / 1000) + "."
@@ -60,8 +88,8 @@ public type Snapshot = {
 };
 
 public enum Pane { Chat, Activity, Graph }
-public enum Picker { Closed, Projects, Sessions, Folder, Recovery, Models, ModelName, Files }
-public enum Action { Pass, Handled, Open(string), Resume(string), Resolve(string), Model(string), BrowseFiles(string), InsertFile(string), NewChat }
+public enum Picker { Closed, Projects, Sessions, Folder, Recovery, Models, ModelName, Files, Rename }
+public enum Action { Pass, Handled, Open(string), Resume(string), Resolve(string), Model(string), BrowseFiles(string), InsertFile(string), NewChat, Rename(string) }
 
 public type Desk = {
     earlier: i64,
@@ -69,6 +97,7 @@ public type Desk = {
     title: string,
     projects: Array<string>,
     sessions: Array<Choice>,
+    running: Array<string>,
     unresolved: Array<Choice>,
     turns: Array<Turn>,
     queued: Array<string>,
@@ -77,6 +106,8 @@ public type Desk = {
     pending_at: Option<i128>,
     utc_offset: i128,
     pane: Pane,
+    graph_node: string,
+    tool_before: i64,
     picker: Picker,
     cursor: usize,
     path: string,
@@ -90,52 +121,36 @@ public type Desk = {
 
 public flow empty() -> Desk {
     return Desk {
-        earlier = 0, session = "", title = "", projects = [], sessions = [], unresolved = [], turns = [], queued = [], queue_paused = false, pending = "", pending_at = None(), utc_offset = 0,
-        pane = Pane.Chat, picker = Picker.Closed, cursor = 0, path = "",
+        earlier = 0, session = "", title = "", projects = [], sessions = [], running = [], unresolved = [], turns = [], queued = [], queue_paused = false, pending = "", pending_at = None(), utc_offset = 0,
+        pane = Pane.Chat, graph_node = "nomo", tool_before = -1, picker = Picker.Closed, cursor = 0, path = "",
         directory = ".", file_error = "", files = [], model = "demo model", service = "Offline demo", models = ["demo model"]
+    };
+}
+
+public flow renamed(desk: Desk, id: string, title: string) -> Desk {
+    return desk {
+        title = if desk.session == id { title } else { desk.title },
+        sessions = desk.sessions.iter().map(item => if item.id == id { item { title } } else { item }).collect()
     };
 }
 
 public flow receive(desk: Desk, frame: Snapshot) -> Desk {
     let turns: Array<Turn> = if frame.reset { [] } else { desk.turns };
+    let keep_pending = !frame.reset && desk.pending != "" && !frame.messages.iter().any(item =>
+        item.role == "user" && item.text == desk.pending
+    );
     return desk {
         session = frame.session,
+        tool_before = if frame.reset && (desk.tool_before < 0 || desk.session != frame.session) { frame.earlier } else { desk.tool_before },
         earlier = if frame.reset { frame.earlier } else { desk.earlier },
         title = frame.title,
         projects = frame.projects,
         sessions = frame.sessions,
         unresolved = frame.unresolved,
-        pending = "", pending_at = None(),
-        pane = if frame.reset { Pane.Chat }
-            else if desk.pending != "" && !frame.messages.iter().any(item => item.role == "assistant" || item.role == "error") { Pane.Activity }
-            else { desk.pane },
+        pending = if keep_pending { desk.pending } else { "" }, pending_at = if keep_pending { desk.pending_at } else { None() },
+        pane = if frame.reset { Pane.Chat } else { desk.pane },
         turns = turns.extend(frame.messages)
     };
-}
-
-// IDs from Ark's Coding Plan configuration guide and its platform text/tool catalog.
-// These two Chat Completions endpoints accept different model IDs.
-public flow model_list(current: string, service: string, configured: string) -> Array<string> {
-    let endpoint = std.text.strip_suffix(service, "/").unwrap_or(service);
-    let catalog: Array<string> = match endpoint {
-        "https://ark.cn-beijing.volces.com/api/coding/v3" => [
-            "ark-code-latest", "doubao-seed-evolving", "doubao-seed-2.1-pro", "doubao-seed-2.1-lite",
-            "doubao-seed-2.0-mini", "glm-5.3", "glm-latest", "glm-5.4", "glm-5.3-flash",
-            "deepseek-v4.1-flash", "deepseek-v4.1-flash-economy", "deepseek-v4-flash",
-            "deepseek-v4-pro", "kimi-k2.8-preview", "kimi-k3.1-pro",
-        ],
-        "https://ark.cn-beijing.volces.com/api/v3" => [
-            "doubao-seed-evolving", "doubao-seed-2-1-pro-260915", "doubao-seed-2-1-lite-260915",
-            "doubao-seed-2-1-turbo-260628", "doubao-seed-2-1-pro-260628", "doubao-seed-2-0-lite-260428",
-            "doubao-seed-2-0-mini-260428", "doubao-seed-2-0-pro-260215", "doubao-seed-character-260628",
-            "doubao-seed-character-251128", "glm-5-3-flash-260828", "glm-5-2-260617", "kimi-k3-1-pro-261024",
-            "deepseek-v4-1-flash-261017", "deepseek-v4-1-flash-260910", "deepseek-v4-1-flash-economy-261017",
-            "deepseek-v4-pro-ga-260813", "deepseek-v4-flash-ga-260731",
-        ],
-        _ => [],
-    };
-    let extra = std.text.split(configured, ",").iter().map(trim).filter(name => name != "").collect();
-    return std.collections.unique([current].extend(extra).extend(catalog));
 }
 
 public flow choices(desk: Desk) -> Array<Choice> {
@@ -170,7 +185,7 @@ public flow choices(desk: Desk) -> Array<Choice> {
 
 public flow completions(left: string, right: string) -> Array<string> {
     if right != "" || !std.text.starts_with(left, "/") || contains(left, " ") || !single_line(left) { return []; }
-    let commands = ["/model", "/help", "/resume", "/new", "/open", "/diff", "/history", "/fork", "/compact",
+    let commands = ["/model", "/copy", "/context", "/help", "/resume", "/new", "/open", "/diff", "/history", "/fork", "/compact",
         "/status", "/sessions", "/rename", "/projects", "/git", "/read", "/tree", "/glob", "/search", "/edits",
         "/undo", "/rollback", "/recover", "/check", "/config", "/exec", "/spawn", "/jobs", "/poll", "/send",
         "/close-input", "/stop", "/job-output", "/archived-output", "/terminal", "/runs", "/resolve-run",
@@ -182,7 +197,16 @@ public flow single_line(value: string) -> bool {
     return !contains(value, "\n") && !contains(value, "\r");
 }
 
-public flow navigate(desk: Desk, key: KeyCode, ctrl: bool, ready: bool) -> (Desk, Action) {
+public flow navigate(desk: Desk, key: KeyCode, ctrl: bool, ready: bool, browsing: bool = false) -> (Desk, Action) {
+    if (ready || browsing) && key == KeyCode.Function(2) && desk.session != "" && desk.picker == Picker.Closed {
+        return (desk { picker = Picker.Rename, path = desk.title }, Action.Handled);
+    }
+    if browsing && ctrl && key == KeyCode.Char('p') { return (desk { picker = Picker.Models, cursor = 0, path = "" }, Action.Handled); }
+    if browsing && ctrl && key == KeyCode.Char('n') { return (desk { picker = Picker.Closed }, Action.NewChat); }
+    if browsing && ctrl && key == KeyCode.Char('s') {
+        let selected = desk.sessions.iter().position(item => item.id == desk.session).unwrap_or(0);
+        return (desk { picker = Picker.Sessions, cursor = selected + 1, path = "" }, Action.Handled);
+    }
     if ready && ctrl {
         if key == KeyCode.Char('p') {
             return (desk { picker = Picker.Models, cursor = 0, path = "" }, Action.Handled);
@@ -202,12 +226,15 @@ public flow navigate(desk: Desk, key: KeyCode, ctrl: bool, ready: bool) -> (Desk
         if key == KeyCode.Escape {
             return (desk { picker = Picker.Closed }, Action.Handled);
         }
-        let field = desk.picker == Picker.Folder || desk.picker == Picker.ModelName;
+        let field = desk.picker == Picker.Folder || desk.picker == Picker.ModelName || desk.picker == Picker.Rename;
         if field || desk.picker == Picker.Models || desk.picker == Picker.Files {
             match key {
                 KeyCode.Enter => {
                     let path = trim(desk.path);
                     if field && path != "" && single_line(path) {
+                        if desk.picker == Picker.Rename {
+                            return (desk { picker = Picker.Closed }, Action.Rename(path));
+                        }
                         if desk.picker == Picker.ModelName {
                             return (desk { picker = Picker.Closed }, Action.Model(path));
                         }
@@ -262,7 +289,7 @@ public flow navigate(desk: Desk, key: KeyCode, ctrl: bool, ready: bool) -> (Desk
                 return (closed, Action.Open(item.id));
             }
             if desk.cursor == 0 {
-                return (closed, Action.NewChat);
+                return if ready || browsing { (closed, Action.NewChat) } else { (desk, Action.Handled) };
             }
             return (closed, Action.Resume(item.id));
         }

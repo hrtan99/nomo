@@ -19,11 +19,29 @@ are delivered in-process through typed Handlers, without a child-engine PTY.
 Before native approved operations, `NativeInteraction` hands the ordinary terminal
 to the Host and waits for restoration before continuing. Only one input reader
 is active. Tool PTYs have their own sole collector and remain application tools.
-Mouse events are available upstream; this interface uses keyboard input.
+The interface consumes keyboard, mouse, paste and focus events.
+
+## Application wakeups and streaming
+
+On 0.28.19 the workbench receives assistant text through the request-scoped
+`ModelText.delta` handler. A conversation releases its command worker when
+there are no commands or live PTY collectors. A static chat or activity view
+can then wait in `Terminal.read_event` with no deadline.
+
+The remaining waits need a way for an application producer to wake another
+task, including a task waiting for keyboard input. A scoped notification or
+bounded channel that can be selected alongside a terminal read would cover
+approval handoff, tool replies and turn cancellation. Registration must observe
+a notification that arrived immediately before the wait. Cancelling the losing
+wait must preserve queued input and leave model and tool work in progress.
+
+The SDK parks a task awaiting another task's completion. The published scheduler
+contract restricts `park` to that matching `Async.await` continuation.
+[Etas concurrency contract](https://github.com/etas-project/etas/blob/8b5ca1a9d326a9cf5eb3695937b8ab1715b6df03/docs/design/16-concurrency.md#113-waiting-and-wakeup)
 
 ## Managed PTY and Clock
 
-The GUI and application select CLI 0.27.6 / std 0.12.3. The application profile
+The GUI and application select CLI 0.30.0 / std 0.14.0. The application profile
 explicitly grants Clock `monotonic` and `sleep`. The ordinary entry now owns
 managed PTY collectors and exposes terminal tools to both user commands and the
 coding agent. Start, input, resize and stop retain native approval; only the sole

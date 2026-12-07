@@ -919,6 +919,8 @@ boundary_policy = "nomo-native"
 backend = "sqlite"
 path = "/native-state/conversations.sqlite3"
 [runtime.profiles.nomo-native.model]
+max_output_tokens = 131072
+max_context_tokens = 1048576
 adapter = "openai"
 model = "MiniMax-M3.1-Flash"
 base_url = "https://api.minimax.cn/v1"
@@ -942,7 +944,7 @@ write = true
 [runtime.profiles.nomo-native.clock]
 allow = ["now", "monotonic", "sleep"]
 [runtime.profiles.nomo-native.command]
-allow = ["/usr/bin/git", "/usr/bin/python3", "/bin/sh", "/bin/cp", "/bin/mkdir", "/bin/rm", "/bin/mv", "/usr/bin/diff", "/usr/bin/rg", "/usr/bin/jq", "/home/nomo/.cargo/nomo-native-tools/taplo-0.10.0/bin/taplo"]
+allow = ["/usr/bin/wc", "/usr/bin/git", "/usr/bin/python3", "/bin/sh", "/bin/cp", "/bin/mkdir", "/bin/rm", "/bin/mv", "/usr/bin/diff", "/usr/bin/rg", "/usr/bin/jq", "/home/nomo/.cargo/nomo-native-tools/taplo-0.10.0/bin/taplo"]
 isolation = "trusted-unconfined"
 pty = true
 [runtime.profiles.nomo-native.policy]
@@ -963,6 +965,8 @@ boundary_policy = "nomo-native"
 backend = "sqlite"
 path = "/native-state/conversations.sqlite3"
 [runtime.profiles.nomo-tui.model]
+max_output_tokens = 131072
+max_context_tokens = 1048576
 adapter = "openai"
 model = "MiniMax-M3.1-Flash"
 base_url = "https://api.minimax.cn/v1"
@@ -986,12 +990,15 @@ write = true
 [runtime.profiles.nomo-tui.clock]
 allow = ["now", "monotonic", "sleep"]
 [runtime.profiles.nomo-tui.command]
-allow = ["/usr/bin/git", "/usr/bin/python3", "/bin/sh", "/bin/cp", "/bin/mkdir", "/bin/rm", "/bin/mv", "/usr/bin/diff", "/usr/bin/rg", "/usr/bin/jq", "/home/nomo/.cargo/nomo-native-tools/taplo-0.10.0/bin/taplo"]
+allow = ["/usr/bin/wc", "/usr/bin/git", "/usr/bin/python3", "/bin/sh", "/bin/cp", "/bin/mkdir", "/bin/rm", "/bin/mv", "/usr/bin/diff", "/usr/bin/rg", "/usr/bin/jq", "/home/nomo/.cargo/nomo-native-tools/taplo-0.10.0/bin/taplo"]
 isolation = "trusted-unconfined"
 pty = true
 [runtime.profiles.nomo-tui.policy]
 mode = "local-static"
-rules = ["terminal=allow", "console=allow", "memory=allow", "agentic=allow", "model=allow", "tool=allow", "approval=allow", "clock=allow", "command:Command.read_pty=allow", "command=approval", "filesystem:Fs.read=allow", "filesystem:Fs.list=allow", "filesystem:Fs.stat=allow", "filesystem:Fs.atomic_replace=approval"]
+rules = ["terminal=allow", "clipboard=allow", "console=allow", "memory=allow", "agentic=allow", "model=allow", "tool=allow", "approval=allow", "clock=allow", "command:Command.read_pty=allow", "command=approval", "filesystem:Fs.read=allow", "filesystem:Fs.list=allow", "filesystem:Fs.stat=allow", "filesystem:Fs.atomic_replace=approval"]
+[runtime.profiles.nomo-tui.clipboard]
+allow = ["write_text"]
+
 [runtime.profiles.nomo-tui.approval]
 mode = "prompt"
 
@@ -1007,7 +1014,10 @@ allow = ["open", "close", "size", "read_event", "write", "flush"]
 
 [runtime.profiles.nomo-tui-preview.policy]
 mode = "local-static"
-rules = ["console=allow", "terminal=allow"]
+rules = ["console=allow", "terminal=allow", "clipboard=allow"]
+
+[runtime.profiles.nomo-tui-preview.clipboard]
+allow = ["write_text"]
 
 [runtime.profiles.nomo-tui-preview.terminal]
 probe = "vt"

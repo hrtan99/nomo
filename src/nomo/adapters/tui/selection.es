@@ -1,7 +1,9 @@
 module nomo.adapters.tui.selection;
 
+import nomo.adapters.tui.markdown.SelectionSlice;
 import nomo.adapters.tui.view.{DraftSlice, DraftSurface, Frame, Point, RowId, Screen, Size, Surface};
 import std.collections.Map;
+import std.host.clipboard.{ClipboardError, write_text};
 import std.terminal.{KeyCode, KeyKind, KeyModifier, MouseButton, MouseEvent, MouseKind, TerminalEvent, TerminalSession};
 import std.text.{ColumnBias, TextBuilder, column_to_byte, display_width, from_usize, get_byte_slice, pad_end};
 
@@ -34,7 +36,7 @@ flow cells(text: string, start: usize, stop: usize) -> string {
 }
 
 type CellEdge = { byte_start: usize, byte_end: usize, column: usize };
-type Row = { text: string, width: usize, ascii: bool, boundaries: Array<CellEdge>, tail: CellEdge, restore: string };
+type Row = { text: string, width: usize, ascii: bool, selectable: Option<(usize, usize)>, boundaries: Array<CellEdge>, tail: CellEdge, restore: string };
 
 impl Row {
     flow boundary(self, column: usize) -> CellEdge {
@@ -50,7 +52,8 @@ impl Row {
         let offset = edge.byte_end;
         let remaining = get_byte_slice(self.text, [offset, self.text.length)).unwrap();
         for (at, glyph) in std.text.unicode.grapheme_indices(remaining) {
-            let width = display_width(glyph).unwrap();
+            // All row text has already passed display_width. Its one-byte glyphs occupy one cell.
+            let width = if glyph.length == 1 { 1 } else { display_width(glyph).unwrap() };
             let index = offset + at;
             let end = index + glyph.length;
             if width == 0 {
@@ -67,7 +70,20 @@ impl Row {
 
     // Only touched rows are materialized. Most conversation rows have a single
     // span in this panel, so their text can be used directly.
-    flow read(frame: Frame, y: usize, left: usize, right: usize) -> Row {
+    flow read(frame: Frame, y: usize, left: usize, right: usize, styles: bool = false) -> Row {
+        let origin = CellEdge { byte_start = 0, byte_end = 0, column = 0 };
+        if !styles {
+            match frame.markdown_text(left, y) {
+                Some(text) => {
+                    let ascii = std.text.is_ascii(text);
+                    let width = if ascii { text.length } else { display_width(text).unwrap() };
+                    if width <= right - left + 1 {
+                        return Row { text, width, ascii, selectable = Some((left, left + width)), boundaries = [], tail = origin, restore = "" };
+                    }
+                },
+                None() => (),
+            }
+        }
         var text = "";
         var width: usize = 0;
         var restore = TextBuilder.new();
@@ -95,30 +111,88 @@ impl Row {
             }
             width = larger(width, end - left);
         }
-        return Row { text, width, ascii = std.text.is_ascii(text), boundaries = [],
-            tail = CellEdge { byte_start = 0, byte_end = 0, column = 0 }, restore = restore.build() };
+        return Row { text, width, ascii = std.text.is_ascii(text),
+            selectable = if styles { None() } else { frame.text_columns(right, y) }, boundaries = [],
+            tail = origin, restore = restore.build() };
     }
 }
 
-public flow clipboard(text: string) -> bytes {
-    let alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".utf8;
-    let data = text.utf8;
-    var encoded = std.bytes.BytesBuilder.new();
-    encoded.append("\u{1b}]52;;".utf8);
-    var i: usize = 0;
-    while i < data.length {
-        let a = data.get(i).unwrap();
-        let b = data.get(i + 1).unwrap_or(0);
-        let c = data.get(i + 2).unwrap_or(0);
-        encoded.append(bytes { data = [
-            alphabet.get(a / 4).unwrap(), alphabet.get(a % 4 * 16 + b / 16).unwrap(),
-            if i + 1 < data.length { alphabet.get(b % 16 * 4 + c / 64).unwrap() } else { 61 },
-            if i + 2 < data.length { alphabet.get(c % 64).unwrap() } else { 61 },
-        ] });
-        i = i + 3;
+// OSC 52 is one terminal packet. Prepare it in bounded pieces between input
+// polls and publish it atomically so a redraw cannot interrupt the sequence.
+// Copy after painting the selection. A headless Host delegates to the user's
+// terminal. Remember its unavailable backend for subsequent copies.
+public type ClipboardWriter = { private desktop: bool, private source: Option<string>, private outgoing: Option<ClipboardTransfer> };
+impl ClipboardWriter {
+    public flow new() -> ClipboardWriter {
+        return ClipboardWriter { desktop = true, source = None(), outgoing = None() };
     }
-    encoded.append("\u{1b}\\".utf8);
-    return encoded.build();
+    public flow request(self, source: string) -> ClipboardWriter {
+        return self { source = Some(source), outgoing = None() };
+    }
+    public flow busy(self) -> bool { return self.source != None() || self.outgoing != None(); }
+
+    public flow advance(self, terminal: TerminalSession) -> (ClipboardWriter, Option<string>) {
+        var next = self;
+        let transfer = match self.source {
+            Some(source) => {
+                next = self { source = None() };
+                if self.desktop {
+                    match write_text(source) {
+                        Ok(_) => { return (next, None()); },
+                        Err(ClipboardError.Unavailable) => { next = next { desktop = false }; },
+                        Err(ClipboardError.Denied) => { return (next, Some("System clipboard access was denied.")); },
+                        Err(ClipboardError.WriteFailed) => { return (next, Some("Writing to the system clipboard failed.")); },
+                    }
+                }
+                ClipboardTransfer.new(source)
+            },
+            None() => self.outgoing.unwrap(),
+        };
+        return (next { outgoing = transfer.advance(terminal) }, None());
+    }
+}
+
+type ClipboardTransfer = { private data: bytes, private at: usize, private packet: std.bytes.BytesBuilder };
+impl ClipboardTransfer {
+    flow new(text: string) -> ClipboardTransfer {
+        var packet = std.bytes.BytesBuilder.new();
+        packet.append("\u{1b}]52;;".utf8);
+        return ClipboardTransfer { data = text.utf8, at = 0, packet };
+    }
+
+    flow advance(self, terminal: TerminalSession) -> Option<ClipboardTransfer> {
+        // Keep intermediate packets aligned to complete base64 quanta. Only
+        // the final packet needs padding, including when a glyph spans chunks.
+        let stop = std.math.min(self.data.length, self.at + 384);
+        var packet = self.packet;
+        packet.append(encode_base64_chunk(self.data, self.at, stop)?.unwrap());
+        if stop < self.data.length { return Some(self { at = stop, packet }); }
+        packet.append("\u{1b}\\".utf8);
+        std.terminal.write(terminal, packet.build());
+        std.terminal.flush(terminal);
+        return None();
+    }
+}
+
+flow encode_base64_chunk(input: bytes, start: usize, stop: usize) -> bytes ![Error<std.runtime.error.IndexError>] {
+    let alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".utf8;
+    var encoded: Array<u8> = [];
+    var at = start;
+    while at + 2 < stop {
+        let a = input[at];
+        let b = input[at + 1];
+        let c = input[at + 2];
+        encoded = encoded.extend([alphabet[a / 4], alphabet[a % 4 * 16 + b / 16],
+            alphabet[b % 16 * 4 + c / 64], alphabet[c % 64]]);
+        at = at + 3;
+    }
+    if at < stop {
+        let a = input[at];
+        let b: u8 = if at + 1 < stop { input[at + 1] } else { 0 };
+        encoded = encoded.extend([alphabet[a / 4], alphabet[a % 4 * 16 + b / 16],
+            if at + 1 < stop { alphabet[b % 16 * 4] } else { 61 }, 61]);
+    }
+    return bytes { data = encoded };
 }
 
 type Pointer = {
@@ -158,7 +232,7 @@ impl Pointer {
             && (self.end.x != event.column + 1 || self.end.y != event.row + 1);
     }
 
-    flow interval(self, end: Point, y: usize) -> (usize, usize) {
+    flow interval(self, end: Point, y: usize, row: Row) -> (usize, usize) {
         let anchor = self.anchor.unwrap();
         let forward = ordered(anchor, end);
         let first = if forward { anchor } else { end };
@@ -168,8 +242,11 @@ impl Pointer {
         // Draft coordinates denote insertion points. The last point is the
         // boundary immediately after the selected text in either direction.
         let stop = if y == last.y { smaller(self.right + 1, if self.draft { last.x } else { last.x + 1 }) } else { self.right + 1 };
-        if start >= stop { return (0, 0); }
-        return (start - self.left, stop - self.left);
+        let (left, right) = row.selectable.unwrap_or((self.left, self.right + 1));
+        let from = larger(start, left);
+        let until = smaller(stop, right);
+        if from >= until { return (0, 0); }
+        return (from - self.left, until - self.left);
     }
 
     flow row(self, y: usize) -> Row {
@@ -186,15 +263,16 @@ impl Pointer {
         var y = smaller(previous.y, self.end.y);
         var output = TextBuilder.new();
         while y <= larger(previous.y, self.end.y) {
-            let (old_start, old_stop) = if self.painted != None() { self.interval(previous, y) } else { (0, 0) };
-            let (start, stop) = self.interval(self.end, y);
+            let source = next.row(y);
+            let (old_start, old_stop) = if self.painted != None() { self.interval(previous, y, source) } else { (0, 0) };
+            let (start, stop) = self.interval(self.end, y, source);
             if start != old_start || stop != old_stop {
-                let source = next.row(y);
                 let row = source.through(smaller(source.width, stop));
                 next = next { lines = next.lines.insert(y, row) };
                 let shrank = old_stop > old_start && (start > old_start || stop < old_stop);
                 if shrank && row.width > 0 {
-                    output.append(cursor(self.left, y) + "\u{1b}[0m\u{1b}[" + from_usize(row.width) + "X" + row.restore);
+                    let restore = if row.restore == "" { Row.read(self.frame.unwrap(), y, self.left, self.right, true).restore } else { row.restore };
+                    output.append(cursor(self.left, y) + "\u{1b}[0m\u{1b}[" + from_usize(row.width) + "X" + restore);
                 }
                 let from = if !shrank && old_stop > old_start && start == old_start { old_stop } else { start };
                 let until = smaller(row.width, if !shrank && old_stop > old_start && start < old_start { old_start } else { stop });
@@ -208,7 +286,7 @@ impl Pointer {
             y = y + 1;
         }
         if !output.is_empty() {
-            std.terminal.write(terminal, output.build().utf8);
+            std.terminal.write(terminal, ("\u{1b}[?25l" + output.build()).utf8);
             std.terminal.flush(terminal);
         }
         return next { painted = Some(self.end) };
@@ -221,9 +299,11 @@ impl Pointer {
         var y = smaller(anchor.y, self.end.y);
         let last = larger(anchor.y, self.end.y);
         var output = TextBuilder.new();
+        var previous: Option<usize> = None();
+        var pending: Option<SelectionSlice> = None();
         while y <= last {
-            let (start, stop) = self.interval(self.end, y);
             let source = self.row(y);
+            let (start, stop) = self.interval(self.end, y, source);
             let row = source.through(smaller(source.width, stop));
             if start < stop && start < row.width {
                 let first = row.boundary(start);
@@ -232,10 +312,34 @@ impl Pointer {
                 let part = get_byte_slice(row.text, [a, b)).unwrap();
                 marks = marks.push(Mark { id = frame.row_id(self.left, y), y, x = self.left + first.column,
                     left = self.left, right = self.right, original = row.text, text = part });
-                output.append(if y == last { part } else { std.text.trim_end(part) });
+                let source_range = frame.source_slice(self.left, y, a, b);
+                match (pending, source_range) {
+                    (Some(old), Some(next)) => {
+                        if old.turn == next.turn {
+                            pending = Some(old { last = next.last });
+                            previous = Some(y);
+                            y = y + 1;
+                            continue;
+                        }
+                    },
+                    _ => (),
+                }
+                match pending {
+                    Some(segment) => output.append(segment.text()),
+                    None() => (),
+                }
+                if previous != None() { output.append(pad_end("", y - previous.unwrap(), '\n')); }
+                pending = source_range;
+                previous = Some(y);
+                if pending == None() {
+                    output.append(if y == last || row.selectable != None() { part } else { std.text.trim_end(part) });
+                }
             }
-            if y < last { output.append("\n"); }
             y = y + 1;
+        }
+        match pending {
+            Some(segment) => output.append(segment.text()),
+            None() => (),
         }
         return (output.build(), marks);
     }
@@ -257,8 +361,11 @@ impl Range {
             if projected == None() { continue; }
             let y = projected.unwrap();
             if erase || mark.id == None() {
-                let row = Row.read(frame, y, mark.left, mark.right);
-                if row.text != mark.original { continue; }
+                let row = Row.read(frame, y, mark.left, mark.right, erase);
+                // A themed panel can paint extra padding after the same label.
+                // Compare the label for re-highlighting, keeping the copied text verbatim.
+                if row.text != mark.original && (mark.id != None()
+                    || std.text.trim_end(row.text) != std.text.trim_end(mark.original)) { continue; }
                 if erase {
                     output.append(cursor(mark.left, y) + "\u{1b}[0m\u{1b}[" + from_usize(row.width) + "X" + row.restore + "\u{1b}[0m");
                     continue;
@@ -307,6 +414,10 @@ impl Selection {
         return Selection { pointer = Pointer.idle(), retained = None(), native = false };
     }
 
+    public flow accepts_scroll(self) -> bool {
+        return !self.native && self.pointer.anchor == None();
+    }
+
     // Like xterm.js, releasing the mouse ends tracking but keeps the selection.
     public flow input(self, terminal: TerminalSession, event: TerminalEvent, following: Option<TerminalEvent>,
         size: Size, screen: Screen, draft: Option<DraftSurface> = None()) -> SelectionInput {
@@ -320,7 +431,7 @@ impl Selection {
             if native {
                 let hint = "Select text: drag, then copy. Esc to return";
                 let visible = get_byte_slice(hint, [0, smaller(hint.length, size.columns))).unwrap();
-                std.terminal.write(terminal, (cursor(1, size.rows) + "\u{1b}[0m\u{1b}[2K" + visible).utf8);
+                std.terminal.write(terminal, ("\u{1b}[?25l" + cursor(1, size.rows) + "\u{1b}[0m\u{1b}[2K" + visible).utf8);
             }
             std.terminal.flush(terminal);
             let empty = Selection.empty();
@@ -334,7 +445,6 @@ impl Selection {
                     let edit_key = key.kind != KeyKind.Release
                         && (key.modifiers.contains(KeyModifier.Ctrl) || key.modifiers.contains(KeyModifier.Super));
                     if edit_key && (key.code == KeyCode.Char('c') || key.code == KeyCode.Char('C')) {
-                        std.terminal.write(terminal, clipboard(range.text));
                         return result { consumed = true, copied = Some(range.text) };
                     }
                     if edit_key && (key.code == KeyCode.Char('x') || key.code == KeyCode.Char('X')) {
@@ -395,24 +505,17 @@ impl Selection {
             Some(editor) => editor.selection(size, if forward { anchor } else { at }, if forward { at } else { anchor }),
             None() => None(),
         };
-        if slice != None() {
-            let source = slice.unwrap().text;
-            if source != "" {
-                std.terminal.write(terminal, clipboard(source));
-                std.terminal.flush(terminal);
-            }
-            pointer = pointer.paint(terminal);
-        }
+        // The drag owns this frame through release. Paint the final endpoint
+        // once and use those same rows for both the highlight and the copy.
+        pointer = pointer.paint(terminal);
         let (displayed, marks) = pointer.finish();
         let text = match slice {
             Some(value) => value.text,
-            None() => {
-                if displayed != "" { std.terminal.write(terminal, clipboard(displayed)); }
-                displayed
-            },
+            None() => displayed,
         };
         let range = Range { text, draft = slice, surface = pointer.frame.unwrap().surface, marks };
-        return result { state = self { pointer = Pointer.idle(), retained = Some(range) }, redraw = slice == None() };
+        return result { state = self { pointer = Pointer.idle(), retained = Some(range) },
+            copied = if text == "" { None() } else { Some(text) } };
     }
 
     public flow finish_input(self, terminal: TerminalSession) -> (Selection, bool) {
@@ -422,11 +525,11 @@ impl Selection {
         return (self { pointer }, true);
     }
 
-    public flow present(self, terminal: TerminalSession, output: bytes, screen: Screen) -> unit {
+    public flow present(self, terminal: TerminalSession, output: bytes, screen: Screen, caret: bytes) -> unit {
         let data = match self.retained {
             Some(range) => output + range.overlay(screen.snapshot(), false),
             None() => output,
         };
-        std.terminal.write(terminal, data);
+        std.terminal.write(terminal, data + caret);
     }
 }

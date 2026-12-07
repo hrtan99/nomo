@@ -130,7 +130,7 @@ def main():
         click(ui, row)
         wait(ui, lambda: ready(ui) and sidebar(ui).get(row, (b'', False))[1])
         at = ui.send(b'\x15session switch alive')
-        ui.wait('session switch alive▏', at, timeout=10)
+        ui.wait('session switch alive', at, timeout=10)
         ui.send(b'\x11')
         deadline = time.monotonic() + 15
         while ui.process.poll() is None and time.monotonic() < deadline:

@@ -1,7 +1,7 @@
 module nomo.adapters.tui.demo;
 
-import nomo.adapters.tui.selection.Selection;
-import nomo.adapters.tui.state.{Activity, Agent, Dashboard, Link, Status};
+import nomo.adapters.tui.selection.{ClipboardWriter, Selection};
+import nomo.adapters.tui.state.{NodeKind, Activity, Node, Dashboard, Link, Status};
 import nomo.adapters.tui.workspace.{Action, Pane, Picker, navigate};
 import nomo.adapters.tui.theme.{Appearance, AutoTheme, palette};
 import nomo.adapters.tui.view.{Screen, Size, TranscriptCache, animate, compose};
@@ -15,9 +15,9 @@ flow example() -> Dashboard {
         project = "reading-room / build",
         title = "A quieter place to read.",
         demo = true,
-        agents = [
-            Agent {
-                id = "architect",
+        nodes = [
+            Node {
+                kind = NodeKind.Agent, id = "architect",
                 label = "architect",
                 model = "local / demo",
                 status = Status.Complete,
@@ -26,8 +26,8 @@ flow example() -> Dashboard {
                 context_percent = None(),
                 output = ["Plan accepted", "Assigned engine and storage"],
             },
-            Agent {
-                id = "storage",
+            Node {
+                kind = NodeKind.Agent, id = "storage",
                 label = "storage",
                 model = "sample model",
                 status = Status.Complete,
@@ -36,11 +36,11 @@ flow example() -> Dashboard {
                 context_percent = Some(23),
                 output = ["Saved bookmark state", "Persistence checks passed"],
             },
-            Agent {
-                id = "engine",
+            Node {
+                kind = NodeKind.Agent, id = "engine",
                 label = "engine",
                 model = "sample model",
-                status = Status.Working,
+                status = Status.UsingTool("read_file · reader.es"),
                 task = "Keep reading state uninterrupted",
                 branch = "feat/reading-engine",
                 context_percent = Some(25),
@@ -50,8 +50,8 @@ flow example() -> Dashboard {
                     "Prepare the state transition"
                 ],
             },
-            Agent {
-                id = "review",
+            Node {
+                kind = NodeKind.Agent, id = "review",
                 label = "review",
                 model = "sample model",
                 status = Status.Working,
@@ -64,8 +64,8 @@ flow example() -> Dashboard {
                     "Check bookmark restoration"
                 ],
             },
-            Agent {
-                id = "interface",
+            Node {
+                kind = NodeKind.Agent, id = "interface",
                 label = "interface",
                 model = "sample model",
                 status = Status.Waiting,
@@ -74,8 +74,13 @@ flow example() -> Dashboard {
                 context_percent = None(),
                 output = ["Waiting for engine", "No work has started"],
             },
+            Node {
+                kind = NodeKind.Tool(1), id = "read-reader", label = "read_file", model = "Tool call",
+                status = Status.Working, task = "reader.es", branch = "", context_percent = None(), output = [],
+            },
         ],
         links = [
+            Link { source = "engine", target = "read-reader" },
             Link {
                 source = "architect",
                 target = "storage"
@@ -205,7 +210,7 @@ flow options(args: Array<string>) -> Result<Options, string> {
     if config.size.columns == 0 || config.size.rows == 0 {
         return Err("Preview dimensions must be positive.");
     }
-    if !example().agents.iter().any(item => item.id == config.selected) {
+    if !example().nodes.iter().any(item => item.id == config.selected) {
         return Err("Unknown demo agent; use architect, engine, storage, interface or review.");
     }
     return Ok(config);
@@ -234,7 +239,7 @@ public flow main(args: Array<string>) -> i32 ![Console, Error<IOError>, Error<In
     if !config.export_frames && !args.iter().any(item => item == "--agent") {
         let desk = nomo.adapters.tui.samples.workspace("reading-room");
         let dashboard = example();
-        print(nomo.adapters.tui.samples.render(desk, dashboard { project = "reading-room" }, config.size, colors).ansi + "\u{1b}[0m\n");
+        print(std.codec.text.utf8_decode(nomo.adapters.tui.samples.render(desk, dashboard { project = "reading-room" }, config.size, colors).ansi, std.codec.text.Strict).unwrap() + "\u{1b}[0m\n");
         return 0;
     }
     let sample = example();
@@ -249,7 +254,7 @@ public flow main(args: Array<string>) -> i32 ![Console, Error<IOError>, Error<In
         if tick > 0 {
             print("\u{c}");
         }
-        print(scene.background.ansi + animate(scene, tick).ansi);
+        print(std.codec.text.utf8_decode(scene.background.ansi + animate(scene, tick).ansi, std.codec.text.Strict).unwrap());
         tick = tick + 1;
     }
     print("\u{1b}[0m\u{1b}[" + std.text.from_usize(config.size.rows) + ";1H\n");
@@ -284,7 +289,7 @@ public flow interactive(args: Array<string>) -> i32 {
                 desk = desk { pane = Pane.Graph };
             }
             var session_models: std.collections.Map<string, string> = std.collections.Map.new();
-            var selected = dashboard.agents.iter().position(item => item.id == config.selected).unwrap();
+            var selected = dashboard.nodes.iter().position(item => item.id == config.selected).unwrap();
             var scene = compose(dashboard, desk, size, config.selected, palette(theme.appearance), true);
             var tick: usize = 0;
             var paused = false;
@@ -306,11 +311,14 @@ public flow interactive(args: Array<string>) -> i32 {
             let opening = if desk.pane == Pane.Graph { scene.background.over(animate(scene, tick)) }
                 else { nomo.adapters.tui.samples.render(desk, dashboard, size, palette(theme.appearance), scroll, Some(cache)) };
             var screen = Screen.new(opening);
-            std.terminal.write(terminal, opening.ansi.utf8);
+            std.terminal.write(terminal, opening.ansi);
+            var clipboard = ClipboardWriter.new();
             while !config.bounded || tick < config.frames {
-                let event = if queued != None() { queued } else { std.terminal.read_event(terminal, Some(Duration {
-                    millis = 80
-                })) };
+                let motion = desk.pane == Pane.Graph && desk.picker == Picker.Closed && scene.animated();
+                let timeout = if clipboard.busy() { Some(Duration.from_millis(0)) }
+                    else if !paused && focused && !help && (motion || config.bounded) { Some(Duration.from_millis(80)) }
+                    else { None() };
+                let event = if queued != None() { queued } else { std.terminal.read_event(terminal, timeout) };
                 queued = None();
                 var click = false;
                 if event != None() {
@@ -322,6 +330,7 @@ public flow interactive(args: Array<string>) -> i32 {
                     }
                     let input = selection.input(terminal, event.unwrap(), queued, size, screen);
                     selection = input.state;
+                    if input.copied != None() { clipboard = clipboard.request(input.copied.unwrap()); }
                     redraw = redraw || input.redraw;
                     click = input.click;
                     if input.consumed {
@@ -358,7 +367,7 @@ public flow interactive(args: Array<string>) -> i32 {
                         focused = value;
                     },
                     Some(TerminalEvent.Paste(text)) => {
-                        if (desk.picker == Picker.Folder || desk.picker == Picker.ModelName || desk.picker == Picker.Models) && nomo.adapters.tui.workspace.single_line(text) {
+                        if (desk.picker == Picker.Folder || desk.picker == Picker.ModelName || desk.picker == Picker.Models || desk.picker == Picker.Rename) && nomo.adapters.tui.workspace.single_line(text) {
                             desk = desk { path = desk.path + text, cursor = 0 };
                             redraw = true;
                         }
@@ -379,15 +388,15 @@ public flow interactive(args: Array<string>) -> i32 {
                         } else if graph {
                             if click {
                                 match nomo.adapters.tui.view.agent_at(scene, dashboard, size, x, y) {
-                                    Some(id) => { selected = dashboard.agents.iter().position(item => item.id == id).unwrap(); },
+                                    Some(id) => { selected = dashboard.nodes.iter().position(item => item.id == id).unwrap(); },
                                     None() => (),
                                 }
                                 redraw = true;
                             }
                             match nomo.adapters.tui.terminal.wheel(mouse.kind) {
                                 Some(rows) => {
-                                    selected = if rows < 0 { (selected + dashboard.agents.len() - 1) % dashboard.agents.len() }
-                                        else { (selected + 1) % dashboard.agents.len() };
+                                    selected = if rows < 0 { (selected + dashboard.nodes.len() - 1) % dashboard.nodes.len() }
+                                        else { (selected + 1) % dashboard.nodes.len() };
                                     redraw = true;
                                 },
                                 None() => (),
@@ -433,11 +442,11 @@ public flow interactive(args: Array<string>) -> i32 {
                         } else if desk.pane != Pane.Graph {
                             if key.code == KeyCode.Char('q') || (ctrl && key.code == KeyCode.Char('q')) || key.code == KeyCode.Escape { break; }
                         } else if key.code == KeyCode.Up || key.code == KeyCode.Char('k') {
-                            selected = (selected + dashboard.agents.len() - 1) % dashboard.agents.len();
+                            selected = (selected + dashboard.nodes.len() - 1) % dashboard.nodes.len();
                             redraw = true;
                         } else if key.code == KeyCode.Down || key.code == KeyCode.Char('j')
                             || key.code == KeyCode.Tab {
-                            selected = (selected + 1) % dashboard.agents.len();
+                            selected = (selected + 1) % dashboard.nodes.len();
                             redraw = true;
                         } else {
                             match key.code {
@@ -464,7 +473,7 @@ public flow interactive(args: Array<string>) -> i32 {
                                     redraw = true;
                                 },
                                 KeyCode.End => {
-                                    selected = dashboard.agents.len() - 1;
+                                    selected = dashboard.nodes.len() - 1;
                                     redraw = true;
                                 },
                                 KeyCode.Char(value) => {
@@ -473,7 +482,7 @@ public flow interactive(args: Array<string>) -> i32 {
                                         let index = std.text.parse_usize(string {
                                             scalars = [value]
                                         }).unwrap() - 1;
-                                        if index < dashboard.agents.len() {
+                                        if index < dashboard.nodes.len() {
                                             selected = index;
                                             redraw = true;
                                         }
@@ -507,12 +516,12 @@ public flow interactive(args: Array<string>) -> i32 {
                 if redraw && !graph {
                     let next = nomo.adapters.tui.samples.render(desk, dashboard, size, palette(theme.appearance), scroll, Some(cache));
                     screen = Screen.new(next);
-                    selection.present(terminal, next.ansi.utf8, screen);
+                    selection.present(terminal, next.ansi, screen);
                     if relayout {
-                        scene = compose(dashboard, desk, size, dashboard.agents.get(selected).unwrap().id, palette(theme.appearance), true);
+                        scene = compose(dashboard, desk, size, dashboard.nodes.get(selected).unwrap().id, palette(theme.appearance), true);
                     }
                 } else if redraw {
-                    let id = dashboard.agents.get(selected).unwrap().id;
+                    let id = dashboard.nodes.get(selected).unwrap().id;
                     scene = if relayout {
                         compose(dashboard, desk, size, id, palette(theme.appearance), true)
                     }
@@ -522,7 +531,7 @@ public flow interactive(args: Array<string>) -> i32 {
                     var overlay = animate(scene, tick);
                     if help { overlay = overlay.over(nomo.adapters.tui.view.help(size, palette(theme.appearance))); }
                     screen = screen { base = scene.background, status = overlay };
-                    selection.present(terminal, (scene.background.ansi + overlay.ansi).utf8, screen);
+                    selection.present(terminal, scene.background.ansi + overlay.ansi, screen);
                 } else if !graph && scroll != displayed_scroll && desk.picker == Picker.Closed {
                     let (output, next) = cache.viewport(size, scroll, palette(theme.appearance), screen.base, 1);
                     screen = screen { base = next };
@@ -530,9 +539,21 @@ public flow interactive(args: Array<string>) -> i32 {
                 } else if frame && graph {
                     let overlay = animate(scene, tick);
                     screen = screen { base = scene.background, status = overlay };
-                    selection.present(terminal, overlay.ansi.utf8, screen);
+                    selection.present(terminal, overlay.ansi, screen);
                 }
                 std.terminal.flush(terminal);
+                if clipboard.busy() {
+                    let (next, error) = clipboard.advance(terminal);
+                    clipboard = next;
+                    match error {
+                        Some(reason) => {
+                            let message = nomo.adapters.tui.view.turn_phase(size, reason, palette(theme.appearance));
+                            std.terminal.write(terminal, message.ansi);
+                            std.terminal.flush(terminal);
+                        },
+                        None() => (),
+                    }
+                }
                 redraw = false;
                 relayout = false;
                 frame = false;

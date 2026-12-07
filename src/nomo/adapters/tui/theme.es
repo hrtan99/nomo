@@ -147,6 +147,11 @@ impl AutoTheme {
         return AutoTheme { appearance = Appearance.Terminal, ticks = 0 };
     }
 
+    public flow refresh(self, terminal: TerminalSession) -> unit {
+        query(terminal);
+        std.terminal.flush(terminal);
+    }
+
     public flow observe(self, data: bytes) -> AutoTheme {
         return self { appearance = reported(data).unwrap_or(self.appearance) };
     }

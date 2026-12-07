@@ -124,7 +124,7 @@ def gui_exit(evidence, demo, *, stop_kind='signal'):
             ui.wait('Where does the reader save', at, timeout=8)
         else:
             at = ui.send('ready')
-            ui.wait('ready▏', at, timeout=8)
+            ui.wait('ready', at, timeout=8)
             quiet_ms = round((time.monotonic() - started) * 1000, 3)
             ui.send(b'\x15')
         # Cross the default 256-event queue and application batch boundary.
@@ -137,7 +137,7 @@ def gui_exit(evidence, demo, *, stop_kind='signal'):
             ui.wait('Choose model', at, timeout=8)
         else:
             ui.send('wheel survived')
-            ui.wait('wheel survived▏', at, timeout=8)
+            ui.wait('wheel survived', at, timeout=8)
         burst_ms = round((time.monotonic() - started) * 1000, 3)
         click_ms = None
         if not demo:
@@ -146,10 +146,10 @@ def gui_exit(evidence, demo, *, stop_kind='signal'):
             ui.wait('Choose model', at, timeout=8)
             click_ms = round((time.monotonic() - started) * 1000, 3)
             at = ui.send(b'\x1b[<0;40;11M\x1b[<0;40;11m')
-            ui.wait('wheel survived▏', at, timeout=8)
+            ui.wait('wheel survived', at, timeout=8)
             ui.send(b'\x1b[<0;49;20M\x1b[<0;49;20m')
             at = ui.send(' click survived')
-            ui.wait('wheel survived click survived▏', at, timeout=8)
+            ui.wait('wheel survived click survived', at, timeout=8)
         at = len(ui.data)
         stop = signal.SIGTERM if demo else signal.SIGINT
         started = time.monotonic()
