@@ -1,0 +1,44 @@
+{
+  "sdk": "0.28.7",
+  "platform": "linux/aarch64",
+  "outcome": {
+    "failure": {
+      "diagnostic": {
+        "code": "Analysis(UnhandledRuntimeError)",
+        "message": "command host boundary failed: command execution is not allowlisted",
+        "phase": "analysis",
+        "severity": "error"
+      },
+      "kind": "language"
+    },
+    "kind": "failed"
+  },
+  "diagnostics": [
+    {
+      "code": "Analysis(UnhandledRuntimeError)",
+      "message": "command host boundary failed: command execution is not allowlisted",
+      "phase": "analysis",
+      "severity": "error"
+    }
+  ],
+  "host_failure": [
+    {
+      "code": "AuthorityDenied",
+      "details": [
+        {
+          "key": "program",
+          "value": "wc"
+        }
+      ],
+      "kind": "failed",
+      "message": "command execution is not allowlisted"
+    }
+  ],
+  "single_attempt": {
+    "outcome": "completed",
+    "native_command_requests": 1,
+    "retry_attempts_started": 1,
+    "retry_attempts_failed": 1,
+    "automatic_replays": 0
+  }
+}

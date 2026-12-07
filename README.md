@@ -18,12 +18,12 @@ cd nomo
 
 docker volume create nomo-cargo-0230-20261126-f904fa0
 ./scripts/container-build.sh
-./scripts/etas-0276-official-container.sh prepare
-./scripts/etas-0276-official-container.sh build
-./scripts/etas-0276-official-container.sh verify
+./scripts/etas-0300-official-container.sh prepare
+./scripts/etas-0300-official-container.sh build
+./scripts/etas-0300-official-container.sh verify
 ```
 
-Preparing and building the SDK requires network access and can take a while. The pinned SDK is ETAS 0.27.6 with std 0.12.3.
+The preparation step downloads the pinned sources, Cargo dependencies and Rust 1.95 toolchain. The release build runs offline. Nomo uses Etas 0.30.0 with std 0.14.0.
 
 ## Configure a model
 
