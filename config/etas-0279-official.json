@@ -1,0 +1,36 @@
+{
+  "selector": "latest0279",
+  "version": "0.27.9",
+  "source_overrides": [],
+  "repositories": {
+    "cli": {
+      "repository": "etas",
+      "revision": "b39253971c36024ea57fe444be354c53f6dcd6a4",
+      "tree": "b7d795c26716d95cbefa277bdbb93ac84dbe933c"
+    },
+    "core": {
+      "repository": "etas-core",
+      "revision": "8f728d868a27bd8f73df54f4a300b240cfe25d83",
+      "tree": "e44e75c089404f1366819ce511bbcf2ded10e80c"
+    },
+    "frontend": {
+      "repository": "etas-frontend",
+      "revision": "ac4f7546b862ead485ffbd535a1e01591fc88088",
+      "tree": "19173279f6364227550781b4ce7abf9c39c9ec2f"
+    },
+    "interpreter": {
+      "repository": "etas-interpreter",
+      "revision": "15d340f51be54096784aa47b64fb746b2070e8c6",
+      "tree": "3d91898e6fe8e54cb2e88dfb7420254cfd5ad866"
+    }
+  },
+  "cache_root": "etas-0279-release",
+  "build_target": "etas-0230/target",
+  "source": "Official CLI b392539 and pinned dependency graph. Eight Cargo jobs.",
+  "installed_sdk": true,
+  "build_profile": "release",
+  "installed_binary": "etas-0279-release/install/bin/etas",
+  "sdk_prefix": "etas-0279-release/install",
+  "cargo_lock_sha256": "9cc5c37d0e23ca61af1b87fb6e42b2ef90781f8fed2f7fe22301a5bd0a75703c",
+  "verified_seed_binary_sha256": "0a168424b7f753ba2827309b593606f5259edc349fa29c803a725e17599f0b20"
+}

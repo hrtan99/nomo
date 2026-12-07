@@ -117,10 +117,11 @@ task_traces="${NOMO_NATIVE_TRACE_ROOT:-$NOMO_NATIVE_STATE/traces}"
 mkdir -p -- "$task_traces"
 task_traces="$(cd -- "$task_traces" && pwd -P)"
 export NOMO_NATIVE_UID="$(id -u)" NOMO_NATIVE_GID="$(id -g)"
-task_cache="${NOMO_APPLICATION_CACHE_DIR:-${NOMO_GUI_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/nomo/etas-0.27.6}}"
+task_cache="${NOMO_APPLICATION_CACHE_DIR:-${NOMO_GUI_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/nomo/etas-0.30.0}}"
 mkdir -p -- "$task_cache"
 export NOMO_APPLICATION_CACHE_DIR="$(cd -- "$task_cache" && pwd -P)"
 task_service="${NOMO_MODEL_BASE_URL:-https://api.minimax.cn/v1}"
+task_submit_from=""
 task_default_model="${NOMO_MODEL_NAME:-}"
 if [[ -z "$task_default_model" ]]; then
   case "${task_service%/}" in
@@ -181,7 +182,7 @@ while true; do
   set +e
   task_command=(docker compose --project-name nomo-native --env-file /dev/null \
     --file "$task_root/compose.yaml" \
-    --file "$task_root/config/etas-0276-official-compose.yaml" \
+    --file "$task_root/config/etas-0300-official-compose.yaml" \
     --file "$task_root/config/local-tryout-compose.yaml" \
     --file "$task_root/config/nomo-native-launch-compose.yaml" \
     --file "$task_root/config/nomo-native-compose.yaml" \
@@ -194,7 +195,7 @@ while true; do
   if [[ "$task_gui" == true ]]; then
     task_gui_container="nomo-gui-${NOMO_NATIVE_EVIDENCE##*/}"
     if [[ -z "$task_screen" && -t 0 && -t 1 ]]; then
-      printf '\033[?1049h'
+      printf '\033[?1049h\033[HNomo · Opening workspace…\r\n'
       task_screen=held
     fi
     # Compose reserves Ctrl+P for Docker detach. Keep Nomo's model shortcut
@@ -216,20 +217,21 @@ while true; do
     # TUI and core share one Host, one policy profile and one execution trace.
     task_command=(docker --config "$task_docker_config" compose --project-name nomo-gui --env-file /dev/null \
       --file "$task_root/compose.yaml" \
-      --file "$task_root/config/etas-0276-official-compose.yaml" \
+      --file "$task_root/config/etas-0300-official-compose.yaml" \
       --file "$task_root/config/local-tryout-compose.yaml" \
       --file "$task_root/config/nomo-native-launch-compose.yaml" \
       --file "$task_root/config/nomo-native-compose.yaml" \
       --file "$task_root/config/nomo-application-compose.yaml" \
-      run --rm --name "$task_gui_container" --no-deps --pull never --tty=true -e "NOMO_WORKBENCH_SCREEN=$task_screen" dev \
+      run --rm --name "$task_gui_container" --no-deps --pull never --tty=true -e "NOMO_WORKBENCH_SCREEN=$task_screen" -e "NOMO_TUI_TRACE=${NOMO_TUI_TRACE:-0}" dev \
       /bin/bash /workspace/scripts/nomo-application --flow native_tui --profile nomo-tui --allow-effects \
       --max-tool-rounds "${NOMO_NATIVE_MAX_TOOL_ROUNDS:-256}" \
       --trace-out /native-evidence/trace.json \
       --args --workspace "$NOMO_NATIVE_WORKSPACE" "$@" \
-      --gui-settings --gui-model "$NOMO_MODEL_NAME" --gui-default-model "$task_fallback" --gui-override "$task_override" \
+      --gui-settings --gui-model "$NOMO_MODEL_NAME" --gui-screen-held --gui-default-model "$task_fallback" --gui-override "$task_override" \
       --gui-utc-offset "$(date +%z)" \
       --gui-service "$task_service" \
-      --gui-models "${NOMO_MODEL_CHOICES:-}" --gui-host "${NOMO_NATIVE_EVIDENCE##*/}")
+      --gui-submit-from "$task_submit_from" --gui-host "${NOMO_NATIVE_EVIDENCE##*/}")
+    task_submit_from=""
     if [[ -n "$task_notice" ]]; then task_command+=(--gui-error "$task_notice" "$task_failed_host" "$task_denied"); fi
     task_offline=true
   fi
@@ -243,6 +245,7 @@ while true; do
     fi
     if [[ "$task_gui" == true ]]; then
       # A wait builtin lets HUP/INT/TERM run the cleanup trap immediately.
+      task_started=$(date +%s)
       "${task_command[@]}" <&0 &
       task_transport_pid=$!
       wait "$task_transport_pid"
@@ -266,6 +269,23 @@ while true; do
     # Never replay the old request, startup action, or an undecided handoff.
     case "$task_status" in 129|130|143) exit "$task_status" ;; esac
     if [[ "$task_screen" == held ]]; then
+      task_oom=false
+      if [[ "$task_status" -eq 137 ]] && docker events --since "$task_started" --until "$(date +%s).999999999" \
+          --filter type=container --filter event=oom --format '{{.Actor.Attributes.name}}' 2>/dev/null \
+          | grep -Fx "nomo-gui-${NOMO_NATIVE_EVIDENCE##*/}" >/dev/null; then
+        task_oom=true
+        printf '%s\n' 'docker: oom (exit 137)' > "$NOMO_NATIVE_EVIDENCE/runtime-exit"
+      fi
+      if [[ -f "$NOMO_NATIVE_EVIDENCE/quit-requested" ]]; then
+        printf '\033[0m\033[?25h\033[?1049l'
+        task_screen=""
+        if [[ "$task_oom" == true ]]; then
+          printf 'Nomo ran out of memory during shutdown. Diagnostics: %s\n' "$NOMO_NATIVE_EVIDENCE" >&2
+        else
+          printf 'Nomo stopped during shutdown (exit %s). Diagnostics: %s\n' "$task_status" "$NOMO_NATIVE_EVIDENCE" >&2
+        fi
+        exit "$task_status"
+      fi
       task_session_args=()
       if [[ -s "$NOMO_NATIVE_EVIDENCE/active-session" ]]; then
         IFS= read -r task_session < "$NOMO_NATIVE_EVIDENCE/active-session"
@@ -284,11 +304,26 @@ while true; do
         task_failed_host="${NOMO_NATIVE_EVIDENCE##*/}"
         task_denied=""
         if [[ -f "$NOMO_NATIVE_EVIDENCE/denied-command" ]]; then task_denied=command; fi
+        if [[ "$task_status" -eq 137 ]]; then
+          task_denied=workspace
+          task_notice="The workspace was reopened after its process was killed (exit 137). Check Activity for unfinished work."
+          if [[ "$task_oom" == true ]]; then
+            task_notice="The workspace was reopened after it ran out of memory. Check Activity for unfinished work."
+          fi
+        fi
         printf '\033[999;1H\033[2KRestoring conversation…'
         continue
       fi
       # The application itself could not open. Let the user decide when to try again.
-      printf '\033[0m\033[2J\033[H\033[?25hNomo · Workspace unavailable\n\nDiagnostics: %s\n\nType r to reopen, or press Enter to quit: ' "$NOMO_NATIVE_EVIDENCE"
+      printf '\033[0m\033[2J\033[H\033[?25hNomo · Workspace unavailable\n'
+      if [[ -f "$NOMO_NATIVE_EVIDENCE/prompt-upgrade.failed" ]]; then
+        printf '\nCould not upgrade saved prompts. See prompt-upgrade.log in the diagnostics directory.\n'
+      elif [[ -s "$NOMO_NATIVE_EVIDENCE/trace.json" ]] &&
+         jq -e 'any(.events[]?; .kind == "host_request_finished" and .outcome.code == "SchemaMismatch")' \
+           "$NOMO_NATIVE_EVIDENCE/trace.json" >/dev/null 2>&1; then
+        printf '\nThis SDK could not read the format of a saved record.\n'
+      fi
+      printf '\nDiagnostics: %s\n\nType r to reopen, or press Enter to quit: ' "$NOMO_NATIVE_EVIDENCE"
       if IFS= read -r task_answer && [[ "$task_answer" == r ]]; then
         task_notice=""
         continue
@@ -297,6 +332,21 @@ while true; do
     exit "$task_status"
   fi
   task_notice=""
+  if [[ "$task_gui" == true && -f "$NOMO_NATIVE_EVIDENCE/model-handoff" ]]; then
+    # The native entry returns 1 for a model handoff and 0 for ordinary exit.
+    # Interpret only a session and model, never a new project, command or endpoint.
+    task_route="$NOMO_NATIVE_EVIDENCE/model-route"
+    jq -er --slurpfile route "$NOMO_NATIVE_EVIDENCE/model-handoff" '
+      select(.outcome.kind == "completed" and .value == {"kind":"number","type":"i32","value":"1"})
+      | $route[0] | select(type == "array" and length == 2)
+      | select(all(.[]; type == "string" and length > 0 and (test("[[:cntrl:]]") | not)))
+      | .[]' "$NOMO_NATIVE_EVIDENCE/trace.json" > "$task_route"
+    { IFS= read -r task_session; IFS= read -r task_host_model; } < "$task_route"
+    while [[ $# -gt 0 && "$1" != --check && "$1" != --check=* ]]; do shift; done
+    task_submit_from="${NOMO_NATIVE_EVIDENCE##*/}"
+    set -- --id "$task_session" --session-host-model "$task_host_model" "$@"
+    continue
+  fi
   if [[ ! -f "$NOMO_NATIVE_EVIDENCE/next-project" ]]; then exit 0; fi
   # The application chose the folder and argv. Decode its private transport
   # record, preserving argument boundaries without terminal input injection.

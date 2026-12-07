@@ -1,262 +1,272 @@
 {
-  "path": "/home/nomo/.cargo/etas-0276-release/install/bin/etas",
-  "sha256": "68a995149a5797a5428345fdbd95ec1f00eceb55681fcb282b90eaa3f829af74",
-  "version": "etas 0.27.6",
-  "seconds": 242.47473669300052,
+  "build_rustc": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: aarch64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2",
+  "build_cargo": "cargo 1.95.0 (f2d3ce0bd 2026-03-21)",
+  "path": "/home/nomo/.cargo/etas-0300-release/install/bin/etas",
+  "sha256": "842b846ea36da08748158b9870c385ca5eb4c403f6f56c8706d6b7d7286f6f93",
+  "version": "etas 0.30.0",
+  "seconds": 218.62925489098416,
   "sdk_manifest": {
     "schema": 3,
     "package": "std",
-    "version": "0.12.3",
+    "version": "0.14.0",
     "edition": "2026",
-    "compiler_version": "0.23.2",
-    "body_schema": 99,
+    "compiler_version": "0.24.1",
+    "body_schema": 101,
     "metadata_schema": 79,
-    "toolchain_id": "etas-0.9.2-aarch64-unknown-linux-gnu-707d7e517f76",
-    "native_binding_abi": "blake3:707d7e517f7661b297e7aa627a47f37c7270644e7e65c720f83cca68423f4321",
+    "toolchain_id": "etas-0.9.3-aarch64-unknown-linux-gnu-e41450f05782",
+    "native_binding_abi": "blake3:e41450f0578236834d1fa9488ad2c757ae95669232614bb11ae1da154bdf0965",
     "std_contract": "phase1|etas.std.text.contract.v1|etas.std.text.primitive-abi.v1|etas.std.text.source.v1|unicode:17.0.0:7c74aebf116629b6:etas.std.text.unicode.v1|usize:64",
     "target": "aarch64-unknown-linux-gnu",
     "artifact": "artifacts/std.etasmeta",
-    "artifact_hash": "blake3:110bcb68944c5aa437068b460fe92d1c382318aed8d55a4fb3a90705bea3e449",
+    "artifact_hash": "blake3:5b3e69aef20f72c8be9921f7adbafc2cfd3c73bd2972ebdb496fc90f24e6d318",
     "checked_objects": {
       "index": {
-        "path": "artifacts/objects/91d51b51c57016d5bd3de7702e15cae669f94f053db0df0a8af4d9f852b8f9ff.bin",
-        "hash": "blake3:91d51b51c57016d5bd3de7702e15cae669f94f053db0df0a8af4d9f852b8f9ff"
+        "path": "artifacts/objects/d1eb3a8937008fb4f9511703b584ad1cb1879cd977968c8cac7ab645f4924ef2.bin",
+        "hash": "blake3:d1eb3a8937008fb4f9511703b584ad1cb1879cd977968c8cac7ab645f4924ef2"
       },
       "shared": {
-        "path": "artifacts/objects/5a5ee0e7fa6e2bd1aa4b98e1820e169eb98a46a19f3d80f2a640e178d27f4f4a.bin",
-        "hash": "blake3:5a5ee0e7fa6e2bd1aa4b98e1820e169eb98a46a19f3d80f2a640e178d27f4f4a"
+        "path": "artifacts/objects/3cf56e34adc9687d62e27a824125b6f5b8201f93d069d1359fc8d30941690ad3.bin",
+        "hash": "blake3:3cf56e34adc9687d62e27a824125b6f5b8201f93d069d1359fc8d30941690ad3"
       },
       "modules": {
         "0": {
-          "path": "artifacts/objects/958b090e08131210586aa9b7f366a086d9a2ea6955353a4eb8ab6dd0079180b6.bin",
-          "hash": "blake3:958b090e08131210586aa9b7f366a086d9a2ea6955353a4eb8ab6dd0079180b6"
+          "path": "artifacts/objects/6a18aff17230031b623d25f67510a531947833823085d6e2463aa08eefec440b.bin",
+          "hash": "blake3:6a18aff17230031b623d25f67510a531947833823085d6e2463aa08eefec440b"
         },
         "1": {
-          "path": "artifacts/objects/1dd15c28d27e0b8471758eb6711d59b60d29f21b670d9545a8c45dc1ccf61170.bin",
-          "hash": "blake3:1dd15c28d27e0b8471758eb6711d59b60d29f21b670d9545a8c45dc1ccf61170"
+          "path": "artifacts/objects/03bf542991082046544439017b8739c143611da5a60f13499f455b60099c1c19.bin",
+          "hash": "blake3:03bf542991082046544439017b8739c143611da5a60f13499f455b60099c1c19"
         },
         "2": {
-          "path": "artifacts/objects/33c30c150e0982ffef16cf0a2ef759d670b34c899d86cda567763b6b89720ca3.bin",
-          "hash": "blake3:33c30c150e0982ffef16cf0a2ef759d670b34c899d86cda567763b6b89720ca3"
+          "path": "artifacts/objects/773c7f2279f29d15cf4bd53ee69bf4097b1a919bc1764e875a1c91886b8157c2.bin",
+          "hash": "blake3:773c7f2279f29d15cf4bd53ee69bf4097b1a919bc1764e875a1c91886b8157c2"
         },
         "3": {
-          "path": "artifacts/objects/b30d68e373b402213932cce4dca4f617d4ecd8316c700732723d8891dffbae0e.bin",
-          "hash": "blake3:b30d68e373b402213932cce4dca4f617d4ecd8316c700732723d8891dffbae0e"
+          "path": "artifacts/objects/68438e8703cec42115ed41f1a54950ce1935b1b189e0201df2592fe31a5a592e.bin",
+          "hash": "blake3:68438e8703cec42115ed41f1a54950ce1935b1b189e0201df2592fe31a5a592e"
         },
         "4": {
-          "path": "artifacts/objects/e6fa51e6ff6e0bc320347970ffd5273a93c6f95ff009e217b5bb8f5c69d5e916.bin",
-          "hash": "blake3:e6fa51e6ff6e0bc320347970ffd5273a93c6f95ff009e217b5bb8f5c69d5e916"
+          "path": "artifacts/objects/15d53bb2ab06f7103f69440bcfc5a8880ac197a762a88ea068a7f4479814e215.bin",
+          "hash": "blake3:15d53bb2ab06f7103f69440bcfc5a8880ac197a762a88ea068a7f4479814e215"
         },
         "5": {
-          "path": "artifacts/objects/f909f02eae2ee06a923926a4a44b48b9fda5f67e6829d4cd1c094e09bdae7c6f.bin",
-          "hash": "blake3:f909f02eae2ee06a923926a4a44b48b9fda5f67e6829d4cd1c094e09bdae7c6f"
+          "path": "artifacts/objects/c82e13aac882f3e14b31601b0ab005be5c60621fefd73d6c6691e585caad153b.bin",
+          "hash": "blake3:c82e13aac882f3e14b31601b0ab005be5c60621fefd73d6c6691e585caad153b"
         },
         "6": {
-          "path": "artifacts/objects/70446ecf53e7297079b66b102e51b26152e4e237f5ede755cc702833e45d24ec.bin",
-          "hash": "blake3:70446ecf53e7297079b66b102e51b26152e4e237f5ede755cc702833e45d24ec"
+          "path": "artifacts/objects/fa977cd02efc6f90b0b18e712102dcb8c3a085c33ab936d3430ae37c3a550a1c.bin",
+          "hash": "blake3:fa977cd02efc6f90b0b18e712102dcb8c3a085c33ab936d3430ae37c3a550a1c"
         },
         "7": {
-          "path": "artifacts/objects/2b8c9b90886e513e34b2c8da685729741fe77bd5577d291cbcc09a79d3483309.bin",
-          "hash": "blake3:2b8c9b90886e513e34b2c8da685729741fe77bd5577d291cbcc09a79d3483309"
+          "path": "artifacts/objects/8fa54ed4a6be5d9fbcf2d82cc0985f3afbccd7af464246fc510bfb3a818d698b.bin",
+          "hash": "blake3:8fa54ed4a6be5d9fbcf2d82cc0985f3afbccd7af464246fc510bfb3a818d698b"
         },
         "8": {
-          "path": "artifacts/objects/12034f02581d149fd6e19a60c0bf0877efa452eb7a4230b032f14d8f194f15f8.bin",
-          "hash": "blake3:12034f02581d149fd6e19a60c0bf0877efa452eb7a4230b032f14d8f194f15f8"
+          "path": "artifacts/objects/4cd9e82a02ad8e8502b03b7fda92393b90f4c652f2bb0bd1dc9836990172e410.bin",
+          "hash": "blake3:4cd9e82a02ad8e8502b03b7fda92393b90f4c652f2bb0bd1dc9836990172e410"
         },
         "9": {
-          "path": "artifacts/objects/1846a54a9bc01e502d9848b53920b12cd655d11acee8cb17463fe760523cb142.bin",
-          "hash": "blake3:1846a54a9bc01e502d9848b53920b12cd655d11acee8cb17463fe760523cb142"
+          "path": "artifacts/objects/b4b62fa5bc3503d3e2960e85fde12ea169ddfdab67a1ffb0d9113164e9424acc.bin",
+          "hash": "blake3:b4b62fa5bc3503d3e2960e85fde12ea169ddfdab67a1ffb0d9113164e9424acc"
         },
         "10": {
-          "path": "artifacts/objects/1b7b83155f386d06ddc659aa40b51c5716caf3d87d70ef6bb5f5be20c68380a4.bin",
-          "hash": "blake3:1b7b83155f386d06ddc659aa40b51c5716caf3d87d70ef6bb5f5be20c68380a4"
+          "path": "artifacts/objects/940b32e0d27b3ea13a0483ca234486f4c9daacfd1e58c83c2accda4f7081461a.bin",
+          "hash": "blake3:940b32e0d27b3ea13a0483ca234486f4c9daacfd1e58c83c2accda4f7081461a"
         },
         "11": {
-          "path": "artifacts/objects/df6af8a70f9ed5f8e93ed818cc40e79e74f6d72d1511d4b0fca096cc92686e01.bin",
-          "hash": "blake3:df6af8a70f9ed5f8e93ed818cc40e79e74f6d72d1511d4b0fca096cc92686e01"
+          "path": "artifacts/objects/f8ee50e2482f6a37010914d20bffaabf418301b62f48d0fa707cfc65565df04b.bin",
+          "hash": "blake3:f8ee50e2482f6a37010914d20bffaabf418301b62f48d0fa707cfc65565df04b"
         },
         "12": {
-          "path": "artifacts/objects/7e3eff9ef7613a50340eb12677ee03b83ac759fcba9bb32705f07248d56d473b.bin",
-          "hash": "blake3:7e3eff9ef7613a50340eb12677ee03b83ac759fcba9bb32705f07248d56d473b"
+          "path": "artifacts/objects/649447c9e929e0a4fd4c0cfb8280d9e30840af1b373aa900eacfcc01d0faae23.bin",
+          "hash": "blake3:649447c9e929e0a4fd4c0cfb8280d9e30840af1b373aa900eacfcc01d0faae23"
         },
         "13": {
-          "path": "artifacts/objects/11bc9e69868ab6fd4e3d6f38243cb16a96a4a3653426e6da2a5bea51ac57b8d4.bin",
-          "hash": "blake3:11bc9e69868ab6fd4e3d6f38243cb16a96a4a3653426e6da2a5bea51ac57b8d4"
+          "path": "artifacts/objects/b42d5fad60a588da18b39bdc0df1f763e8b38da6b11920b526d1706ad4000e24.bin",
+          "hash": "blake3:b42d5fad60a588da18b39bdc0df1f763e8b38da6b11920b526d1706ad4000e24"
         },
         "14": {
-          "path": "artifacts/objects/fdc61951929c66d853f20491780dcc7d3514eed280c99f4814d732fb7c035475.bin",
-          "hash": "blake3:fdc61951929c66d853f20491780dcc7d3514eed280c99f4814d732fb7c035475"
+          "path": "artifacts/objects/459500b90ae555fb882396f5cd73baaa9f9d4ef40c5c96ec06ceab11af2d96dd.bin",
+          "hash": "blake3:459500b90ae555fb882396f5cd73baaa9f9d4ef40c5c96ec06ceab11af2d96dd"
         },
         "15": {
-          "path": "artifacts/objects/f0dc4beaa424a5c36b4eb0ce2556199cdbb20c0a0a95574fac316b8a1cdb6793.bin",
-          "hash": "blake3:f0dc4beaa424a5c36b4eb0ce2556199cdbb20c0a0a95574fac316b8a1cdb6793"
+          "path": "artifacts/objects/cd8d8f2968b162e438fd62a9f3c87330580166210b4e9b105296d212c33b64ec.bin",
+          "hash": "blake3:cd8d8f2968b162e438fd62a9f3c87330580166210b4e9b105296d212c33b64ec"
         },
         "16": {
-          "path": "artifacts/objects/e3fdf3fc3095c55ff39b68e4e3ac061c9b1a0a40630a5d13f4d6064c5552e9a4.bin",
-          "hash": "blake3:e3fdf3fc3095c55ff39b68e4e3ac061c9b1a0a40630a5d13f4d6064c5552e9a4"
+          "path": "artifacts/objects/51d99365f194f217293bc71ff7473e68df445738320a8d1f4268718c1d0f4ec3.bin",
+          "hash": "blake3:51d99365f194f217293bc71ff7473e68df445738320a8d1f4268718c1d0f4ec3"
         },
         "17": {
-          "path": "artifacts/objects/a16eca8a81d8f0d5906af6215093a75fb68d516e2d5aed6f4aa1a4513026f70d.bin",
-          "hash": "blake3:a16eca8a81d8f0d5906af6215093a75fb68d516e2d5aed6f4aa1a4513026f70d"
+          "path": "artifacts/objects/5bb95bf565e00e0a59762ee221cb6bc9b02f1f84adbb97aaa41dd6d3bfbfef7f.bin",
+          "hash": "blake3:5bb95bf565e00e0a59762ee221cb6bc9b02f1f84adbb97aaa41dd6d3bfbfef7f"
         },
         "18": {
-          "path": "artifacts/objects/64a8b13f5c5caa31250c450d467c75704d5389b43adad8ac181165fb746a3d83.bin",
-          "hash": "blake3:64a8b13f5c5caa31250c450d467c75704d5389b43adad8ac181165fb746a3d83"
+          "path": "artifacts/objects/5b92740e5661a3569ecda30486e6d703ae925455d6a6662bc9cd1d8596cc095a.bin",
+          "hash": "blake3:5b92740e5661a3569ecda30486e6d703ae925455d6a6662bc9cd1d8596cc095a"
         },
         "19": {
-          "path": "artifacts/objects/18a013c0beb45750656578f561f132ecc56f396f6330b49323121a8468cd3939.bin",
-          "hash": "blake3:18a013c0beb45750656578f561f132ecc56f396f6330b49323121a8468cd3939"
+          "path": "artifacts/objects/0882767f3af89c6554e1b14271ee096d162f005c96d6a489502134f2824383da.bin",
+          "hash": "blake3:0882767f3af89c6554e1b14271ee096d162f005c96d6a489502134f2824383da"
         },
         "20": {
-          "path": "artifacts/objects/bc689fd76721b9fd3a68444d5a8b42729e4c3f60f257f28edc350564738921d6.bin",
-          "hash": "blake3:bc689fd76721b9fd3a68444d5a8b42729e4c3f60f257f28edc350564738921d6"
+          "path": "artifacts/objects/f46f22e53c6aeeb9080acb1526ed2bc1802acaa958707e6989141b2c8ca8bd32.bin",
+          "hash": "blake3:f46f22e53c6aeeb9080acb1526ed2bc1802acaa958707e6989141b2c8ca8bd32"
         },
         "21": {
-          "path": "artifacts/objects/d5c41fd5f677e78172b2b86167b12496936a48cd67e3e82b27d9da56bb78f1ae.bin",
-          "hash": "blake3:d5c41fd5f677e78172b2b86167b12496936a48cd67e3e82b27d9da56bb78f1ae"
+          "path": "artifacts/objects/e5cdca2c97f6829531dd89019d74ff7070969046e08e019f38678f88714ff9e3.bin",
+          "hash": "blake3:e5cdca2c97f6829531dd89019d74ff7070969046e08e019f38678f88714ff9e3"
         },
         "22": {
-          "path": "artifacts/objects/0ec4768b6b630e06c8e95ffb6fc3f93aea8cb83510b0c6d2149c03ff5ba6d9ba.bin",
-          "hash": "blake3:0ec4768b6b630e06c8e95ffb6fc3f93aea8cb83510b0c6d2149c03ff5ba6d9ba"
+          "path": "artifacts/objects/19f2cd629d91862763fa8fe5ad8a75396aec6902b4aad282b5f431db78618f0c.bin",
+          "hash": "blake3:19f2cd629d91862763fa8fe5ad8a75396aec6902b4aad282b5f431db78618f0c"
         },
         "23": {
-          "path": "artifacts/objects/19f9dbe3d2d08868afd02d3ac865f395ce853af6f8732c23a0dc75d2814706ec.bin",
-          "hash": "blake3:19f9dbe3d2d08868afd02d3ac865f395ce853af6f8732c23a0dc75d2814706ec"
+          "path": "artifacts/objects/4e08f1576257cc2aa47b2cab1772710aa9f43ab51ac0f219413140cc012e2590.bin",
+          "hash": "blake3:4e08f1576257cc2aa47b2cab1772710aa9f43ab51ac0f219413140cc012e2590"
         },
         "24": {
-          "path": "artifacts/objects/814c6fddade0178c914dc37cab74445d06d0de96d83299e909623bd12dee76c3.bin",
-          "hash": "blake3:814c6fddade0178c914dc37cab74445d06d0de96d83299e909623bd12dee76c3"
+          "path": "artifacts/objects/3ffb14e6062601f4c98b6f1fb6a15b944bd594572cff250639f74923e0425ca8.bin",
+          "hash": "blake3:3ffb14e6062601f4c98b6f1fb6a15b944bd594572cff250639f74923e0425ca8"
         },
         "25": {
-          "path": "artifacts/objects/41697e467835d8082288948aefd80492812b2c7c3e1d8f70a3ce384db17d478f.bin",
-          "hash": "blake3:41697e467835d8082288948aefd80492812b2c7c3e1d8f70a3ce384db17d478f"
+          "path": "artifacts/objects/ec12403ea949ad9a71be6b6e6cf52709f3b6384d930b2352f6c68018463035a8.bin",
+          "hash": "blake3:ec12403ea949ad9a71be6b6e6cf52709f3b6384d930b2352f6c68018463035a8"
         },
         "26": {
-          "path": "artifacts/objects/bd13f2ca6be9a57830d9be9cb0f164449fce1e9ccd1f9eb98fbab101ebe9522a.bin",
-          "hash": "blake3:bd13f2ca6be9a57830d9be9cb0f164449fce1e9ccd1f9eb98fbab101ebe9522a"
+          "path": "artifacts/objects/04ca691378979f5e7cae324c885c8d4de007a2ebe143c2c40967ef4e2310f55d.bin",
+          "hash": "blake3:04ca691378979f5e7cae324c885c8d4de007a2ebe143c2c40967ef4e2310f55d"
         },
         "27": {
-          "path": "artifacts/objects/7f889c2f4e6eb76d77525477ee962eac648dc78728bbafe6698431be9ee24b21.bin",
-          "hash": "blake3:7f889c2f4e6eb76d77525477ee962eac648dc78728bbafe6698431be9ee24b21"
+          "path": "artifacts/objects/955e42c6b979e773d2d974805863bc2c89a3d6c9f18295188a8619cb058d4396.bin",
+          "hash": "blake3:955e42c6b979e773d2d974805863bc2c89a3d6c9f18295188a8619cb058d4396"
         },
         "28": {
-          "path": "artifacts/objects/08675d17f87ecc35c3b17ee32f593f393fabd0e7cffdf834f4aebba322ac1289.bin",
-          "hash": "blake3:08675d17f87ecc35c3b17ee32f593f393fabd0e7cffdf834f4aebba322ac1289"
+          "path": "artifacts/objects/2533baea7ecd4556f3430c2df41525779dc2b9f37d62d6c53484592dd6cbc6fa.bin",
+          "hash": "blake3:2533baea7ecd4556f3430c2df41525779dc2b9f37d62d6c53484592dd6cbc6fa"
         },
         "29": {
-          "path": "artifacts/objects/7e3eff9ef7613a50340eb12677ee03b83ac759fcba9bb32705f07248d56d473b.bin",
-          "hash": "blake3:7e3eff9ef7613a50340eb12677ee03b83ac759fcba9bb32705f07248d56d473b"
+          "path": "artifacts/objects/40d1af9d983f366d1d1a182824a7d942fe89beafd28bd2c410659cceff243473.bin",
+          "hash": "blake3:40d1af9d983f366d1d1a182824a7d942fe89beafd28bd2c410659cceff243473"
         },
         "30": {
-          "path": "artifacts/objects/c4524058d37d5626cdd99096485d15f9659d69620eea1cbbe65b83f18581efac.bin",
-          "hash": "blake3:c4524058d37d5626cdd99096485d15f9659d69620eea1cbbe65b83f18581efac"
+          "path": "artifacts/objects/7e3eff9ef7613a50340eb12677ee03b83ac759fcba9bb32705f07248d56d473b.bin",
+          "hash": "blake3:7e3eff9ef7613a50340eb12677ee03b83ac759fcba9bb32705f07248d56d473b"
         },
         "31": {
-          "path": "artifacts/objects/888c5777969209338c1b5aac3ecb298506a5f5e12a26c7e21d65a639a1e596be.bin",
-          "hash": "blake3:888c5777969209338c1b5aac3ecb298506a5f5e12a26c7e21d65a639a1e596be"
+          "path": "artifacts/objects/0b77a9a5f6680bb246346685b105bea8cb74d311ff5863a83b6730a9f7d7d073.bin",
+          "hash": "blake3:0b77a9a5f6680bb246346685b105bea8cb74d311ff5863a83b6730a9f7d7d073"
         },
         "32": {
-          "path": "artifacts/objects/63e2e4663451835477ad49b38fbbc08c2865a510daefd7c01d38c0198fa94f57.bin",
-          "hash": "blake3:63e2e4663451835477ad49b38fbbc08c2865a510daefd7c01d38c0198fa94f57"
+          "path": "artifacts/objects/80adec7a0ed35ea72cdfa9e8b1f818246e51788a7010b26e4e4a1f04b926d007.bin",
+          "hash": "blake3:80adec7a0ed35ea72cdfa9e8b1f818246e51788a7010b26e4e4a1f04b926d007"
         },
         "33": {
-          "path": "artifacts/objects/c3bc7f19428c0d30edbd5e200a274c2c32cf1487017afe6869064579222bcd8a.bin",
-          "hash": "blake3:c3bc7f19428c0d30edbd5e200a274c2c32cf1487017afe6869064579222bcd8a"
+          "path": "artifacts/objects/7265def13258d97cac315bf74257cc9d1bf10df59732bd5442b6b2e8c94b2756.bin",
+          "hash": "blake3:7265def13258d97cac315bf74257cc9d1bf10df59732bd5442b6b2e8c94b2756"
         },
         "34": {
-          "path": "artifacts/objects/d37c29dd9bdfe585e7fa893945f5904a43be6f5db939953ae7cd365ab99e7a73.bin",
-          "hash": "blake3:d37c29dd9bdfe585e7fa893945f5904a43be6f5db939953ae7cd365ab99e7a73"
+          "path": "artifacts/objects/5285834f0497037ae07baa072c7f41931e4b9ff41c269a6799382d9bd8b98bbc.bin",
+          "hash": "blake3:5285834f0497037ae07baa072c7f41931e4b9ff41c269a6799382d9bd8b98bbc"
         },
         "35": {
-          "path": "artifacts/objects/3681d5ddd5862d52a154dab9f17baab64cd8152689111202f94d2b69eea482ef.bin",
-          "hash": "blake3:3681d5ddd5862d52a154dab9f17baab64cd8152689111202f94d2b69eea482ef"
+          "path": "artifacts/objects/eb02a1bbe7873cd53c7acfdd0b8f429317e66d707be0eb9d3feff03a92516e6a.bin",
+          "hash": "blake3:eb02a1bbe7873cd53c7acfdd0b8f429317e66d707be0eb9d3feff03a92516e6a"
         },
         "36": {
-          "path": "artifacts/objects/7e3eff9ef7613a50340eb12677ee03b83ac759fcba9bb32705f07248d56d473b.bin",
-          "hash": "blake3:7e3eff9ef7613a50340eb12677ee03b83ac759fcba9bb32705f07248d56d473b"
+          "path": "artifacts/objects/0bd6f52cd866c44fc3f1a223c801c6a9392987908b3b2299339792e7e3048c13.bin",
+          "hash": "blake3:0bd6f52cd866c44fc3f1a223c801c6a9392987908b3b2299339792e7e3048c13"
         },
         "37": {
-          "path": "artifacts/objects/706b5c5e864e9152b556b5a7997ccdc35b7ca495922a5b4d8dcf7f9a18c4e6c2.bin",
-          "hash": "blake3:706b5c5e864e9152b556b5a7997ccdc35b7ca495922a5b4d8dcf7f9a18c4e6c2"
-        },
-        "38": {
-          "path": "artifacts/objects/e3be3d56804110cf4bbf77f0916314b99ca14c3cc079b8e36f7a974b38a9ad93.bin",
-          "hash": "blake3:e3be3d56804110cf4bbf77f0916314b99ca14c3cc079b8e36f7a974b38a9ad93"
-        },
-        "39": {
           "path": "artifacts/objects/7e3eff9ef7613a50340eb12677ee03b83ac759fcba9bb32705f07248d56d473b.bin",
           "hash": "blake3:7e3eff9ef7613a50340eb12677ee03b83ac759fcba9bb32705f07248d56d473b"
         },
+        "38": {
+          "path": "artifacts/objects/228113388154a8a4810dfd503a663f7ae9c2fb19e98da24c2a66f4d990f8808b.bin",
+          "hash": "blake3:228113388154a8a4810dfd503a663f7ae9c2fb19e98da24c2a66f4d990f8808b"
+        },
+        "39": {
+          "path": "artifacts/objects/da6c1ecd283a35b85ea2a713543bb358e369df6f0138578f7500b2f1ff933478.bin",
+          "hash": "blake3:da6c1ecd283a35b85ea2a713543bb358e369df6f0138578f7500b2f1ff933478"
+        },
         "40": {
-          "path": "artifacts/objects/7c1d5fa927ed50748d3bbab8fcbd961d4fed6f59075f677bc730c2b432fe13f8.bin",
-          "hash": "blake3:7c1d5fa927ed50748d3bbab8fcbd961d4fed6f59075f677bc730c2b432fe13f8"
+          "path": "artifacts/objects/7e3eff9ef7613a50340eb12677ee03b83ac759fcba9bb32705f07248d56d473b.bin",
+          "hash": "blake3:7e3eff9ef7613a50340eb12677ee03b83ac759fcba9bb32705f07248d56d473b"
         },
         "41": {
-          "path": "artifacts/objects/1a4f15f7c63347095d68c3c4122c15f3107716a1bf6961a3698ae102e2e64237.bin",
-          "hash": "blake3:1a4f15f7c63347095d68c3c4122c15f3107716a1bf6961a3698ae102e2e64237"
+          "path": "artifacts/objects/fd79bea3f6683708568087fc93ae2f6188fb5913f8aeff33328b9ebeec2bc6ff.bin",
+          "hash": "blake3:fd79bea3f6683708568087fc93ae2f6188fb5913f8aeff33328b9ebeec2bc6ff"
         },
         "42": {
-          "path": "artifacts/objects/16af3b3bb94005efecf3e55227ffaa9c702a52a2331e03319ea5c594d4a0f650.bin",
-          "hash": "blake3:16af3b3bb94005efecf3e55227ffaa9c702a52a2331e03319ea5c594d4a0f650"
+          "path": "artifacts/objects/c480c6dc3d7d048a1436557a4eb5129d97638662a65c07a84d5dd496460c4d42.bin",
+          "hash": "blake3:c480c6dc3d7d048a1436557a4eb5129d97638662a65c07a84d5dd496460c4d42"
         },
         "43": {
-          "path": "artifacts/objects/568dae5b5fe0135b36fe73b2803d0836a3cb19330cfd6109e709b1524a06cbe1.bin",
-          "hash": "blake3:568dae5b5fe0135b36fe73b2803d0836a3cb19330cfd6109e709b1524a06cbe1"
+          "path": "artifacts/objects/8dfc5c6821c9a7f9b29493d4f7bcf5266037e8d3926814f354ff13139819dc1d.bin",
+          "hash": "blake3:8dfc5c6821c9a7f9b29493d4f7bcf5266037e8d3926814f354ff13139819dc1d"
         },
         "44": {
-          "path": "artifacts/objects/fc56e605239da239a866e86b07a9094fec82e9a49dc93ed24bc465df28e0e35b.bin",
-          "hash": "blake3:fc56e605239da239a866e86b07a9094fec82e9a49dc93ed24bc465df28e0e35b"
+          "path": "artifacts/objects/51e1d7e9b7f7c92d73cf5b5dfdc00491a46ee0357da5da5bd3b11c2e2cca6171.bin",
+          "hash": "blake3:51e1d7e9b7f7c92d73cf5b5dfdc00491a46ee0357da5da5bd3b11c2e2cca6171"
         },
         "45": {
-          "path": "artifacts/objects/48277fd32805c5956c2322d5f61d6cdd6e87d4cca3d26c5471a748963c8593b3.bin",
-          "hash": "blake3:48277fd32805c5956c2322d5f61d6cdd6e87d4cca3d26c5471a748963c8593b3"
+          "path": "artifacts/objects/4ea36388e498fdac2cc1a706d3d047e0164c49fe8a0def1825b36f186522f4ee.bin",
+          "hash": "blake3:4ea36388e498fdac2cc1a706d3d047e0164c49fe8a0def1825b36f186522f4ee"
         },
         "46": {
-          "path": "artifacts/objects/5c0e3f2e1e02896abe5a68f31ff9193459429d06d0add054446c9d2831f69069.bin",
-          "hash": "blake3:5c0e3f2e1e02896abe5a68f31ff9193459429d06d0add054446c9d2831f69069"
+          "path": "artifacts/objects/5458ca06372f4e6a82c8f4d8bf93c642b06082d1770cbfed719bf8cc9afcad06.bin",
+          "hash": "blake3:5458ca06372f4e6a82c8f4d8bf93c642b06082d1770cbfed719bf8cc9afcad06"
         },
         "47": {
-          "path": "artifacts/objects/87d493eb6ea0dea075cb2d8fbed9ccd502f5f818159d132832ee58160a6006dc.bin",
-          "hash": "blake3:87d493eb6ea0dea075cb2d8fbed9ccd502f5f818159d132832ee58160a6006dc"
+          "path": "artifacts/objects/0e58339cbe1040d64c0a03ff70bb99ce4b2a4eb15aaedbdbfefea70b4aaff54c.bin",
+          "hash": "blake3:0e58339cbe1040d64c0a03ff70bb99ce4b2a4eb15aaedbdbfefea70b4aaff54c"
         },
         "48": {
-          "path": "artifacts/objects/e04abd2533bd8eb40d00a8fda36073e002f7b0474e32dd6fe26b0aae34de0ecc.bin",
-          "hash": "blake3:e04abd2533bd8eb40d00a8fda36073e002f7b0474e32dd6fe26b0aae34de0ecc"
+          "path": "artifacts/objects/2ed1d0ae63aa0ab4a8a2307f792ee9d50c6903d59497468ce4afae9fd424de73.bin",
+          "hash": "blake3:2ed1d0ae63aa0ab4a8a2307f792ee9d50c6903d59497468ce4afae9fd424de73"
         },
         "49": {
-          "path": "artifacts/objects/8d6cd0e55528dd0f3e95be95b3b44b1d86aebd19f88c2e5470f481bc700333bd.bin",
-          "hash": "blake3:8d6cd0e55528dd0f3e95be95b3b44b1d86aebd19f88c2e5470f481bc700333bd"
+          "path": "artifacts/objects/4d13f780abda8b9bdfa4422afb03c82b83452876b5ffaa7ff14a326c104a4b96.bin",
+          "hash": "blake3:4d13f780abda8b9bdfa4422afb03c82b83452876b5ffaa7ff14a326c104a4b96"
         },
         "50": {
-          "path": "artifacts/objects/a85cbcf338e6de917347234de83ce70c488751611fa317155d1a8a5a35431eab.bin",
-          "hash": "blake3:a85cbcf338e6de917347234de83ce70c488751611fa317155d1a8a5a35431eab"
+          "path": "artifacts/objects/7f7e91ea58651b90307fb251c19acc2c2598390604f92db9b201c607a9c23e80.bin",
+          "hash": "blake3:7f7e91ea58651b90307fb251c19acc2c2598390604f92db9b201c607a9c23e80"
         },
         "51": {
-          "path": "artifacts/objects/60d1188e3ac9c8111e4f3946dfdc11753c125e7c361c0f861a31aefea9a2cd83.bin",
-          "hash": "blake3:60d1188e3ac9c8111e4f3946dfdc11753c125e7c361c0f861a31aefea9a2cd83"
+          "path": "artifacts/objects/0ad184835486f5f7087e129494a5e8873b2fb8f4154bf39ba0f303da0ae2551f.bin",
+          "hash": "blake3:0ad184835486f5f7087e129494a5e8873b2fb8f4154bf39ba0f303da0ae2551f"
         },
         "52": {
-          "path": "artifacts/objects/95c4721d4c72f3e4bd50b6d4a329499baa7043f3a4c048d4cc252fd29a013893.bin",
-          "hash": "blake3:95c4721d4c72f3e4bd50b6d4a329499baa7043f3a4c048d4cc252fd29a013893"
+          "path": "artifacts/objects/5e360bf70294118eb409d6c9a8487b11554765bf51e7d1acfff17f6f544b8450.bin",
+          "hash": "blake3:5e360bf70294118eb409d6c9a8487b11554765bf51e7d1acfff17f6f544b8450"
         },
         "53": {
-          "path": "artifacts/objects/7abe007a3d0a0aae77e19a1b36ba395af6c57c5d240a98122d7435a6adb2cc8b.bin",
-          "hash": "blake3:7abe007a3d0a0aae77e19a1b36ba395af6c57c5d240a98122d7435a6adb2cc8b"
+          "path": "artifacts/objects/b5f5f170b7f7fcf2a6fd8306f4aefb7a086d6a215f5c4a92e6217a2f76f7ba68.bin",
+          "hash": "blake3:b5f5f170b7f7fcf2a6fd8306f4aefb7a086d6a215f5c4a92e6217a2f76f7ba68"
+        },
+        "54": {
+          "path": "artifacts/objects/6a7badbe449fee3f539c223f34155485943a215678403cab1b26a8a63a8ae469.bin",
+          "hash": "blake3:6a7badbe449fee3f539c223f34155485943a215678403cab1b26a8a63a8ae469"
+        },
+        "55": {
+          "path": "artifacts/objects/b8f3d326aec0e3c32a21ab3218e31f7c315bc8b9c791370cba1b87df91a2c6a3.bin",
+          "hash": "blake3:b8f3d326aec0e3c32a21ab3218e31f7c315bc8b9c791370cba1b87df91a2c6a3"
         }
       }
     },
-    "effect_analysis_hash": "blake3:7ca7d0e2242216a9ec4ad75005a96d5e3561df4982f6bc5483652526a7a4a1e1",
-    "interpreter_layout_hash": "blake3:3d9283ca8b2cf742abdf4dbf31a259e3a7d325a420802b5cfbea26909ef3bda8",
-    "prepared_queries_hash": "blake3:8ed1ea375cda002e2ad99d4352a555d3a4a426a31fdb07eac935344647225fc9",
-    "source_payload_hash": "blake3:6fe77be3d3553e95a6101b72c8b9ada13ded8450ca43404acaa9f9f91d947504",
-    "manifest_hash": "blake3:da4b868b942b06ec774d3d6ee8618e280fea4b7f71a5c2a61eda03696d8455ee",
+    "effect_analysis_hash": "blake3:72dfb58dc9f8d2c639c3b8acec5c431cb7381a26ef46f0adfcab7c56342d167d",
+    "interpreter_layout_hash": "blake3:6bdced05d09730ab15f0be3379f5a65638cb5532ccdfa70ee20d5af0661303bc",
+    "prepared_queries_hash": "blake3:d1862241e87511013e6ca549a17f78060cb6cdbdbc8e3ea85c80a08e9d7fdd4d",
+    "source_payload_hash": "blake3:21601feb06bd4f574b3b581bb9380c12e95c58cf04a7cde314bd897200557e18",
+    "manifest_hash": "blake3:b1b287dc2b4b9cbd7891d21a35a9ba355564c9c19e244cad05887802f30bae87",
     "dependency_lock_hash": "blake3:missing",
     "sources": {
       "library/std/agent/conversation/mod.es": "blake3:a2221e2c684d1532063d99b77692f67feef3ff8b5493caa342aee8c69d3244e3",
       "library/std/agent/group/complete.es": "blake3:f8c693d162c587d9ffb05dd9d1bc1cca7d722764ad77a5be0965a5e14691f9d9",
       "library/std/agent/message/complete.es": "blake3:b80f63795470e0556a65d0ae2de5f449f848f6ec5b2517af360e98fb714d4c60",
       "library/std/agent/message/context.es": "blake3:e52ad790edd33cbe15897caf4f0427c65df1c3a1a8eefaa6a80d73a4e32cdd07",
-      "library/std/agent/mod.es": "blake3:b9931ac7a81e66f922bebb05cfe1527d9bdbe19a2babd2d45fa5b2330e5d1788",
+      "library/std/agent/mod.es": "blake3:a46fdf6043bdaaa547fb28400bbd14948a40e702ad7c24f50e7c7ea286eeb8cd",
       "library/std/agent/prompt/complete.es": "blake3:699dd73ab82f4fa171cd62ea1bb6106ecdc99ec3931f9579920996e0da00adb8",
       "library/std/agent/prompt/encoding.es": "blake3:2cae594141c78ef12f449b48061c9bed490e74174e936bda87d20eea233bb5ce",
       "library/std/agent/protocol.es": "blake3:acca088b46de3e8eea3436f35cc285d0db976cc9a1e36d66742b9263e1ee5c6b",
@@ -299,7 +309,7 @@
       "library/std/collections/sorting.es": "blake3:71d03c36637e7252e7b3ba32feee749bba60606f54e58e4bd2a7d28555f1235f",
       "library/std/collections/storage.es": "blake3:607c50d3174f732da3312e183ba4c27ef86af57f16ee0139ea464d2dd23899b3",
       "library/std/collections/value_equality.es": "blake3:9f8526c62286e4330a16b08ae11f17ef6d75acaeaaa51885a01d8b7b666e8394",
-      "library/std/command/mod.es": "blake3:75fc2910458dd51c86790100acf0afd2f1810d21a1b71b84cc1b09b4f504a366",
+      "library/std/command/mod.es": "blake3:de00d2300d603e93957d9f821593d1e910173b002ff92b13da9a376614b0a081",
       "library/std/compiler/complete.es": "blake3:e22d8e284ae894b74cb76768a7a987450ce3a5857cd39ed7e3a7c5bf5cfc31a6",
       "library/std/compiler/definitions.es": "blake3:c7cb4a023b56ff6938c3a21fa428b25c414421fb8898b6e66f10a3cd9e45c650",
       "library/std/compiler/diff.es": "blake3:9c75a4fe6172255e40b573eb4b05da9c4d26be321371308097ed3db0672376d0",
@@ -309,13 +319,14 @@
       "library/std/compiler/syntax.es": "blake3:e0c8c84a986c5d94a36c0855df85b60f007a51b741c144ccd43f1adadc32e38d",
       "library/std/core/mod.es": "blake3:097a9b47fd45c176ef2fd7676165122f2c3264f79b8cbe7726c1a2e68ec48f53",
       "library/std/core/primitives.es": "blake3:759735f86ee01e34ccbcba28a88f3e99271d6a77cf4b3234fd0772cb7f00070c",
-      "library/std/crypto/blake3.es": "blake3:c1436a6340b330580abc6a628f950c38a471ab7b93bf0fd0fea6d5fc4d166c63",
+      "library/std/crypto/blake3.es": "blake3:9ce12bdf7aaeaba3a06b2b594fbf0256ad6109083ec6ca4777bf9ef2920e6275",
       "library/std/crypto/complete.es": "blake3:d9c7e5fb9421bde44e4d2f65333f2d2013fa0a353d07208ac84bda3c122384d3",
       "library/std/crypto/sha256.es": "blake3:8cd2fa16e945e291596f66bc6a25b5b24d69922b3999654a4ee81769290b3c3b",
-      "library/std/effects/complete.es": "blake3:177ee6abf77b5b242a42be2b07e56fc5f571296147a115e17f0453a0b161ce3c",
-      "library/std/effects/mod.es": "blake3:78807fcd8b258eb3fe63eb2f97b06b48b0c7297a0c8e00171b5ccb252a44c74d",
+      "library/std/effects/complete.es": "blake3:9b9b77a5dc3c2be9eab791a385fa38eee08e9be037ae37a64152f3903290c0dd",
+      "library/std/effects/mod.es": "blake3:e50689aadd20b28aed65358e72121382ee482cbc38d3b36a8b5497959ba00cf5",
       "library/std/effects/random.es": "blake3:0e21ed467372c8f4872e21084144d5a555fcb60d980fdd70c341b6b023c99447",
       "library/std/fs/mod.es": "blake3:16f5a5b67e0ef03b342e4a18092d22f765fa4abb3e9c0d6bddc806c036a6da33",
+      "library/std/host/clipboard/mod.es": "blake3:c5adc8b6ebf74a5797fb07ea4401fb31f510d062e423e9c4fc909f878604251a",
       "library/std/host/command/complete.es": "blake3:2822d1290b85e5a6fa3db0bcae4fc359db94aeafcabbca0c9e87c990c14f91a8",
       "library/std/host/path/complete.es": "blake3:fa31469393921428a226f649c43a8df70f69719c6717b0309aa1696934690808",
       "library/std/host/sandbox/complete.es": "blake3:28ad797f94b380c05cbf24b595c4f0147819e5f0569052b873d76c064395f9b1",
@@ -326,7 +337,7 @@
       "library/std/http/codec/head.es": "blake3:d2cdc084b8c4f8fd95f40382e23194f75835db17be5879d488370354e4bc022c",
       "library/std/http/codec/request.es": "blake3:8171e50363dab119177c6b3b8ba673834f186c9f7099839c4a49f5636bf4f535",
       "library/std/http/codec/wire.es": "blake3:12c88914fe44cd7e30842be3bd175a53fc846c17308db0b551c5d6bc2f7b6f2c",
-      "library/std/io/error.es": "blake3:90e52ac3828321d4430e4906624f2de50c327a5a03301e04346c13e21ff12dfa",
+      "library/std/io/error.es": "blake3:23e25430ba8c7c1ff543061619b1b6b6d7574fb28282f4e87e42200873ca23a8",
       "library/std/io/mod.es": "blake3:602eba1d9307a5237996fced445ae0b92bdbe8834c55439cfc6b500f5ae6ea8a",
       "library/std/json/complete.es": "blake3:66e36257dc520b524788c717d09701c968656ea5ce6159a1d03cf04c33681297",
       "library/std/json/reader.es": "blake3:49e7a7f8f8bcbfe027ebbe60c1e5d87f1b057a6494bd7739482acb680e204616",
@@ -337,6 +348,7 @@
       "library/std/math/floats.es": "blake3:06139936df57c1438e2f9bb930d33e2b41cdd1d4b8ac09880781c4acca24f6cb",
       "library/std/math/integers.es": "blake3:2c1a17157b068e059a7fb1c96f98d6073b43399fa9e9dc7b387b60cfd0a0b67b",
       "library/std/math/trigonometric.es": "blake3:a1911ef17933a4b444084228d1c357f0af23d394c5fe75c0a5646b9de779581e",
+      "library/std/memory/batch.es": "blake3:0c7ceedff3e45a6aa97161d0fa9d3434e83cfbac14a7439f2570f505aff62c79",
       "library/std/memory/binary.es": "blake3:d187e5b2aefaee307415d0fcfb50993d22cdef311fca38180bb896c0a93be091",
       "library/std/memory/complete.es": "blake3:16eae2962fecebc8cf9751caf1c82b3d2fbc100beb4a40985829cb58b0074a7b",
       "library/std/memory/context.es": "blake3:95372ada1513ff6f41feb2e242409f46b8668a8f21fcb6d40768d65fbc4da9e4",
@@ -357,7 +369,7 @@
       "library/std/runtime/budget/mod.es": "blake3:4a8bfac97f45a0624036dbe43817289647c2e150f49206d16704bbfbca759463",
       "library/std/runtime/checkpoint/mod.es": "blake3:47a3d15b59642465b0c132f6b5e5fa3d95f6cffee6f3d61e8d19d05438959574",
       "library/std/runtime/effects/mod.es": "blake3:6c9a064e0af881a8f065b442bf18e3a113cb38c772934018dd637bae7cbed18f",
-      "library/std/runtime/error/complete.es": "blake3:d176c9bd6ac477ece81b760bca2dcb260182b0e317690424331cd9ac2d70071b",
+      "library/std/runtime/error/complete.es": "blake3:718d0f4d107461a41132347aa5720afcdd992f5753dfc5873f56fac55834ee67",
       "library/std/runtime/limits/mod.es": "blake3:c4be885edff4f054935073bd42dad74a05e0bb6dc6cb331bda689cf983627c9e",
       "library/std/runtime/mod.es": "blake3:6e78785d3a95af7592e68ab72fa92114746e4b5e3f17c62811940e032182c996",
       "library/std/runtime/time/complete.es": "blake3:4c4d3052e89fda2a5070821cbef380bf02a7a89d09aeea3700b2290a29113046",
@@ -365,19 +377,20 @@
       "library/std/runtime/time/mod.es": "blake3:943ad51b34e378b3288ac906df8147cf283a884aaebadc6662ad206db01ae07d",
       "library/std/runtime/trace/complete.es": "blake3:2da31902277055368c85235bd12f4b711e60cd110c5e77653d14e7f87924c8d2",
       "library/std/runtime/value/mod.es": "blake3:1b48a73db5d697cce574222ee4cdd50135eee9301586ec9eadf48156810172c2",
-      "library/std/runtime/value/tagged.es": "blake3:1d97bbeeff72973f60a85bad9b344bd3c014f91297669a7f98f5ae4ff960c192",
+      "library/std/runtime/value/tagged.es": "blake3:3361fbfc67b4cc80c6ba494cce35525cef97445f0d2a885312d107ab0895b114",
       "library/std/secret/complete.es": "blake3:1d90b8d82668c40a621e9d3a3876b992c461215fc834ac17a92c168e3e52abc5",
       "library/std/security/declassify/complete.es": "blake3:3463304f791c436d906eb1cf15c849909373ee538853c718def21ed4017a6ddf",
       "library/std/security/trust/complete.es": "blake3:0cb1129dc2ade81661a9c2b96177d8fff2611fcd89c92f76edf3c3ede19b89a7",
       "library/std/stream/clock.es": "blake3:9cf84296fda839d3dd6bf624f95c194909f3bc9d7fdea12074dd02ea88418d0a",
       "library/std/stream/complete.es": "blake3:efa63d75c1bda42257fada8c82fc563544d5ba8e8b715b97d24511edaf38caaf",
       "library/std/stream/read_scope.es": "blake3:7b6505c995201f040bdffed0de4967ea7b96057ec605194b53ecc4ad991b2976",
+      "library/std/task/channel/mod.es": "blake3:732ce9004a6680e2dd3a2954bfde57339260cf72c6db8947b7e3b4da26bee8e8",
       "library/std/task/complete.es": "blake3:cabcdc058d1eb99c260be6553ef0c1dcf7f0067bfab3665dd55d5508ace41b50",
-      "library/std/task/mod.es": "blake3:2fa0881c1c18297e2db2edfe5e8289a1aa9a3e2745b46fca8a3ad1a0b28ab79a",
+      "library/std/task/mod.es": "blake3:794718978893b55bcaa0abe1630c4fc7dc7ef719ed7d300474309dc10656a4a7",
       "library/std/task/scheduler/handlers.es": "blake3:d03a785f8e1e32826feaf248ab15c6694a9ac946b78f2f6883ad1b7339c870f2",
       "library/std/task/scheduler/mod.es": "blake3:92469e5e26017fb24f593e306bd0bc2fb6358f2d39f7061e363a2ca49d5169d0",
       "library/std/task/scheduler/policy.es": "blake3:27b36b5a40fb051f2753edfa2bd4c6aee1905efb9cff6202f6d4b0d92bbff3e6",
-      "library/std/task/scope.es": "blake3:e682957eedc76e5f72ac02c5d7fdde2e2d1c428948ea2e35d5b75d2ed2aa8bbb",
+      "library/std/task/scope.es": "blake3:cae6e73d7e5d47d0c7974d56a00d805f6976143e4eea9f0f6255dfb25189c8a0",
       "library/std/task/transfers.es": "blake3:95d9e4eaddfbdf7253adbcd6b28ad389bc926d951f611c567c2c859c5ed25dfc",
       "library/std/terminal/mod.es": "blake3:87768ccc54b6c9e5685605d0a62069cd29645a336be383b868d75a44f43a4941",
       "library/std/text/ascii.es": "blake3:bf3257abb71cad051706b8172440f4648d4196da31bc8c6ca35a1e7afeb69163",
@@ -387,8 +400,8 @@
       "library/std/text/builder.es": "blake3:1d1e4ea54e81ae92ab28331004c274a8c080eef9f29fe5f014962213a4fc50f1",
       "library/std/text/case.es": "blake3:3f28c531915f16d5eef4c72af2f85676897e2baeb53d4262821a916216ea09fa",
       "library/std/text/case_data.es": "blake3:09ab4fa1bba71144619fe01e2e2a4b342d5ff02dcb679f5d8e3859a9e7650305",
-      "library/std/text/display.es": "blake3:f101d7c6e4a8af7851ce1182618a8101bda2a4a98a4af5c975f89c9002ea1f32",
-      "library/std/text/display_data.es": "blake3:d8b64e948a63082d3f933531a4de374ede3d38b6edce77912a6e3ef81e4556ee",
+      "library/std/text/display.es": "blake3:5f2d222a7294cfd69bb8e3358b824115e2ab91284725ac1e78d8735485606936",
+      "library/std/text/display_data.es": "blake3:9981ddadff26d0ca399848f33b21dda815fbfd6599b2270d3abd4711deb282f0",
       "library/std/text/errors.es": "blake3:6faa0f81a67ec55df26c9c90ebe08ec5548c4817ca9a83ed3ff0a3837d349774",
       "library/std/text/float_parse.es": "blake3:2db37b60b7822f5720ced4977df145c6b2144fc6c7b828e775f918cd8ccfdb45",
       "library/std/text/float_render.es": "blake3:483505aad11185d6ba5da4e9992e716c6946f42c8df3d8ce225d28e501ea7e9e",
@@ -408,48 +421,48 @@
       "library/std/text/unicode/casefold.es": "blake3:23c2140567820aaecd2be66829a0c64904ad3a51a634a667626dcb54dd982b61",
       "library/std/text/unicode/complete.es": "blake3:743d8ee6fe4e1f2dccc0b25370778695da113554748d09405ee772c3566c94c3",
       "library/std/text/unicode/fold_data.es": "blake3:b5b06f7c64213cfb0fc46724842280228a40890040c0d5f65d623a03c62f43cf",
-      "library/std/text/unicode/grapheme_data.es": "blake3:617e3b86b74a2a39ece46c7c9c080a24ea5b87869c7fbeabb1eff54a93f7e74d",
+      "library/std/text/unicode/grapheme_data.es": "blake3:d61f54281c13b40dc43b70aaa896c313d4b87417c5f39d2a56a93b5d55911650",
       "library/std/text/unicode/normalization_data.es": "blake3:c5c6b5604ef21a4a7af8590264f22066a433408f5bff0c229ce40fc0a1dae93b",
       "library/std/text/unicode/normalize.es": "blake3:6f3802475d9098feca10b1a4d5022e544c1d0f0157bc91a4cdf7dc9cc23d1678",
       "library/std/text/unicode/quick_check_data.es": "blake3:a7beb4442d1b3b60e3ab3120ff61d6f236b6b0d4a52969b5076cac75005087e7",
-      "library/std/text/unicode/segment.es": "blake3:69e7cf5d8d968eb737d2eac39091ea027ad50683151f3a164ca41db6128ba0f6",
+      "library/std/text/unicode/segment.es": "blake3:1eec08a16b647619826da42a9bd9e2d682b5e2a98cab3005749757ed46082bd2",
       "library/std/tls/complete.es": "blake3:a9b010fcb043ae24b3cf88e2519b53b78bf50ee8d87ac50eacf7cc7a9addc02e",
       "library/std/tool/mod.es": "blake3:fbb5194b035830ab1ca1d2684608eeaddeb4b45de081283e11e9989a7ef91efa"
     }
   },
-  "manifest_sha256": "4a1745767f3b5c53a28511ae4f8f6d665289df4231bfdb40b1c198a412a89a07",
+  "manifest_sha256": "9836a1437aafed1259833355b8f1458f47140118b5cbda25e6941b5d468c5ce2",
   "source": {
     "pins": {
       "cli": {
         "repository": "etas",
-        "revision": "a5c7f6861b9f53b19bd939211b086630cf983062",
-        "tree": "691a9e4adb0d5e08a75677193ae5c6b9b1c5e6bf"
+        "revision": "db2217be8416b93f4b260ac05548bd39bbbf68ca",
+        "tree": "286b309008ea2afb414a14c942ab2d6addc21e9b"
       },
       "core": {
         "repository": "etas-core",
-        "revision": "748704fe1836e5fdecaa21a27732ff0653b32558",
-        "tree": "c1ba8b4da4b779bbdaf5e7431368d1860f9895c8"
+        "revision": "199c784647c1ee5ceca1fae7f454ecef604dbe85",
+        "tree": "8a48ccbe48f80728eccfcc6fc71bc496c029b6f6"
       },
       "frontend": {
         "repository": "etas-frontend",
-        "revision": "60c5df2aabfa02ee696accd04c78b2c336a59589",
-        "tree": "c7898e4872b42b3f09e29578431d0b04457c84d1"
+        "revision": "3088b4b6e776c90b1d7798504124a2f0d359537a",
+        "tree": "0fe3c8abe2cfefc7f9bb41c2a4b6eadeb7014909"
       },
       "interpreter": {
         "repository": "etas-interpreter",
-        "revision": "69a7668279fe847530343dca2758c93af8724462",
-        "tree": "0748a1da5dc7f8a8918b305423a3423cb49992b6"
+        "revision": "50c0626982d44094f8169bc8d03a1d3bde8a9cd7",
+        "tree": "31c58bf9ca3cf31b53df6ecfd610064c2fca9fe3"
       }
     },
-    "lock_sha256": "3ff971381169cee75d2bb2422a69ce350aec7cff948bfb32417ecfaee277f374",
-    "rustc": "rustc 1.93.1 (01f6ddf75 2026-02-11) (built from a source tarball)\nbinary: rustc\ncommit-hash: 01f6ddf7588f42ae2d7eb0a2f21d44e8e96674cf\ncommit-date: 2026-02-11\nhost: aarch64-unknown-linux-gnu\nrelease: 1.93.1\nLLVM version: 21.1.8",
-    "cargo": "cargo 1.93.1 (083ac5135 2025-12-15) (built from a source tarball)",
+    "lock_sha256": "b15c1834eec4d3be6025214e4cafe5df4f79934b6193e6d186be2e676dd85cc1",
+    "rustc": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: aarch64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2",
+    "cargo": "cargo 1.95.0 (f2d3ce0bd 2026-03-21)",
     "source_overrides": [],
     "profile": "release"
   },
   "resources": {
     "memory.max": "10737418240\n",
-    "memory.peak": "9605828608\n",
+    "memory.peak": "8677027840\n",
     "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
     "cpu.max": "800000 100000\n",
     "pids.max": "256\n"

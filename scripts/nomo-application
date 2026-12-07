@@ -5,7 +5,7 @@ umask 077
 
 application_flow="$2"
 shift 2
-application_cli=/home/nomo/.cargo/etas-0276-release/install/bin/etas
+application_cli=/home/nomo/.cargo/etas-0300-release/install/bin/etas
 application_cache=/native-code-cache
 application_image="$application_cache/artifacts/$application_flow.artifact"
 application_diagnostics="${NOMO_NATIVE_EVIDENCE:-$application_cache/profiles/$application_flow}"
@@ -13,12 +13,17 @@ export XDG_CACHE_HOME="$application_cache/host"
 export XDG_STATE_HOME="$application_cache/state"
 mkdir -p -- "$application_cache/artifacts" "$application_diagnostics"
 
-if [[ ! -f "$application_image" ]]; then
+if [[ "$application_flow" == native_tui && "${NOMO_WORKBENCH_SCREEN:-}" == held && -t 2 ]]; then
+    printf 'Checking the Nomo build. A source or SDK change triggers a rebuild.\n' >&2
+elif [[ ! -f "$application_image" ]]; then
     printf '[BUILD  ] Preparing Nomo application (%s)…\n' "$application_flow" >&2
 fi
 # compile checks source/dependency/SDK fingerprints and reuses a matching image.
 # Runtime arguments, project contents and credentials do not enter this build.
 # Image reuse handles warm starts; frontend cache defaults off for frontend #109.
+# Return short-lived compiler allocations to Linux between frontend passes.
+# Keep these glibc settings local to compilation in the 4 GiB runtime container.
+MALLOC_ARENA_MAX=2 MALLOC_TRIM_THRESHOLD_=131072 MALLOC_MMAP_THRESHOLD_=131072 \
 "$application_cli" --no-config \
     --cache "${NOMO_GUI_COMPILE_CACHE:-off}" --cache-root "$application_cache/compiler" \
     --profile-out "${NOMO_COMPILE_PROFILE_OUT:-$application_diagnostics/compile.profile.json}" \
@@ -29,28 +34,109 @@ fi
         exit "$application_status"
     }
 
+if [[ "$application_flow" == native_project || "$application_flow" == native_tui ]]; then
+    python3 /workspace/migrations/prompt-store/upgrade.py > "$application_diagnostics/prompt-upgrade.log" 2>&1 || {
+        application_status=$?
+        : > "$application_diagnostics/prompt-upgrade.failed"
+        cat "$application_diagnostics/prompt-upgrade.log" >&2
+        exit "$application_status"
+    }
+fi
+
+# Preserve the operator's Host tool-round limit in the application controller.
+if [[ "$application_flow" == native_tui || "$application_flow" == native_project ]]; then
+    launch_args=("$@")
+    tool_rounds=
+    for ((i=0; i<${#launch_args[@]}; i++)); do
+        case "${launch_args[i]}" in
+            --max-tool-rounds) tool_rounds="${launch_args[i+1]}";;
+            --args)
+                if [[ -n "$tool_rounds" ]]; then
+                    set -- "${launch_args[@]:0:i+1}" --nomo-tool-rounds "$tool_rounds" "${launch_args[@]:i+1}"
+                fi
+                break;;
+        esac
+    done
+fi
+
+# Give the Host and the model picker the same operator-authorized catalogue.
+runtime_options=()
+if [[ "$application_flow" == native_tui ]]; then
+    model_ids="$(jq -c --arg endpoint "${ETAS_HOST_MODEL_BASE_URL:-https://api.minimax.cn/v1}" \
+        --arg model "${ETAS_HOST_MODEL_NAME:-MiniMax-M3.1-Flash}" --arg choices "${NOMO_MODEL_CHOICES:-}" \
+        '[$model] + ($choices | split(",") | map(gsub("^\\s+|\\s+$"; "")) | map(select(length > 0))) + (.[$endpoint | rtrimstr("/")] // [])
+         | reduce .[] as $id ([]; if index($id) == null then . + [$id] else . end)' /workspace/config/model-catalog.json)"
+    profile="$application_diagnostics/models.toml"
+    printf '[runtime.profiles.nomo-tui.model]\nmodel = %s\nallowed_models = %s\n' \
+        "$(jq -c '.[0]' <<< "$model_ids")" "$model_ids" > "$profile"
+    # Keep the CLI's temporary trace journal on disk during long sessions.
+    export TMPDIR="$application_diagnostics"
+    runtime_options=(--runtime-config "$profile")
+    timing_args=()
+    if [[ "${NOMO_TUI_TRACE:-0}" == 1 ]]; then timing_args=(--gui-trace-ui); fi
+    args=("$@")
+    for ((i=${#args[@]}-2; i>=0; i--)); do
+        if [[ "${args[i]}" == --gui-settings && "${args[i+1]}" == --gui-model ]]; then
+            set -- "${args[@]:0:i+3}" --gui-models "$(jq -r 'join(",")' <<< "$model_ids")" ${timing_args[@]+"${timing_args[@]}"} "${args[@]:i+3}"
+            break
+        fi
+    done
+fi
+
 # The live workbench lends its terminal reader to the official Host. Keep the
 # conversation screen while the Host reads the user's actual line of consent.
 application_live=0
 if [[ "$application_flow" == native_tui && -t 0 && -t 1 ]]; then
     application_live=1
     if [[ "${NOMO_WORKBENCH_SCREEN:-}" != held ]]; then
-        printf '\033[?1049h'
-        trap 'printf "\033[0m\033[?25h\033[?1049l"' EXIT
+        for application_arg in "$@"; do
+            if [[ "$application_arg" == --gui-screen-held ]]; then
+                printf '\033[?1049h'
+                trap 'printf "\033[0m\033[?25h\033[?1049l"' EXIT
+                break
+            fi
+        done
     fi
 fi
 # Diagnostics and the current session belong to this invocation only.
 # Own and drain the relay before exiting so its final output cannot be lost.
 : > "$application_diagnostics/runtime.stderr.log"
 exec 3> >(awk -W interactive -v live="$application_live" -v dir="$application_diagnostics" -v destination="$application_diagnostics/runtime.stderr.log" '
+    live && /^NOMO_TUI_TIMING / {
+        file = dir "/ui-timing.log"
+        print substr($0, length("NOMO_TUI_TIMING ") + 1) >> file
+        fflush(file)
+        next
+    }
+    /^NOMO_MODEL_STEP / {
+        if ($0 ~ /^NOMO_MODEL_STEP [0-9]+ native-[0-9]+-run-[0-9]+ (start|return|error)$/) {
+            file = dir "/model-timing.log"
+            print substr($0, length("NOMO_MODEL_STEP ") + 1) >> file
+            fflush(file)
+        }
+        next
+    }
     {
         print >> destination
         fflush(destination)
         if (live && /^NOMO_TUI_SESSION native-[0-9]+$/) {
             print $2 > (dir "/active-session"); close(dir "/active-session"); next
         }
+        if (live && sub(/^NOMO_TUI_MODEL_HANDOFF /, "")) {
+            print > (dir "/model-handoff"); close(dir "/model-handoff"); next
+        }
         if (live && $0 == "NOMO_TUI_REQUEST") {
             print "submitted" > (dir "/interactive-request"); close(dir "/interactive-request"); next
+        }
+        if (live && $0 == "NOMO_TUI_QUIT") {
+            print "quit" > (dir "/quit-requested"); close(dir "/quit-requested")
+            # The cgroup disappears when Docker removes this container. Capture
+            # anonymous memory separately from file cache before Etas finalizes.
+            statfile = "/sys/fs/cgroup/memory.stat"
+            memfile = dir "/memory-at-quit"
+            while ((getline statline < statfile) > 0)
+                if (statline ~ /^(anon|file) /) print statline > memfile
+            close(statfile); close(memfile); next
         }
         if (live && /^Etas approval requested: /) {
             gsub(/[[:cntrl:]]/, " ")
@@ -59,7 +145,7 @@ exec 3> >(awk -W interactive -v live="$application_live" -v dir="$application_di
             fflush(); next
         }
         if (live && $0 == "Type `yes` to approve:") {
-            printf "\0338\033[1A%s\0338", $0
+            printf "\0338\033[1A%s\0338\033[3D › \0338", $0
             fflush(); next
         }
         if (live && /^error\[[^]]+\]:/) {
@@ -99,9 +185,13 @@ exec 3> >(awk -W interactive -v live="$application_live" -v dir="$application_di
 ' >&2)
 application_relay_pid=$!
 
-"$application_cli" --no-config --format human \
-    --profile-out "${NOMO_EXEC_PROFILE_OUT:-$application_diagnostics/exec.profile.json}" \
-    exec "$application_image" "$@" <&0 2>&3 3>&- &
+# The execution profiler retains a span for each Host call until exit.
+exec_profile=()
+if [[ "$application_flow" != native_tui || "${NOMO_TUI_TRACE:-0}" == 1 || -n "${NOMO_EXEC_PROFILE_OUT:-}" ]]; then
+    exec_profile=(--profile-out "${NOMO_EXEC_PROFILE_OUT:-$application_diagnostics/exec.profile.json}")
+fi
+"$application_cli" --no-config --format human ${exec_profile[@]+"${exec_profile[@]}"} \
+    exec "$application_image" ${runtime_options[@]+"${runtime_options[@]}"} "$@" <&0 2>&3 3>&- &
 application_pid=$!
 exec 3>&-
 trap 'kill -INT "$application_pid" 2>/dev/null || true' INT

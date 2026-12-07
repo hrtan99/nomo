@@ -1,6 +1,7 @@
 services:
   dev:
     environment:
+      NOMO_MODEL_CHOICES: "${NOMO_MODEL_CHOICES:-}"
       NOMO_GUI_COMPILE_CACHE: "${NOMO_GUI_COMPILE_CACHE:-off}"
     volumes:
       - type: bind

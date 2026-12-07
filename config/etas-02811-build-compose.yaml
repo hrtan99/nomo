@@ -1,0 +1,8 @@
+services:
+  dev: &build-resources
+    cpus: "8.0"
+    mem_limit: 10g
+    memswap_limit: 10g
+    environment:
+      CARGO_BUILD_JOBS: "8"
+  dependency: *build-resources

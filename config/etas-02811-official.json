@@ -1,0 +1,37 @@
+{
+  "selector": "latest02811",
+  "version": "0.28.11",
+  "source_overrides": [],
+  "repositories": {
+    "cli": {
+      "repository": "etas",
+      "revision": "30c13ddd5668125d289632ca1ad152d711d25252",
+      "tree": "840f2a9e1ede5ef96cdc35ac603edc93b062c3f4"
+    },
+    "core": {
+      "repository": "etas-core",
+      "revision": "1e7d38fddf75620008562e6ad20a85690218aabd",
+      "tree": "244a459a78942448b56031591e850dd210f8573e"
+    },
+    "frontend": {
+      "repository": "etas-frontend",
+      "revision": "5a5dac591bb9605a35f025c0339eb1d458bd5b09",
+      "tree": "4ce7a9b8e5a8cd6d1a22c6e593f45461ab5da66d"
+    },
+    "interpreter": {
+      "repository": "etas-interpreter",
+      "revision": "c61c3698cfe1ca9c8577bab385b046a96518e776",
+      "tree": "3cb65918a27a71ab8479651b5d25fab881c2467d"
+    }
+  },
+  "cache_root": "etas-02811-release",
+  "build_target": "etas-02811-release/target",
+  "source": "Official CLI 30c13dd; original lock; release, eight build jobs.",
+  "installed_sdk": true,
+  "build_profile": "release",
+  "installed_binary": "etas-02811-release/install/bin/etas",
+  "sdk_prefix": "etas-02811-release/install",
+  "cargo_lock_sha256": "17f4a857f385b69887d0676a3b960bec0fa7c52a60ffec840f1c74013819787c",
+  "rust_version": "1.95.0",
+  "verified_seed_binary_sha256": "d2b369d3c0f6adee1342513245346beae717b41d2f4fdcc4cc6277c5684c0d85"
+}
