@@ -4,7 +4,7 @@ import nomo.application.execution.ports.CommandOperations;
 import nomo.application.harness.ports.{DiagnosticOutput, HarnessProgress};
 import nomo.application.resources.{EditableRoot, ProjectRoot, ReadOnlyRoot};
 import nomo.application.scope.SessionContext;
-import nomo.domain.changes.{Change, ChangeOutcome, FileChange, FileOutcome, FileJournal, FileStep};
+import nomo.domain.changes.{Change, ChangeOutcome, FileChange, FileOutcome, FilePreview, FileJournal, FileStep};
 import nomo.domain.conversation.{ChatMessage, TraceEvent, PendingRequest, SavedSession};
 import nomo.domain.editing.{Binding, Confirmed, Prepared, Selector};
 import nomo.domain.harness.work.WorkLedger;
@@ -71,13 +71,15 @@ public spec EditApplier<R ~ Region> {
     ];
 }
 
+public enum MutationCommand { Succeeded, Declined, Failed }
+
 public effect MutationFiles {
     action backup(id: string) -> string;
     action normalize(path: string) -> string;
     action exists(path: string) -> bool;
     action read(path: string) -> string;
-    action replace(path: string, text: string) -> bool;
-    action command(program: string, arguments: Array<string>, call: i64) -> bool;
+    action replace(preview: FilePreview) -> bool;
+    action command(program: string, arguments: Array<string>, call: i64) -> MutationCommand;
 }
 
 public effect ChangeJournal {
@@ -122,7 +124,7 @@ public spec MutationFileAccess {
         Fs.atomic_replace<ProjectRoot>,
         Error<fs_IOError>
     ];
-    flow command(self, program: string, arguments: Array<string>, call: i64) -> bool ![
+    flow command(self, program: string, arguments: Array<string>, call: i64) -> MutationCommand ![
         SessionContext.current,
         CommandOperations,
         Memory,

@@ -15,7 +15,7 @@ import nomo.adapters.storage.conversations.result_published;
 import nomo.adapters.storage.journals.NativeChangeJournals;
 import nomo.application.conversation.ports.ConversationReader;
 import nomo.application.conversation.ports.ConversationCatalog;
-import nomo.application.editing.ports.MutationFiles;
+import nomo.application.editing.ports.{MutationCommand, MutationFiles};
 import nomo.application.editing.ports.ChangeJournal;
 import nomo.application.editing.ports.MutationHistory;
 import nomo.application.editing.ports.MutationOutput;
@@ -70,7 +70,9 @@ flow execute(history: NativeHistory, session: string, mode: string, edit: string
         MutationFiles.normalize(path) => path;
         MutationFiles.exists(path) => file(path).exists;
         MutationFiles.read(path) => file(path).text;
-        MutationFiles.replace(path, text) => {
+        MutationFiles.replace(preview) => {
+            let path = preview.path;
+            let text = preview.after;
             let pending = match pending_request(session) { Some(value) => value, None() => abort("write had no pending owner"), };
             let id = session + "-" + from_i64(pending.call);
             let current = journal(id); let saved = step(id + "/0");
@@ -83,7 +85,7 @@ flow execute(history: NativeHistory, session: string, mode: string, edit: string
             Data.Files.put(path, FileState { exists = true, text = text });
             true
         }
-        MutationFiles.command(program, arguments, call) => command(program, arguments);
+        MutationFiles.command(program, arguments, call) => if command(program, arguments) { MutationCommand.Succeeded } else { MutationCommand.Failed };
         ChangeJournal.lookup(id) => journals.lookup(id);
         ChangeJournal.insert(value) => journals.insert(value);
         ChangeJournal.save(value) => journals.save(value);
@@ -101,7 +103,7 @@ flow execute(history: NativeHistory, session: string, mode: string, edit: string
 }
 
 public flow main(args: Array<string>) -> i32 ![Memory, Console, Error<StorageError>, Error<MemoryConflict>, Error<IOError>, Error<IndexError>, Error<BudgetExceeded>] {
-    let history = NativeHistory {}; let session = history.create("mutation-controller", "Controlled mutation recovery");
+    let history = NativeHistory { control = None(), reply = None() }; let session = history.create("mutation-controller", "Controlled mutation recovery");
     Data.Files.put("note.txt", FileState { exists = true, text = "before old\n" });
     let applied = execute(history, session.id, "apply", "");
     if applied.status != "applied" || applied.completed != 1 || file("note.txt").text != "before new\n" || history.load(session.id).pending != "" { abort("apply outcome changed"); }

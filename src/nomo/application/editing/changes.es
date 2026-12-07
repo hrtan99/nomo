@@ -17,6 +17,7 @@ import nomo.application.editing.ports.{
     ChangeJournal,
     ChangeJournalStore,
     ChangeOperations,
+    MutationCommand,
     MutationFileAccess,
     MutationFiles,
     MutationHistory,
@@ -87,9 +88,9 @@ flow bindings<
         MutationFiles.normalize(path) => files.normalize(path);
         MutationFiles.exists(path) => files.exists(path);
         MutationFiles.read(path) => files.read(path);
-        MutationFiles.replace(path, text) => {
-            perform NativeInteraction.begin();
-            let written = files.replace(path, text);
+        MutationFiles.replace(preview) => {
+            perform NativeInteraction.file(preview);
+            let written = files.replace(preview.path, preview.after);
             perform NativeInteraction.end();
             written
         };
@@ -349,16 +350,24 @@ flow result_published(id: string, call: i64, name: string) -> bool {
     return perform MutationHistory.published(id, call, name);
 }
 
-flow journal(id: string) -> FileJournal {
-    let value = match perform ChangeJournal.lookup(id) {
-        Some(value) => value,
-        None() => abort("native edit journal not found"),
-    };
+flow lookup_edit(id: string) -> Result<FileJournal, string> {
     let session = perform SessionContext.current();
-    if value.session != session {
-        abort("edit belongs to a different conversation");
-    }
-    return value;
+    return match perform ChangeJournal.lookup(id) {
+        Some(value) => if value.session == session { Ok(value) } else { Err("Edit belongs to another conversation.") },
+        None() => Err("Edit not found. Use /edits to list this conversation's edits."),
+    };
+}
+
+// Internal callers already created this journal in the current conversation.
+flow journal(id: string) -> FileJournal {
+    return match lookup_edit(id) {
+        Ok(value) => value,
+        Err(error) => abort(error),
+    };
+}
+
+flow stopped_request(edit: string, status: ChangeStatus, message: string) -> ChangeOutcome {
+    return ChangeOutcome { edit, status, completed = 0, message };
 }
 
 flow update(value: FileJournal, phase: JournalPhase, steps: i64, message: string) -> FileJournal {
@@ -372,7 +381,7 @@ flow update(value: FileJournal, phase: JournalPhase, steps: i64, message: string
 }
 
 flow command(program: string, arguments: Array<string>, call: i64) -> bool {
-    return perform MutationFiles.command(program, arguments, call);
+    return (perform MutationFiles.command(program, arguments, call)) == MutationCommand.Succeeded;
 }
 
 flow backup_root(value: FileJournal) -> string {
@@ -386,8 +395,13 @@ flow step_key(id: string, index: i64) -> string {
 flow save_before(value: FileJournal, index: i64, name: string, slot: usize) -> Option<SavedPath> {
     let saved = backup_root(value) + "/" + from_i64(index) + "-" + from_usize(slot);
     let present = exists(name);
-    if present && !command("/bin/cp", ["-a", "--", name, saved + ".before"], value.call) {
-        return None();
+    if present {
+        println("Back up " + name + " before changing it.");
+        let result = perform MutationFiles.command("/bin/cp", ["-a", "--", name, saved + ".before"], value.call);
+        if result != MutationCommand.Succeeded {
+            preparation_stopped(value, result, "Before snapshot of " + name + " failed.");
+            return None();
+        }
     }
     return Some(
         SavedPath {
@@ -425,22 +439,13 @@ flow apply_step(id: string, change: Change) -> bool {
     var paths: Array<SavedPath> = [];
     let before = match save_before(value, index, name, 0) {
         Some(value) => value,
-        None() => {
-            update(
-                value,
-                JournalPhase.Failed,
-                index,
-                "before snapshot failed; project mutation not dispatched"
-            );
-            return false;
-        }
+        None() => { return false; },
     };
     paths = paths.push(before);
     if change.operation == FileChangeOperation.Move {
         let destination = match save_before(value, index, target, 1) {
             Some(value) => value,
             None() => {
-                update(value, JournalPhase.Failed, index, "destination snapshot failed");
                 return false;
             }
         };
@@ -453,8 +458,7 @@ flow apply_step(id: string, change: Change) -> bool {
     });
     let active = update(value, JournalPhase.Applying, index + 1, "");
     record("edit_step", "prepared", change, value.call);
-    println("[CHANGE ] " + text(wire_change(change)));
-    var applied = false;
+    var dispatched = MutationCommand.Failed;
     if content_change(change.operation) {
         let original = if before.before_exists {
             read_text(name)
@@ -477,51 +481,31 @@ flow apply_step(id: string, change: Change) -> bool {
             after
         };
         record("edit_preview", "file", preview, value.call);
-        println("[PREVIEW] " + text(preview));
         perform ChangeJournal.save_step(key, FileStep {
             phase = StepPhase.Applying,
             paths
         });
-        applied = perform MutationFiles.replace(name, after);
-        if !applied {
-            perform ChangeJournal.save_step(key, FileStep { phase = StepPhase.Prepared, paths });
-            let phase = if index == 0 { JournalPhase.Declined } else { JournalPhase.Failed };
-            update(active, phase, index, nomo.domain.commands.ApprovalDeclined);
-            return false;
-        }
+        dispatched = if perform MutationFiles.replace(preview) {
+            MutationCommand.Succeeded
+        } else { MutationCommand.Declined };
+    } else {
+        println("[CHANGE ] " + text(wire_change(change)));
+        perform ChangeJournal.save_step(key, FileStep { phase = StepPhase.Applying, paths });
+        dispatched = match change.operation {
+            FileChangeOperation.Mkdir => perform MutationFiles.command("/bin/mkdir", ["-p", "--", name], value.call),
+            FileChangeOperation.Delete => perform MutationFiles.command("/bin/rm", ["-rf", "--", name], value.call),
+            FileChangeOperation.Move => perform MutationFiles.command("/bin/mv", ["-T", "--no-clobber", "--", name, target], value.call),
+            _ => MutationCommand.Failed,
+        };
     }
-    else if change.operation == FileChangeOperation.Mkdir {
-        perform ChangeJournal.save_step(key, FileStep {
-            phase = StepPhase.Applying,
-            paths
-        });
-        applied = command("/bin/mkdir", ["-p", "--", name], value.call);
-    }
-    else if change.operation == FileChangeOperation.Delete {
-        perform ChangeJournal.save_step(key, FileStep {
-            phase = StepPhase.Applying,
-            paths
-        });
-        applied = command("/bin/rm", ["-rf", "--", name], value.call);
-    }
-    else if change.operation == FileChangeOperation.Move {
-        perform ChangeJournal.save_step(key, FileStep {
-            phase = StepPhase.Applying,
-            paths
-        });
-        applied = command("/bin/mv", ["-T", "--no-clobber", "--", name, target], value.call);
-    }
-    else {
-        update(active, JournalPhase.Failed, active.steps, "unknown file operation");
+    if dispatched == MutationCommand.Declined {
+        perform ChangeJournal.save_step(key, FileStep { phase = StepPhase.Prepared, paths });
+        let phase = if index == 0 { JournalPhase.Declined } else { JournalPhase.Failed };
+        update(active, phase, index, nomo.domain.commands.PermissionNotGranted);
         return false;
     }
-    if !applied {
-        update(
-            active,
-            JournalPhase.Failed,
-            active.steps,
-            "native project operation failed; inspect or roll back this journal"
-        );
+    if dispatched == MutationCommand.Failed {
+        update(active, JournalPhase.Failed, active.steps, "Project operation failed. Inspect the edit before rollback.");
         return false;
     }
     if change.operation == FileChangeOperation.Move && exists(name) {
@@ -536,6 +520,7 @@ flow apply_step(id: string, change: Change) -> bool {
     var published: Array<SavedPath> = [];
     for item in paths {
         let present = exists(item.path);
+        if present { println("Save the result for undo: " + item.path); }
         if present && !command("/bin/cp", ["-a", "--", item.path, item.after], value.call) {
             update(
                 active,
@@ -609,6 +594,23 @@ flow outcome(value: FileJournal, status: ChangeStatus) -> ChangeOutcome {
     };
 }
 
+flow preparation_stopped(value: FileJournal, result: MutationCommand, reason: string) -> unit {
+    let declined = result == MutationCommand.Declined && value.steps == 0;
+    let detail = if result == MutationCommand.Declined { " Permission was not granted." } else { "" };
+    update(value, if declined { JournalPhase.Declined } else { JournalPhase.Failed }, value.steps, reason + detail);
+}
+
+flow stopped_plan(value: FileJournal) -> ChangeOutcome {
+    if value.phase == JournalPhase.Declined {
+        let result = outcome(value, ChangeStatus.NotDispatched);
+        tool_finished(value.name, value.call, wire_change_outcome(result));
+        return result;
+    }
+    let result = outcome(value, ChangeStatus.RecoveryRequired);
+    record("partial_result", value.name, wire_change_outcome(result), value.call);
+    return result;
+}
+
 public flow apply_plan(name: string, changes: Array<Change>) -> ChangeOutcome ![
     SessionContext.current,
     MutationFiles,
@@ -617,7 +619,10 @@ public flow apply_plan(name: string, changes: Array<Change>) -> ChangeOutcome ![
     MutationOutput,
     Error<BudgetExceeded>
 ] {
-    require_settled_edits();
+    match blocked_edit() {
+        Some(result) => { return result; },
+        None() => (),
+    };
     let session = perform SessionContext.current();
     let call = record(
         "tool_call",
@@ -641,42 +646,24 @@ public flow apply_plan(name: string, changes: Array<Change>) -> ChangeOutcome ![
         owner_name = name
     };
     perform ChangeJournal.insert(value);
-    println("[BATCH  ] " + text(changes.iter().map(change => wire_change(change)).collect()));
-    if !command("/bin/mkdir", ["-p", "--", backup_root(value)], call) {
-        let failed = update(
-            value,
-            JournalPhase.Failed,
-            0,
-            "backup directory creation failed; project mutations not dispatched"
-        );
-        let result = outcome(failed, ChangeStatus.RecoveryRequired);
-        record("partial_result", name, wire_change_outcome(result), call);
-        return result;
+    println("Prepare the backup directory for this edit.");
+    let directory = perform MutationFiles.command("/bin/mkdir", ["-p", "--", backup_root(value)], call);
+    if directory != MutationCommand.Succeeded {
+        preparation_stopped(value, directory, "Backup directory creation failed.");
+        return stopped_plan(journal(id));
     }
     for change in changes {
         let normalized = checked(change.path);
         if creates_parents(change.operation) {
             if !parents(id, normalized) {
-                let result = outcome(journal(id), ChangeStatus.RecoveryRequired);
-                record("partial_result", name, wire_change_outcome(result), call);
-                return result;
+                return stopped_plan(journal(id));
             }
         }
         if change.operation == FileChangeOperation.Move && !parents(id, checked(change.target)) {
-            let result = outcome(journal(id), ChangeStatus.RecoveryRequired);
-            record("partial_result", name, wire_change_outcome(result), call);
-            return result;
+            return stopped_plan(journal(id));
         }
         if !apply_step(id, change) {
-            let stopped = journal(id);
-            if stopped.phase == JournalPhase.Declined {
-                let result = outcome(stopped, ChangeStatus.NotDispatched);
-                tool_finished(name, call, wire_change_outcome(result));
-                return result;
-            }
-            let result = outcome(stopped, ChangeStatus.RecoveryRequired);
-            record("partial_result", name, wire_change_outcome(result), call);
-            return result;
+            return stopped_plan(journal(id));
         }
     }
     let latest = journal(id);
@@ -691,17 +678,21 @@ public flow journals() -> Array<FileJournal> ![SessionContext.current, ChangeJou
     return perform ChangeJournal.list(session);
 }
 
-flow require_settled_edits() -> unit ![SessionContext.current, ChangeJournal] {
+flow blocked_edit() -> Option<ChangeOutcome> ![SessionContext.current, ChangeJournal, Error<BudgetExceeded>] {
     for value in journals() {
         if !completed_phase(value.phase) {
-            abort("unfinished edit requires explicit rollback before another mutation");
+            let result = outcome(value, ChangeStatus.RecoveryRequired);
+            return Some(result {
+                message = "An unfinished edit blocks this change. Inspect /edits, then use /rollback " + value.id + "."
+            });
         }
     }
+    return None();
 }
 
-flow selected_edit(id: string) -> FileJournal {
+flow selected_edit(id: string) -> Result<FileJournal, string> {
     if id != "" {
-        return journal(id);
+        return lookup_edit(id);
     }
     var selected: Option<FileJournal> = None();
     for item in journals() {
@@ -719,8 +710,8 @@ flow selected_edit(id: string) -> FileJournal {
         }
     }
     return match selected {
-        Some(value) => value,
-        None() => abort("no applied native edit to undo"),
+        Some(value) => Ok(value),
+        None() => Err("There is no applied edit to undo."),
     };
 }
 
@@ -735,7 +726,7 @@ flow restore(value: FileJournal, call: i64, checking: bool) -> bool {
         let key = step_key(value.id, index);
         let step = match perform ChangeJournal.step(key) {
             Some(value) => value,
-            None() => abort("native edit step missing"),
+            None() => { return false; },
         };
         if restoring_phase(step.phase) {
             for item in step.paths {
@@ -785,10 +776,16 @@ public flow undo_changes(edit: string) -> ChangeOutcome ![
     MutationOutput,
     Error<BudgetExceeded>
 ] {
-    require_settled_edits();
-    let source = selected_edit(edit);
+    match blocked_edit() {
+        Some(result) => { return result; },
+        None() => (),
+    };
+    let source = match selected_edit(edit) {
+        Ok(value) => value,
+        Err(error) => { return stopped_request(edit, ChangeStatus.UndoNotStarted, error); },
+    };
     if source.phase != JournalPhase.Applied {
-        abort("only an applied edit can start undo; use rollback_changes for interrupted edits");
+        return stopped_request(source.id, ChangeStatus.UndoNotStarted, "Only an applied edit can be undone.");
     }
     let call = record("tool_call", "undo_changes", source.id, -1);
     let active = source {
@@ -824,9 +821,12 @@ public flow rollback_changes(edit: string) -> ChangeOutcome ![
     MutationOutput,
     Error<BudgetExceeded>
 ] {
-    let source = journal(edit);
+    let source = match lookup_edit(edit) {
+        Ok(value) => value,
+        Err(error) => { return stopped_request(edit, ChangeStatus.RollbackNotStarted, error); },
+    };
     if completed_phase(source.phase) {
-        abort("journal has no interrupted change to roll back");
+        return stopped_request(edit, ChangeStatus.RollbackNotStarted, "This edit has no interrupted change to roll back.");
     }
     let session = perform MutationHistory.session(source.session);
     var active = source;
@@ -842,7 +842,7 @@ public flow rollback_changes(edit: string) -> ChangeOutcome ![
         };
         perform ChangeJournal.save(active);
     } else if session.pending != binding {
-        abort("rollback does not match the selected conversation's pending operation");
+        return stopped_request(edit, ChangeStatus.RollbackNotStarted, "This edit does not own the pending operation.");
     }
     record("recovery", "rollback_changes", source.id, call);
     if !restore(active, call, false) {
@@ -892,7 +892,7 @@ public flow reconcile_changes(edit: string) -> ChangeOutcome ![
             let expected = session + "-" + from_i64(pending.call);
             let is_file_request = file_request(pending.name);
             if edit != expected {
-                abort("edit ID does not match the pending request");
+                return stopped_request(edit, ChangeStatus.RecoveryRequired, "Edit ID does not match the pending request. Inspect /edits.");
             }
             if result_published(session, pending.call, pending.name) {
                 let result = ChangeOutcome {
@@ -909,7 +909,7 @@ public flow reconcile_changes(edit: string) -> ChangeOutcome ![
             if pending.complete && is_file_request {
                 let body = match parse(message(session, pending.call).text) {
                     Ok(value) => value,
-                    Err(_) => abort("pending request is not JSON"),
+                    Err(_) => { return stopped_request(edit, ChangeStatus.RecoveryRequired, "Pending request could not be decoded. Its outcome is still unknown."); },
                 };
                 let converted: Option<Message<PlanRequest>> = Message.new(body).cast<PlanRequest>();
                 undispatched = match converted {
@@ -939,7 +939,7 @@ public flow reconcile_changes(edit: string) -> ChangeOutcome ![
         }
     };
     if source.session != session {
-        abort("edit belongs to another conversation");
+        return stopped_request(edit, ChangeStatus.RecoveryRequired, "Edit belongs to another conversation.");
     }
     let unclaimed_undo = source.phase == JournalPhase.Applied && pending.name == "undo_changes";
     let unclaimed_rollback = pending.name == "rollback_changes" && imported_edit(source);
@@ -960,7 +960,7 @@ public flow reconcile_changes(edit: string) -> ChangeOutcome ![
         return result;
     }
     if source.owner_call != pending.call || source.owner_name != pending.name {
-        abort("journal does not own the pending request");
+        return stopped_request(edit, ChangeStatus.RecoveryRequired, "This edit does not own the pending operation.");
     }
     if !completed_phase(source.phase) {
         return ChangeOutcome {
@@ -985,6 +985,10 @@ public flow replace_file(change: FileChange) -> FileOutcome ![
     Error<BudgetExceeded>
 ] {
     if read_text(change.path) != change.before {
+        match blocked_edit() {
+            Some(result) => { return FileOutcome { path = change.path, status = result.status, edit = result.edit }; },
+            None() => (),
+        };
         let call = record("tool_call", "replace_file", change, -1);
         let result = FileOutcome {
             path = change.path,

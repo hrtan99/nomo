@@ -11,12 +11,9 @@ public flow turn_available<R ~ AttemptRepository>(repository: R, session: string
     Error<StorageError>,
     Error<BudgetExceeded>
 ] {
-    match repository.list(session, true).iter().find(
-        value => value.kind == AttemptKind.Coding
-            || value.kind == AttemptKind.Summary
-    ) {
+    match repository.list(session, true).iter().find(value => value.kind.requires_recovery() && !repository.running(value.id)) {
         Some(value) => abort(
-            "inference has no recorded completion: " + value.id
+            value.kind.wire() + " has no recorded completion: " + value.id
                 + "; inspect /runs, then /resolve-run ID NOTE before starting a new turn"
         ),
         None() => (),
@@ -35,7 +32,8 @@ public flow begin<R ~ AttemptRepository>(
     if kind == AttemptKind.Coding || kind == AttemptKind.Summary {
         turn_available(repository, session);
     }
-    return repository.prepare(session, kind, label, input_event, through);
+    let id = repository.allocate(session, false);
+    return repository.create(id, session, kind, label, AttemptPhase.Prepared, input_event, through);
 }
 
 public flow dispatching<R ~ AttemptRepository>(repository: R, id: string) -> unit ![
@@ -110,7 +108,7 @@ public flow resolve<
     if value.session != session {
         abort("attempt belongs to another conversation");
     }
-    if !unresolved(value) {
+    if repository.running(id) || !unresolved(value) {
         return value;
     }
     if value.result_event >= 0 && publication.completed_role(session, value.result_event) != None() {

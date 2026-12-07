@@ -43,17 +43,17 @@ impl RecordedCommand ~ CommandRunner {
 impl QuietPreview ~ CommandPreviewSink { flow show(self, request: CommandRequest) -> unit {} }
 
 impl InterruptedPublication ~ ResultPublication {
-    flow prepare_result(self, id: string, role: string, name: string, call: i64) -> i64 ![Memory, Error<StorageError>, Error<MemoryConflict>] { return (NativeHistory {}).prepare_result(id, role, name, call); }
+    flow prepare_result(self, id: string, role: string, name: string, call: i64) -> i64 ![Memory, Error<StorageError>, Error<MemoryConflict>] { return (NativeHistory { control = None(), reply = None() }).prepare_result(id, role, name, call); }
     flow publish_result(self, id: string, index: i64, text: string) -> unit { abort("fixture interrupted before result archive completion"); }
-    flow completed_role(self, id: string, index: i64) -> Option<string> { return (NativeHistory {}).completed_role(id, index); }
-    flow select_summary(self, id: string, index: i64, through: i64) -> unit ![Memory, Error<StorageError>, Error<MemoryConflict>] { (NativeHistory {}).select_summary(id, index, through); }
-    flow finish_command(self, id: string, call: i64) -> unit ![Memory, Error<StorageError>, Error<MemoryConflict>, Error<BudgetExceeded>] { (NativeHistory {}).finish_command(id, call); }
-    flow acknowledge(self, id: string, call: i64, note: string) -> i64 ![Memory, Error<StorageError>, Error<MemoryConflict>, Error<BudgetExceeded>] { return (NativeHistory {}).acknowledge(id, call, note); }
+    flow completed_role(self, id: string, index: i64) -> Option<string> { return (NativeHistory { control = None(), reply = None() }).completed_role(id, index); }
+    flow select_summary(self, id: string, index: i64, through: i64) -> unit ![Memory, Error<StorageError>, Error<MemoryConflict>] { (NativeHistory { control = None(), reply = None() }).select_summary(id, index, through); }
+    flow finish_command(self, id: string, call: i64) -> unit ![Memory, Error<StorageError>, Error<MemoryConflict>, Error<BudgetExceeded>] { (NativeHistory { control = None(), reply = None() }).finish_command(id, call); }
+    flow acknowledge(self, id: string, call: i64, note: string) -> i64 ![Memory, Error<StorageError>, Error<MemoryConflict>, Error<BudgetExceeded>] { return (NativeHistory { control = None(), reply = None() }).acknowledge(id, call, note); }
 }
 
 flow main(args: Array<string>) -> i32 ![Memory, Console, Command.run<DefaultCommandSandbox>, Error<StorageError>, Error<MemoryConflict>, Error<IOError>, Error<IndexError>, Error<BudgetExceeded>] {
-    let archive = NativeHistory {};
-    let repository = NativeAttempts { host = "" };
+    let archive = NativeHistory { control = None(), reply = None() };
+    let repository = NativeAttempts { host = "", control = None() };
     if args[0] == "command-port" {
         let saved = archive.create("command-port", "Synthetic command port; no shell execution");
         let request = CommandRequest { program = "synthetic-no-shell", arguments = ["literal a", "café"], stdin = Some("stdin café\n") };

@@ -11,7 +11,7 @@ import std.host.command.{Command as command_Command, run};
 import std.io.IOError;
 
 /// Run the configured project check with exact argv preview and native approval. Empty configuration returns configured=false and no process result.
-public tool check_project() -> CheckOutcome
+public tool check_project() -> Result<CheckOutcome, string>
 ![
     SessionContext.current,
     CommandOperations,
@@ -23,11 +23,13 @@ public tool check_project() -> CheckOutcome
     Error<MemoryConflict>,
     Error<IOError>
 ] {
-    return checks_run();
+    return handle Ok(checks_run()) with {
+        Error<IOError>.raise(error) => finish Err(nomo.application.execution.commands.command_error(error));
+    };
 }
 
 /// Execute an allowlisted program in the project after native Host approval of its exact argv. Return its actual exit status, stdout and stderr.
-public tool run_command(program: string, arguments: Array<string>) -> CommandOutput
+public tool run_command(program: string, arguments: Array<string>) -> Result<CommandOutput, string>
 ![
     SessionContext.current,
     CommandOperations,
@@ -38,11 +40,13 @@ public tool run_command(program: string, arguments: Array<string>) -> CommandOut
     Error<MemoryConflict>,
     Error<IOError>
 ] {
-    return commands_requests_execute(program, arguments);
+    return handle Ok(commands_requests_execute(program, arguments)) with {
+        Error<IOError>.raise(error) => finish Err(nomo.application.execution.commands.command_error(error));
+    };
 }
 
 /// Send one complete UTF-8 stdin value to a foreground program after exact argv/stdin preview and native Host approval. Returns actual command output, without a retained process handle.
-public tool run_command_input(program: string, arguments: Array<string>, input: string) -> CommandOutput
+public tool run_command_input(program: string, arguments: Array<string>, input: string) -> Result<CommandOutput, string>
 ![
     SessionContext.current,
     CommandOperations,
@@ -53,7 +57,9 @@ public tool run_command_input(program: string, arguments: Array<string>, input: 
     Error<MemoryConflict>,
     Error<IOError>
 ] {
-    return execute_input(program, arguments, input);
+    return handle Ok(execute_input(program, arguments, input)) with {
+        Error<IOError>.raise(error) => finish Err(nomo.application.execution.commands.command_error(error));
+    };
 }
 
 public type HostCommandRunner = { control: nomo.application.conversation.ports.TurnControl };
@@ -81,12 +87,16 @@ impl HostCommandRunner ~ CommandRunner {
             }
             None() => (),
         }
-        let command = handle Some(run(selected, DefaultCommandSandbox)) with {
-            Error<IOError>.raise(IOError.PermissionDenied) => finish None();
+        let outcome = handle Ok(run(selected, DefaultCommandSandbox)) with {
+            Error<IOError>.raise(error) => finish Err(error);
         };
-        let result = match command {
-            Some(value) => value,
-            None() => { self.control.deny(); return None(); },
+        let result = match outcome {
+            Ok(value) => value,
+            Err(IOError.PermissionDenied) => {
+                self.control.deny("The Host did not authorize the command " + request.program + ".");
+                return None();
+            },
+            Err(error) => perform Error<IOError>.raise(error),
         };
         return Some(CommandOutput {
             exit_code = result.exit_code,
@@ -97,7 +107,7 @@ impl HostCommandRunner ~ CommandRunner {
 }
 
 /// Read the current project's Git branch and working tree status.
-public tool git_status() -> CommandOutput ![
+public tool git_status() -> Result<CommandOutput, string> ![
     SessionContext.current,
     CommandOperations,
     Memory,
@@ -107,11 +117,13 @@ public tool git_status() -> CommandOutput ![
     Error<MemoryConflict>,
     Error<IOError>
 ] {
-    return git_execute(GitRequest.Status);
+    return handle Ok(git_execute(GitRequest.Status)) with {
+        Error<IOError>.raise(error) => finish Err(nomo.application.execution.commands.command_error(error));
+    };
 }
 
 /// Read the working-tree or staged diff, optionally restricted to exact paths.
-public tool git_diff(staged: bool, paths: Array<string>) -> CommandOutput
+public tool git_diff(staged: bool, paths: Array<string>) -> Result<CommandOutput, string>
 ![
     SessionContext.current,
     CommandOperations,
@@ -122,11 +134,13 @@ public tool git_diff(staged: bool, paths: Array<string>) -> CommandOutput
     Error<MemoryConflict>,
     Error<IOError>
 ] {
-    return git_execute(GitRequest.Diff(staged, paths));
+    return handle Ok(git_execute(GitRequest.Diff(staged, paths))) with {
+        Error<IOError>.raise(error) => finish Err(nomo.application.execution.commands.command_error(error));
+    };
 }
 
 /// Read the most recent count commits.
-public tool git_log(count: i32) -> CommandOutput
+public tool git_log(count: i32) -> Result<CommandOutput, string>
 ![
     SessionContext.current,
     CommandOperations,
@@ -137,11 +151,13 @@ public tool git_log(count: i32) -> CommandOutput
     Error<MemoryConflict>,
     Error<IOError>
 ] {
-    return git_execute(GitRequest.Log(count));
+    return handle Ok(git_execute(GitRequest.Log(count))) with {
+        Error<IOError>.raise(error) => finish Err(nomo.application.execution.commands.command_error(error));
+    };
 }
 
 /// List local branches.
-public tool git_branches() -> CommandOutput ![
+public tool git_branches() -> Result<CommandOutput, string> ![
     SessionContext.current,
     CommandOperations,
     Memory,
@@ -151,11 +167,13 @@ public tool git_branches() -> CommandOutput ![
     Error<MemoryConflict>,
     Error<IOError>
 ] {
-    return git_execute(GitRequest.Branches);
+    return handle Ok(git_execute(GitRequest.Branches)) with {
+        Error<IOError>.raise(error) => finish Err(nomo.application.execution.commands.command_error(error));
+    };
 }
 
 /// Initialize this project as a Git repository after native Host approval.
-public tool git_init() -> CommandOutput ![
+public tool git_init() -> Result<CommandOutput, string> ![
     SessionContext.current,
     CommandOperations,
     Memory,
@@ -165,11 +183,13 @@ public tool git_init() -> CommandOutput ![
     Error<MemoryConflict>,
     Error<IOError>
 ] {
-    return git_execute(GitRequest.Init);
+    return handle Ok(git_execute(GitRequest.Init)) with {
+        Error<IOError>.raise(error) => finish Err(nomo.application.execution.commands.command_error(error));
+    };
 }
 
 /// Create a local branch after native Host approval.
-public tool git_branch(name: string) -> CommandOutput ![
+public tool git_branch(name: string) -> Result<CommandOutput, string> ![
     SessionContext.current,
     CommandOperations,
     Memory,
@@ -179,11 +199,13 @@ public tool git_branch(name: string) -> CommandOutput ![
     Error<MemoryConflict>,
     Error<IOError>
 ] {
-    return git_execute(GitRequest.Branch(name));
+    return handle Ok(git_execute(GitRequest.Branch(name))) with {
+        Error<IOError>.raise(error) => finish Err(nomo.application.execution.commands.command_error(error));
+    };
 }
 
 /// Switch to an existing branch after native Host approval.
-public tool git_switch(name: string) -> CommandOutput ![
+public tool git_switch(name: string) -> Result<CommandOutput, string> ![
     SessionContext.current,
     CommandOperations,
     Memory,
@@ -193,11 +215,13 @@ public tool git_switch(name: string) -> CommandOutput ![
     Error<MemoryConflict>,
     Error<IOError>
 ] {
-    return git_execute(GitRequest.Switch(name));
+    return handle Ok(git_execute(GitRequest.Switch(name))) with {
+        Error<IOError>.raise(error) => finish Err(nomo.application.execution.commands.command_error(error));
+    };
 }
 
 /// Stage selected paths, then commit. Each command receives its own Host approval.
-public tool git_commit(message: string, paths: Array<string>) -> CommandOutput
+public tool git_commit(message: string, paths: Array<string>) -> Result<CommandOutput, string>
 ![
     SessionContext.current,
     CommandOperations,
@@ -208,5 +232,7 @@ public tool git_commit(message: string, paths: Array<string>) -> CommandOutput
     Error<MemoryConflict>,
     Error<IOError>
 ] {
-    return git_execute(GitRequest.Commit(message, paths));
+    return handle Ok(git_execute(GitRequest.Commit(message, paths))) with {
+        Error<IOError>.raise(error) => finish Err(nomo.application.execution.commands.command_error(error));
+    };
 }

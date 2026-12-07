@@ -20,7 +20,31 @@ import nomo.domain.wire.encode;
 import std.io.IOError;
 import std.text.from_i32;
 
-flow program_path(name: string) -> string {
+public flow command_error(error: IOError) -> string ![] {
+    return match error {
+        IOError.CommandFailed(failure) => {
+            let status = match failure.started {
+                Some(false) => " did not start",
+                Some(true) => " started and reported a failure",
+                None() => " failed with unknown start status",
+            };
+            failure.program + status + ": " + failure.message + " (" + failure.code + ")."
+        },
+        IOError.Host(message) => message,
+        IOError.PermissionDenied => "The command was not authorized.",
+        IOError.NotFound => "The command or its working directory could not be found.",
+        IOError.TimedOut => "The command timed out. Inspect Activity before trying again.",
+        IOError.Busy => "The command could not access a busy resource.",
+        IOError.Interrupted => "The command was interrupted. Inspect Activity before trying again.",
+        _ => "The command failed during input or output. Inspect Activity and the runtime diagnostics.",
+    };
+}
+
+public flow program_path(name: string) -> string {
+    return if name == "wc" { "/usr/bin/wc" } else { name };
+}
+
+flow check_program_path(name: string) -> string {
     return match name {
         "python3" => "/usr/bin/python3",
         "git" => "/usr/bin/git",
@@ -39,7 +63,7 @@ public flow checks_run() -> CheckOutcome {
         },
         Some(program) => CheckOutcome {
             configured = true,
-            output = [commands_requests_execute(program_path(program), command.skip(1).collect())]
+            output = [commands_requests_execute(check_program_path(program), command.skip(1).collect())]
         },
     };
 }
@@ -175,26 +199,29 @@ public flow bindings<
             history,
             session,
             mode,
-            request
+            request { program = program_path(request.program) }
         );
         CommandOperations.step(session, request, parent) => step(
             runner,
             preview,
             history,
             session,
-            request,
+            request { program = program_path(request.program) },
             parent
         );
     };
 }
 
 flow execute_request(mode: CommandMode, request: CommandRequest) -> CommandObservation
-![SessionContext.current, CommandOperations] {
-    return perform CommandOperations.execute(perform SessionContext.current(), mode, request);
+![SessionContext.current, CommandOperations, Error<IOError>] {
+    return match perform CommandOperations.execute(perform SessionContext.current(), mode, request) {
+        Ok(value) => value,
+        Err(error) => perform Error<IOError>.raise(error),
+    };
 }
 
 public flow commands_requests_execute(program: string, arguments: Array<string>) -> CommandOutput
-![SessionContext.current, CommandOperations] {
+![SessionContext.current, CommandOperations, Error<IOError>] {
     return execute_request(CommandMode.Mutating, CommandRequest {
         program,
         arguments,
@@ -203,7 +230,7 @@ public flow commands_requests_execute(program: string, arguments: Array<string>)
 }
 
 public flow execute_input(program: string, arguments: Array<string>, input: string) -> CommandOutput
-![SessionContext.current, CommandOperations] {
+![SessionContext.current, CommandOperations, Error<IOError>] {
     return execute_request(CommandMode.Mutating, CommandRequest {
         program,
         arguments,
@@ -212,7 +239,7 @@ public flow execute_input(program: string, arguments: Array<string>, input: stri
 }
 
 public flow execute_readonly(name: string, program: string, arguments: Array<string>) -> CommandOutput
-![SessionContext.current, CommandOperations] {
+![SessionContext.current, CommandOperations, Error<IOError>] {
     return execute_request(
         CommandMode.Observation(name),
         CommandRequest {
@@ -224,7 +251,7 @@ public flow execute_readonly(name: string, program: string, arguments: Array<str
 }
 
 public flow execute_readonly_input(name: string, program: string, arguments: Array<string>, input: string) -> CommandObservation
-![SessionContext.current, CommandOperations] {
+![SessionContext.current, CommandOperations, Error<IOError>] {
     return execute_request(
         CommandMode.Observation(name),
         CommandRequest {
@@ -232,19 +259,6 @@ public flow execute_readonly_input(name: string, program: string, arguments: Arr
             arguments,
             stdin = Some(input)
         }
-    );
-}
-
-public flow execute_step(program: string, arguments: Array<string>, parent: i64) -> CommandOutput
-![SessionContext.current, CommandOperations] {
-    return perform CommandOperations.step(
-        perform SessionContext.current(),
-        CommandRequest {
-            program,
-            arguments,
-            stdin = None()
-        },
-        parent
     );
 }
 
@@ -265,7 +279,7 @@ public flow commands_service_run<
     session: string,
     mode: CommandMode,
     request: CommandRequest
-) -> CommandObservation
+) -> Result<CommandObservation, IOError>
 ![
     NativeInteraction,
     Memory,
@@ -282,18 +296,28 @@ public flow commands_service_run<
     dispatching(repository, attempt.id);
     preview.show(request);
     perform NativeInteraction.begin();
-    let executed = runner.run(request);
+    let outcome = handle Ok(runner.run(request)) with {
+        Error<IOError>.raise(error) => finish Err(error);
+    };
     perform NativeInteraction.end();
-    let output = executed.unwrap_or(CommandOutput { exit_code = 126, stdout = "", stderr = nomo.domain.commands.ApprovalDeclined });
+    let executed = match outcome {
+        Ok(value) => value,
+        Err(error) => {
+            returned(repository, publication, attempt.id, "error", entry.name, command_error(error), call);
+            complete_attempt(repository, publication, history, attempt.id);
+            return Err(error);
+        },
+    };
+    let output = executed.unwrap_or(CommandOutput { exit_code = 126, stdout = "", stderr = nomo.domain.commands.PermissionNotGranted });
     let index = match executed {
         Some(_) => returned(repository, publication, attempt.id, "tool", entry.name, result_text(output), call),
-        None() => returned(repository, publication, attempt.id, "error", entry.name, nomo.domain.commands.ApprovalDeclined, call),
+        None() => returned(repository, publication, attempt.id, "error", entry.name, nomo.domain.commands.PermissionNotGranted, call),
     };
     complete_attempt(repository, publication, history, attempt.id);
-    return CommandObservation {
+    return Ok(CommandObservation {
         result_event = index,
         output
-    };
+    });
 }
 
 public flow step<R ~ CommandRunner, V ~ CommandPreviewSink, W ~ ConversationWriter>(
@@ -303,7 +327,7 @@ public flow step<R ~ CommandRunner, V ~ CommandPreviewSink, W ~ ConversationWrit
     session: string,
     request: CommandRequest,
     parent: i64
-) -> CommandOutput
+) -> Result<Option<CommandOutput>, IOError>
 ![
     NativeInteraction,
     Memory,
@@ -317,9 +341,20 @@ public flow step<R ~ CommandRunner, V ~ CommandPreviewSink, W ~ ConversationWrit
     writer.append(session, "operation", "command", request_text(request), parent);
     preview.show(request);
     perform NativeInteraction.begin();
-    let executed = runner.run(request);
+    let outcome = handle Ok(runner.run(request)) with {
+        Error<IOError>.raise(error) => finish Err(error);
+    };
     perform NativeInteraction.end();
-    let output = executed.unwrap_or(CommandOutput { exit_code = 126, stdout = "", stderr = nomo.domain.commands.ApprovalDeclined });
-    writer.append(session, if executed == None() { "error" } else { "operation_result" }, "command", step_result(output), parent);
-    return output;
+    let executed = match outcome {
+        Ok(value) => value,
+        Err(error) => {
+            writer.append(session, "error", "command", command_error(error), parent);
+            return Err(error);
+        },
+    };
+    match executed {
+        Some(output) => writer.append(session, "operation_result", "command", step_result(output), parent),
+        None() => writer.append(session, "error", "command", "The Host did not authorize " + request.program + ". The command did not run.", parent),
+    };
+    return Ok(executed);
 }

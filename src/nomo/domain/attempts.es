@@ -12,6 +12,10 @@ public enum AttemptKind {
 }
 
 impl AttemptKind {
+    public flow requires_recovery(self) -> bool ![] {
+        return self == AttemptKind.Coding || self == AttemptKind.Summary || self == AttemptKind.Command;
+    }
+
     public flow wire(self) -> string ![] {
         return match self {
             AttemptKind.Coding => "coding",

@@ -38,7 +38,7 @@ import nomo.adapters.cli.console.{
     TerminalTransfer
 };
 import nomo.adapters.cli.input.options_parse;
-import nomo.adapters.codec.{JsonArchiveEncoding, JsonConfigurationCodec, RollingContext};
+import nomo.adapters.codec.{JsonArchiveEncoding, JsonConfigurationCodec, RollingContext, rolling_context};
 import nomo.adapters.filesystem.editing.ProjectMutationFiles;
 import nomo.adapters.filesystem.migration.{LegacyNativePacket, ProjectStatePacket};
 import nomo.adapters.filesystem.workspace.{NativeProjectLaunch, ProjectArchives, ProjectConfigurationFile, ProjectFiles, ProjectInstructionFiles};
@@ -47,7 +47,7 @@ import nomo.adapters.model.summary.NativeSummaryModel;
 import nomo.adapters.process.commands.HostCommandRunner;
 import nomo.adapters.process.configuration.TaploConfigurationConverter;
 import nomo.adapters.process.jobs.{HostProcessControl, HostTerminalControl};
-import nomo.adapters.storage.conversations.NativeHistory;
+import nomo.adapters.storage.conversations.{NativeHistory, ConversationCache};
 import nomo.adapters.storage.jobs.{NativeJobs, NativeOutputArchive, NativeTerminals};
 import nomo.adapters.storage.journals.{NativeAttempts, NativeChangeJournals};
 import nomo.adapters.storage.migration.NativeStateWriter;
@@ -56,7 +56,7 @@ import nomo.application.conversation.interactive.Application;
 import nomo.application.conversation.ports.{TurnControl, ApplicationRequests, ApplicationEvents, ConversationReader, ConversationWriter, GenerationReservation, ResultPublication};
 import nomo.application.conversation.session.Conversation;
 import nomo.application.editing.changes.operations;
-import nomo.application.execution.commands.bindings;
+import nomo.application.execution.commands.{bindings, program_path};
 import nomo.application.execution.jobs.bindings as jobs_bindings;
 import nomo.application.execution.ports.AttemptRepository;
 import nomo.application.resources.{LaunchRoot, MigrationRoot, ProjectRoot};
@@ -97,7 +97,7 @@ public alias ConfiguredConversation<
     A,
     ProjectInstructionFiles,
     NativeJobs,
-    NativeCodingModel,
+    NativeCodingModel<H>,
     NativeSummaryModel,
     RollingContext,
     ConfiguredConfiguration<H>,
@@ -108,7 +108,7 @@ public flow conversation_create<
     H ~ ConversationReader + ConversationWriter + GenerationReservation
         + ResultPublication,
     A ~ AttemptRepository
->(history: H, attempts: A, instructions: ProjectInstructionFiles, jobs: NativeJobs, output: ConsoleLines, control: TurnControl) -> ConfiguredConversation<
+>(history: H, attempts: A, instructions: ProjectInstructionFiles, jobs: NativeJobs, output: ConsoleLines, control: TurnControl, observations: nomo.application.workspace.service.ObservationHandler, tool_rounds: Option<usize>, projection: RollingContext) -> ConfiguredConversation<
     H,
     A
 > {
@@ -117,12 +117,22 @@ public flow conversation_create<
         attempts,
         instructions,
         jobs,
-        coding = NativeCodingModel { control },
-        summary = NativeSummaryModel {},
-        projection = RollingContext {},
+        coding = NativeCodingModel<H> { history, control, tool_rounds, observations },
+        summary = NativeSummaryModel { control },
+        projection,
         configuration = configuration_create(history),
         output,
+        control,
     };
+}
+
+// scripts/nomo-application forwards the same limit to the CLI and the checked
+// controller. Direct Etas callers without this pair keep the native controller.
+public flow tool_round_options(args: Array<string>) -> (Array<string>, Option<usize>) {
+    if args.get(0) == Some("--nomo-tool-rounds") {
+        return (args.iter().skip(2).collect(), args.get(1).and_then(value => std.text.parse_usize(value).ok()));
+    }
+    return (args, None());
 }
 
 public flow main_run(args: Array<string>, mode: EntryMode) -> i32
@@ -163,14 +173,16 @@ public flow main_run(args: Array<string>, mode: EntryMode) -> i32
         ApplicationRequests.next() => console_next_request();
     };
     let output = console_events();
-    let interaction: ![NativeInteraction => []] = handler {
+    let interaction: ![NativeInteraction => Console, Error<io_IOError>] = handler {
+        NativeInteraction.file(preview) => nomo.adapters.cli.console.file_preview(preview);
         NativeInteraction.begin() => ();
         NativeInteraction.end() => ();
     };
-    return ((application_run(args, mode, "", TurnControl { stopped = false, permission_denied = false, activity = nomo.application.conversation.ports.ToolProgress.Waiting }) with input) with output) with interaction;
+    let (options, tool_rounds) = tool_round_options(args);
+    return ((application_run(options, mode, "", nomo.application.conversation.ports.new_control(nomo.application.conversation.ports.new_turn_group(), ""), tool_rounds) with input) with output) with interaction;
 }
 
-public flow application_run(args: Array<string>, mode: EntryMode, host: string, control: TurnControl) -> i32
+public flow application_run(args: Array<string>, mode: EntryMode, host: string, control: TurnControl, tool_rounds: Option<usize> = None(), reply: Option<ConversationCache> = None(), projection: Option<RollingContext> = None()) -> i32
 ![
     NativeInteraction,
     ApplicationRequests,
@@ -207,63 +219,96 @@ public flow application_run(args: Array<string>, mode: EntryMode, host: string, 
     Error<IndexError>,
     Error<BudgetExceeded>
 ] {
-    let history = NativeHistory {};
-    let attempts = NativeAttempts { host };
+    let attempts = NativeAttempts { host, control = Some(control) };
+    return terminal_scope(attempts, () => configured_run(args, mode, host, control, tool_rounds, reply, projection));
+}
+
+public flow configured_run(args: Array<string>, mode: EntryMode, host: string, control: TurnControl, tool_rounds: Option<usize> = None(), reply: Option<ConversationCache> = None(), projection: Option<RollingContext> = None()) -> i32
+![
+    NativeInteraction,
+    ApplicationRequests,
+    ApplicationEvents,
+    Async,
+    Clock,
+    TerminalOperations.start, TerminalOperations.read, TerminalOperations.write,
+    TerminalOperations.resize, TerminalOperations.stop, TerminalOperations.list,
+    Error<PtyError>,
+    Error<TimeError>,
+    Error<ResourceError>,
+    Agentic,
+    Memory,
+    Console,
+    Command.run<DefaultCommandSandbox>,
+    Command.start<DefaultCommandSandbox>,
+    Command.reconnect<DefaultCommandSandbox>,
+    Command.read<DefaultCommandSandbox>,
+    Command.write<DefaultCommandSandbox>,
+    Command.stop<DefaultCommandSandbox>,
+    Fs.read<ProjectRoot>,
+    Fs.list<ProjectRoot>,
+    Fs.stat<ProjectRoot>,
+    Fs.atomic_replace<ProjectRoot>,
+    Fs.atomic_replace<LaunchRoot>,
+    Error<StorageError>,
+    Error<MemoryConflict>,
+    Error<IOError>,
+    Error<ReadLimitError>,
+    Error<io_IOError>,
+    Error<IndexError>,
+    Error<BudgetExceeded>
+] {
+    let history = NativeHistory { control = Some(control), reply };
+    let attempts = NativeAttempts { host, control = Some(control) };
     let jobs = NativeJobs {};
     let guidance = ProjectInstructionFiles {};
-    let output = ConsoleLines {};
-    return terminal_scope(
+    let output = ConsoleLines { workbench = mode == EntryMode.Workbench };
+    let observations = service_bindings(history, ProjectFiles {}, guidance);
+    let application = Application<
+        NativeHistory,
+        NativeAttempts,
+        ConsoleConversationPicker,
+        ConfiguredConversation<NativeHistory, NativeAttempts>
+    > {
+        history,
         attempts,
-        () => {
-            let application = Application<
-                NativeHistory,
-                NativeAttempts,
-                ConsoleConversationPicker,
-                ConfiguredConversation<NativeHistory, NativeAttempts>
-            > {
-                history,
-                attempts,
-                picker = ConsoleConversationPicker {},
-                conversation = conversation_create(history, attempts, guidance, jobs, output, control),
-            };
-            // Bind factories in their original outer-to-inner order before composing.
-            let commands = bindings(history, attempts, HostCommandRunner { control }, ConsoleCommandPreview {});
-            let observations = service_bindings(history, ProjectFiles {}, guidance);
-            let changes = operations(ProjectMutationFiles { control }, NativeChangeJournals {}, history, output);
-            let folders = service_operations(
-                NativeRecentProjects {},
-                NativeProjectLaunch {},
-                TerminalProjects {}
-            );
-            let archives = service_operations_2(
-                history,
-                attempts,
-                ProjectArchives {},
-                JsonArchiveEncoding {},
-                TerminalTransfer {}
-            );
-            let jobs_handler = jobs_bindings(
-                history,
-                attempts,
-                HostProcessControl {},
-                jobs,
-                NativeOutputArchive {},
-                output
-            );
-            return (
+        picker = ConsoleConversationPicker {},
+        conversation = conversation_create(history, attempts, guidance, jobs, output, control, observations, tool_rounds, match projection { Some(shared) => shared, None() => rolling_context() }),
+    };
+    // Bind factories in their original outer-to-inner order before composing.
+    let commands = bindings(history, attempts, HostCommandRunner { control }, ConsoleCommandPreview {});
+    let changes = operations(ProjectMutationFiles { control }, NativeChangeJournals {}, history, output);
+    let folders = service_operations(
+        NativeRecentProjects {},
+        NativeProjectLaunch {},
+        TerminalProjects {}
+    );
+    let archives = service_operations_2(
+        history,
+        attempts,
+        ProjectArchives {},
+        JsonArchiveEncoding {},
+        TerminalTransfer {}
+    );
+    let jobs_handler = jobs_bindings(
+        history,
+        attempts,
+        HostProcessControl {},
+        jobs,
+        NativeOutputArchive {},
+        output
+    );
+    return (
+        (
+            (
                 (
                     (
-                        (
-                            (
-                                (application.run(options_parse(args), mode, control) with jobs_handler)
-                                with archives
-                            ) with folders
-                        ) with changes
-                    )
-                    with observations
-                ) with commands
-            );
-        }
+                        (application.run(options_parse(args), mode, control) with jobs_handler)
+                        with archives
+                    ) with folders
+                ) with changes
+            )
+            with observations
+        ) with commands
     );
 }
 
@@ -359,12 +404,13 @@ flow terminal_scope(
                     (scheduler: SchedulerHandle) => {
                         let control = HostTerminalControl {};
                         let repository = NativeTerminals {};
-                        let history = NativeHistory {};
-                        let preview = ConsoleLines {};
+                        let history = NativeHistory { control = None(), reply = None() };
+                        let preview = ConsoleLines { workbench = false };
                         var active: Array<LiveTerminal<PtyHandle>> = [];
                         var owned: Array<TerminalId> = [];
                         let terminals = handler {
-                            TerminalOperations.start(session, program, arguments, size) => {
+                            TerminalOperations.start(session, name, arguments, size) => {
+                                let program = program_path(name);
                                 let payload = fields(
                                     json_value(size),
                                     [("program", json_value(program)), ("arguments", json_value(arguments))]
@@ -405,9 +451,12 @@ flow terminal_scope(
                                         state = TerminalState.Running
                                     }
                                 );
-                                let collector = task_start(
-                                    () => terminal_collect(control, repository, id, process)
-                                );
+                                let owner = attempts.control;
+                                match owner { Some(turn) => turn.opened_terminal(), None() => () }
+                                let collector = task_start(() => {
+                                    terminal_collect(control, repository, id, process);
+                                    match owner { Some(turn) => turn.collected_terminal(), None() => () }
+                                });
                                 let result = terminal_view(repository, active, record);
                                 terminal_complete(attempts, history, attempt, result);
                                 result
@@ -543,7 +592,7 @@ public flow project(args: Array<string>) -> i32
     Error<io_IOError>
 ] {
     let destination = NativeStateWriter {};
-    return output(project_state_migrate(ProjectStatePacket {}, destination, destination, NativeHistory {}));
+    return output(project_state_migrate(ProjectStatePacket {}, destination, destination, NativeHistory { control = None(), reply = None() }));
 }
 
 flow output(report: MigrationReport) -> i32 ![Console, Error<io_IOError>] {

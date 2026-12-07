@@ -1,6 +1,6 @@
 module nomo.application.conversation.session;
 
-import nomo.domain.attempts.AttemptKind;
+import nomo.domain.attempts.{AttemptKind, AttemptPhase, ExecutionAttempt};
 import nomo.application.conversation.ports.{
     CodingModel,
     ContextProjection,
@@ -17,20 +17,36 @@ import nomo.application.conversation.ports.{
     GenerationReservation,
     ResultPublication,
     SavedJobsReader,
-    SummaryModel
+    SummaryModel,
+    ToolProgress,
+    TurnControl
 };
 import nomo.application.editing.ports.ChangeOperations;
-import nomo.application.execution.attempts.{begin, complete_attempt, dispatching, returned};
+import nomo.application.execution.attempts.{complete_attempt, returned, turn_available};
 import nomo.application.execution.ports.{ArchivedJobCatalog, AttemptRepository, CommandOperations, ProcessOperations, TerminalOperations};
 import nomo.application.resources.ProjectRoot;
 import nomo.application.workspace.ports.{InstructionReader, WorkspaceObservations};
 import nomo.domain.context.{projection_project, should_compact};
-import nomo.domain.conversation.{ModelTurn, SavedSession, SessionSelection};
+import nomo.domain.conversation.{ChatMessage, ModelTurn, SavedSession, SessionSelection};
 import nomo.domain.settings.{Settings, as_number, effective_window, estimated_tokens, recent_bytes, with_check};
 import std.effects.Fs;
 import std.fs.{IOError as fs_IOError, ReadLimitError};
 import std.io.IOError;
 import std.text.len;
+
+public flow name_conversation<
+    M ~ nomo.application.conversation.ports.ConversationTitleModel,
+    S ~ nomo.application.conversation.ports.ConversationTitleStore
+>(model: M, store: S, session: string, request: string, selected: string) -> Option<string> {
+    let generated = match model.summarize_title(request, selected) {
+        Ok(value) => value,
+        Err(_) => { return None(); },
+    };
+    let line = std.text.split_iter(std.text.trim(generated), "\n").nth(0).unwrap_or("");
+    let title = std.text.trim(std.text.join(std.text.unicode.graphemes(line).take(80).collect(), ""));
+    if title == "" { return None(); }
+    return if store.name_automatically(session, title) { Some(title) } else { None() };
+}
 
 public flow build<
     R ~ ConversationReader,
@@ -38,38 +54,63 @@ public flow build<
     A ~ AttemptRepository,
     J ~ SavedJobsReader
         + ArchivedJobCatalog
->(history: R, instructions: I, attempts: A, jobs: J, session: string, request: string, settings: Settings) -> ModelTurn {
+>(history: R, instructions: I, attempts: A, jobs: J, session: string, request: string, settings: Settings, request_event: Option<i64> = None()) -> ModelTurn {
     let value = history.load(session);
-    let initial = if value.first_user >= 0 {
-        history.message(session, value.first_user).text
-    } else {
-        request
-    };
-    let summary = if value.summary_event >= 0 {
-        history.message(session, value.summary_event).text
-    } else {
-        ""
-    };
-    let messages = history.messages(session, value.summary_through + 1);
-    let guidance = instructions.read(".");
-    let unresolved = attempts.list(session, true);
-    let saved_jobs = jobs.read(session);
-    return projection_project(
-        ModelTurn {
-            session,
-            workspace = value.workspace,
-            initial_request = initial,
-            request,
-            summary,
-            pending = value.pending,
-            history = messages,
-            instructions = guidance,
-            runs = unresolved,
-            settings,
-            jobs = saved_jobs,
-            archived_jobs = jobs.archived_jobs(value.workspace)
-        }
-    );
+    return std.task.run((scheduler: std.task.scheduler.SchedulerHandle) => {
+        let guidance = std.task.start(() => instructions.read("."));
+        let attempts_read = std.task.start(() => attempts.list(session, true));
+        let jobs_read = std.task.start(() => jobs.read(session));
+        let archived_read = std.task.start(() => jobs.archived_jobs(value.workspace));
+        let first = value.summary_through + 1;
+        // The appended message is immutable. Reuse it only at the tail of this snapshot.
+        let tail = value.next_event - 1;
+        let messages = if tail >= first && request_event == Some(tail) {
+            history.messages(session, first, Some(tail)).push(ChatMessage {
+                id = std.text.from_i64(tail), role = "user", name = "", text = request
+            })
+        } else { history.messages(session, first, Some(value.next_event)) };
+        let initial = if value.first_user >= 0 {
+            let id = std.text.from_i64(value.first_user);
+            match messages.get(0).filter(first => first.id == id) {
+                Some(first) => first.text,
+                _ => history.message(session, value.first_user).text,
+            }
+        } else {
+            request
+        };
+        let summary = if value.summary_event >= 0 {
+            history.message(session, value.summary_event).text
+        } else {
+            ""
+        };
+        return projection_project(
+            ModelTurn {
+                session,
+                workspace = value.workspace,
+                initial_request = initial,
+                request,
+                summary,
+                pending = value.pending,
+                history = messages,
+                instructions = std.task.await(guidance),
+                runs = std.task.await(attempts_read),
+                settings,
+                jobs = std.task.await(jobs_read),
+                archived_jobs = std.task.await(archived_read)
+            }
+        );
+    });
+}
+
+flow dispatch_model<G ~ GenerationReservation, A ~ AttemptRepository>(
+    generation: G, attempts: A, session: string, kind: AttemptKind, label: string,
+    input_event: i64, context_bytes: usize, summary_through: Option<i64> = None()
+) -> ExecutionAttempt {
+    turn_available(attempts, session);
+    let id = attempts.allocate(session, true);
+    let through = generation.reserve(session, kind == AttemptKind.Summary, context_bytes);
+    return attempts.create(id, session, kind, label, AttemptPhase.Dispatching,
+        input_event, summary_through.unwrap_or(through));
 }
 
 public flow compact<
@@ -80,8 +121,8 @@ public flow compact<
     C ~ ContextProjection
 >(archive: R, generation: G, attempts: A, publication: P, projection: C, session: string, settings: Settings) -> bool {
     let before = archive.load(session);
-    let input = perform ConversationContext.acquire(session, "", settings);
-    generation.reserve(session, true, projection.encode(input).length);
+    let input = perform ConversationContext.acquire(session, "", settings, None());
+    let context_bytes = projection.encode(input).length;
     var index = before.next_event - 1;
     var first = before.next_event;
     var retained: usize = 0;
@@ -98,15 +139,8 @@ public flow compact<
         index = index - 1;
     }
     let through = first - 1;
-    let attempt = begin(
-        attempts,
-        session,
-        AttemptKind.Summary,
-        "CompactHistory",
-        before.next_event - 1,
-        through
-    );
-    dispatching(attempts, attempt.id);
+    let attempt = dispatch_model(generation, attempts, session, AttemptKind.Summary, "CompactHistory",
+        before.next_event - 1, context_bytes, Some(through));
     let summary = match perform ConversationModel.summarize(input) {
         Ok(value) => value,
         Err(message) => {
@@ -144,6 +178,7 @@ public type Conversation<
     @inject projection: Projection,
     @inject configuration: Configuration,
     @inject output: Output,
+    control: TurnControl,
 };
 
 impl Conversation<
@@ -180,6 +215,7 @@ impl Conversation<
 
     public flow ask(self, session: string, request: string, check: Option<Array<string>>) -> bool
     ![
+        std.effects.Clock, Error<std.runtime.time.TimeError>,
         Agentic,
         CommandOperations,
         WorkspaceObservations,
@@ -219,20 +255,23 @@ impl Conversation<
             dependencies.history,
             dependencies.projection,
             session,
-            request
+            request,
+            Some(self.control)
         ) with {
             ConversationContext.settings(selected) => self.settings(selected, check);
-            ConversationContext.acquire(selected, task, settings) => build(
+            ConversationContext.acquire(selected, task, settings, event) => build(
                 dependencies.history,
                 dependencies.instructions,
                 dependencies.attempts,
                 dependencies.jobs,
                 selected,
                 task,
-                settings
+                settings,
+                event
             );
             ConversationModel.code(input, encoded) => dependencies.coding.code(input, encoded);
             ConversationModel.summarize(input) => dependencies.summary.summarize(input);
+            ConversationOutput.answer(text) => dependencies.output.answer(text);
             ConversationOutput.write(line) => dependencies.output.write(line);
         };
     }
@@ -261,16 +300,18 @@ impl Conversation<
             session,
             settings
         ) with {
-            ConversationContext.acquire(selected, task, configuration) => build(
+            ConversationContext.acquire(selected, task, configuration, event) => build(
                 dependencies.history,
                 dependencies.instructions,
                 dependencies.attempts,
                 dependencies.jobs,
                 selected,
                 task,
-                configuration
+                configuration,
+                event
             );
             ConversationModel.summarize(input) => dependencies.summary.summarize(input);
+            ConversationOutput.answer(text) => dependencies.output.answer(text);
             ConversationOutput.write(line) => dependencies.output.write(line);
         };
     }
@@ -323,10 +364,7 @@ public flow select<R ~ ConversationReader, C ~ ConversationCatalog, P ~ Conversa
 }
 
 public flow ready<R ~ AttemptRepository>(repository: R, session: string) -> bool {
-    return match repository.list(session, true).iter().find(
-        value => value.kind == AttemptKind.Coding
-            || value.kind == AttemptKind.Summary
-    ) {
+    return match repository.list(session, true).iter().find(value => value.kind.requires_recovery() && !repository.running(value.id)) {
         Some(value) => {
             perform ConversationOutput.write(
                 "[RUN    ] " + value.id
@@ -342,6 +380,10 @@ flow reject_before_dispatch<W ~ ConversationWriter>(writer: W, session: string, 
     writer.append(session, "error", "model", message, call);
     perform ConversationOutput.write(message);
     return false;
+}
+
+flow preparing(control: Option<TurnControl>, phase: ToolProgress) -> unit {
+    match control { Some(turn) => turn.prepare(phase), None() => () }
 }
 
 public flow supported<W ~ ConversationWriter>(writer: W, session: string, call: i64, settings: Settings) -> bool {
@@ -367,7 +409,8 @@ public flow turn<
     publication: P,
     projection: C,
     session: string,
-    request: string
+    request: string,
+    control: Option<TurnControl> = None()
 ) -> bool {
     if !ready(attempts, session) {
         return false;
@@ -377,28 +420,33 @@ public flow turn<
     if !supported(writer, session, request_event, settings) {
         return false;
     }
-    var input = perform ConversationContext.acquire(session, request, settings);
+    preparing(control, ToolProgress.ReadingHistory);
+    var input = perform ConversationContext.acquire(session, request, settings, Some(request_event));
+    preparing(control, ToolProgress.EncodingContext);
     var encoded = projection.encode(input);
     if should_compact(input, encoded.length) {
+        preparing(control, ToolProgress.Compacting);
         perform ConversationOutput.write("[CONTEXT] Summarizing; complete original history stays saved.");
         if !compact(archive, generation, attempts, publication, projection, session, settings) { return false; }
-        input = perform ConversationContext.acquire(session, request, settings);
+        preparing(control, ToolProgress.ReadingHistory);
+        input = perform ConversationContext.acquire(session, request, settings, Some(request_event));
+        preparing(control, ToolProgress.EncodingContext);
         encoded = projection.encode(input);
+    }
+    match control {
+        Some(turn) => turn.peers().prepared(nomo.application.conversation.ports.RequestContext {
+            session, input_event = request_event, lane = turn.number(), bytes = encoded.length, history = input.history.length,
+            step = 0, usage = None()
+        }),
+        None() => (),
     }
     if estimated_tokens(encoded.length) > as_number(effective_window(settings) - settings.max_output_tokens) {
         return reject_before_dispatch(writer, session, request_event,
             "The summary and retained messages exceed the configured context window. Start a new conversation or adjust the context settings.");
     }
-    generation.reserve(session, false, encoded.length);
-    let attempt = begin(
-        attempts,
-        session,
-        AttemptKind.Coding,
-        "NativeCoding",
-        request_event,
-        archive.load(session).next_event - 1
-    );
-    dispatching(attempts, attempt.id);
+    preparing(control, ToolProgress.Reserving);
+    let attempt = dispatch_model(generation, attempts, session, AttemptKind.Coding, "NativeCoding",
+        request_event, encoded.length);
     let generated = match perform ConversationModel.code(input, encoded) {
         Ok(value) => value,
         Err(message) => {
@@ -411,6 +459,6 @@ public flow turn<
     let answer = generated { text = nomo.domain.conversation.answer_text(generated.text) };
     returned(attempts, publication, attempt.id, "assistant", "", answer.text, request_event);
     complete_attempt(attempts, publication, archive, attempt.id);
-    perform ConversationOutput.write(answer.text);
+    perform ConversationOutput.answer(answer.text);
     return true;
 }

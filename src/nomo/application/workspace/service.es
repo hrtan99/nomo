@@ -26,6 +26,7 @@ import nomo.domain.settings.{CachedConfiguration, Settings, defaults};
 import nomo.domain.wire.encode;
 import nomo.domain.workspace.{
     FileContent,
+    FileCounts,
     LaunchRequest,
     MatchLine,
     PathInfo,
@@ -203,7 +204,9 @@ public flow remember<R ~ RecentProjects>(recent: R, workspace: string) -> unit !
     Error<StorageError>,
     Error<MemoryConflict>
 ] {
-    recent.save(remembered(workspace, recent.load()));
+    let current = recent.load();
+    let updated = remembered(workspace, current);
+    if updated != current { recent.save(updated); }
 }
 
 public flow show<R ~ RecentProjects>(recent: R) -> unit ![ProjectDisplay, Memory, Error<StorageError>] {
@@ -277,6 +280,23 @@ flow exclude_internal(arguments: Array<string>) -> Array<string> {
     return selected.extend(["--glob", "!**/.git/**", "--glob", "!**/.nomo/**"]);
 }
 
+public flow count_file(pathname: string) -> Result<FileCounts, string> ![SessionContext.current, CommandOperations] {
+    let path = match fs_path<ProjectRoot>(pathname) {
+        Ok(value) => "./" + relative_name(value),
+        Err(_) => { return Err("Expected a project-relative file path."); },
+    };
+    let result: Result<CommandOutput, string> = handle Ok(execute_readonly("count_file", "/usr/bin/wc", ["-l", "-w", "-c", "--", path])) with {
+        Error<IOError>.raise(error) => finish Err(nomo.application.execution.commands.command_error(error));
+    };
+    let output = match result { Ok(value) => value, Err(message) => { return Err(message); } };
+    if output.exit_code != 0 { return Err(trim(output.stderr)); }
+    let counts = std.text.split_whitespace(output.stdout).take(3).filter_map(word => std.text.parse_u64(word).ok()).collect();
+    return match (counts.get(0), counts.get(1), counts.get(2)) {
+        (Some(lines), Some(words), Some(size)) => Ok(FileCounts { lines, words, bytes = size }),
+        _ => Err("wc returned unreadable counts."),
+    };
+}
+
 /// Discover files recursively with ripgrep's glob syntax and ignore rules. Empty glob uses normal ignore rules; an explicit glob has ripgrep's usual override precedence. depth=0 is unlimited. Exit 1 means no matches.
 public flow find_files(pathname: string, glob: string, depth: i32) -> CommandOutput
 ![
@@ -322,11 +342,7 @@ public flow search_project(pathname: string, pattern: string, regex: bool) -> Co
     return execute_readonly("search_project", "/usr/bin/rg", arguments);
 }
 
-public flow bindings<H ~ ConversationWriter, F ~ ProjectFileSource, G ~ InstructionReader>(
-    history: H,
-    files: F,
-    guidance: G
-) -> ![
+public alias ObservationHandler = ![
     WorkspaceObservations => Memory,
     Fs.read<ProjectRoot>,
     Fs.list<ProjectRoot>,
@@ -336,7 +352,13 @@ public flow bindings<H ~ ConversationWriter, F ~ ProjectFileSource, G ~ Instruct
     Error<fs_IOError>,
     Error<ReadLimitError>,
     Error<BudgetExceeded>
-] ![] {
+];
+
+public flow bindings<H ~ ConversationWriter, F ~ ProjectFileSource, G ~ InstructionReader>(
+    history: H,
+    files: F,
+    guidance: G
+) -> ObservationHandler ![] {
     return handler {
         WorkspaceObservations.read(session, path) => read(history, files, guidance, session, path);
         WorkspaceObservations.instructions(session, path) => instructions(history, guidance, session, path);

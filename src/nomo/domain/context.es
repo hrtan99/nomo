@@ -91,7 +91,8 @@ public flow measure_text(text: string, maximum_bytes: usize) -> Result<Measureme
 }
 
 public flow projection_project(input: ModelTurn) -> ModelTurn {
-    let history = input.history.retain(item => item.role != "summary" && item.role != "archive");
+    let history = input.history.retain(item => item.role != "summary" && item.role != "archive" && item.role != "notice"
+        && item.role != "agent" && item.role != "team" && item.role != "team_result");
     let instructions = input.instructions.extend(
         input.settings.instructions.iter().map(
             text =>

@@ -50,6 +50,10 @@ flow json<T>(tag: string, value: T, conversion: string, encoding: string) -> uni
     println(tag + text);
 }
 
+public flow file_preview(preview: nomo.domain.changes.FilePreview) -> unit ![Console, Error<IOError>] {
+    json("[PREVIEW] ", preview, "change conversion failed", "change encoding failed");
+}
+
 public flow show(event: ApplicationEvent) -> unit ![Console, Error<IOError>] {
     match event {
         ApplicationEvent.Message(line) => println(line),
@@ -428,9 +432,14 @@ impl TerminalWorkOutput ~ WorkOutputSink {
     }
 }
 
-public type ConsoleLines = {};
+public type ConsoleLines = { workbench: bool };
 
 impl ConsoleLines ~ ConversationOutputSink {
+    flow answer(self, text: string) -> unit ![Console, Error<IOError>] {
+        // A workbench reply is already delivered through its durable transcript.
+        if !self.workbench { println(text); }
+    }
+
     flow write(self, line: string) -> unit ![Console, Error<IOError>] {
         println(line);
     }

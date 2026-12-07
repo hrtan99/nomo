@@ -1,6 +1,7 @@
 module nomo.application.execution.jobs;
 
 import nomo.application.scope.NativeInteraction;
+import nomo.application.execution.commands.program_path;
 import nomo.application.execution.ports.{TerminalControl, TerminalRepository, TerminalOperations};
 import nomo.domain.processes.{
     TerminalId,
@@ -97,7 +98,7 @@ public flow bindings<
             history,
             history,
             session,
-            program,
+            program_path(program),
             arguments
         );
         ProcessOperations.read(session, job, max_bytes) => read(
@@ -712,6 +713,9 @@ public flow terminal_page<R ~ TerminalRepository>(
     if maximum < 4 {
         abort("terminal max_bytes must be at least 4 to preserve UTF-8 page boundaries");
     }
+    if offset >= terminal.head.total_bytes {
+        return TerminalPage { terminal, offset, next_offset = offset, data = "".utf8, text = "" };
+    }
     var data = BytesBuilder.new();
     var position: usize = 0;
     var index: usize = 0;
@@ -784,8 +788,11 @@ public flow terminal_read<
         && view.availability == TerminalAvailability.Live
         && elapsed(started).as_millis() < wait_ms {
         sleep(Duration.from_millis(10));
-        view = terminal_view(repository, active, record);
-        result = terminal_page(repository, view, offset, maximum);
+        let head = repository.head(id);
+        if head != view.head {
+            view = view { head, availability = if head.state.running() { TerminalAvailability.Live } else { TerminalAvailability.Unavailable } };
+            result = terminal_page(repository, view, offset, maximum);
+        }
     }
     let call = history.append(session, "observation_call", "terminal_output", id.value, -1);
     history.append(session, "tool", "terminal_output", json(wire_terminal_page(result)), call);

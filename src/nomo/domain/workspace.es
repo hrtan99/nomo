@@ -239,6 +239,8 @@ public type FileContent = {
     instructions: Array<ProjectInstruction>
 };
 
+public type FileCounts = { lines: u64, words: u64, bytes: u64 };
+
 public type PathInfo = {
     path: string,
     is_file: bool,

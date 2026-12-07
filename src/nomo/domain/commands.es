@@ -69,7 +69,7 @@ public type CommandRequest = {
     stdin: Option<string>
 };
 
-public let ApprovalDeclined = "Approval declined. The requested action was not authorized.";
+public let PermissionNotGranted = "The Host did not authorize this operation.";
 
 public type CommandOutput = {
     exit_code: i32,

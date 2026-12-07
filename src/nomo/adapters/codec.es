@@ -35,14 +35,52 @@ impl JsonConfigurationCodec ~ EntriesCodec {
     }
 }
 
-public type RollingContext = {};
+type EncodedHistory = { session: string, messages: Array<ChatMessage>, entries: string };
+public agent RollingContext = { private previous: Option<EncodedHistory> };
+public flow rolling_context() -> RollingContext { return RollingContext { previous = None() }; }
+
+flow json_text(value: JsonValue) -> string {
+    return match std.json.stringify(value) {
+        Ok(text) => text,
+        Err(_) => abort("context encoding failed"),
+    };
+}
+
+impl RollingContext {
+    flow encoded_history(var self, session: string, messages: Array<ChatMessage>) -> string {
+        let previous = self.previous.filter(old => old.session == session && old.messages.len() <= messages.len()
+            && messages.iter().take(old.messages.len()).collect() == old.messages);
+        let count = previous.map(old => old.messages.len()).unwrap_or(0);
+        let additions = messages.iter().skip(count).map(message => json_text(nomo.domain.wire.value(message))).collect();
+        let suffix = std.text.join(additions, ",");
+        let entries = match previous {
+            Some(old) => if suffix == "" { old.entries } else { old.entries + "," + suffix },
+            None() => suffix,
+        };
+        if !additions.is_empty() && entries.length <= 4194304 {
+            self.previous = Some(EncodedHistory { session, messages, entries });
+        }
+        return "[" + entries + "]";
+    }
+}
 
 impl RollingContext ~ ContextProjection {
     flow encode(self, input: ModelTurn) -> string {
-        return match std.json.stringify(wire_model_turn(input)) {
-            Ok(text) => text,
-            Err(_) => abort("context encoding failed"),
+        if input.history.is_empty() { return json_text(wire_model_turn(input)); }
+        let history = self.encoded_history(input.session, input.history);
+        // Keep std.json's field order and escaping. Only the unchanged history has a reusable encoding.
+        let envelope = match wire_model_turn(input { history = [] }) {
+            JsonValue.Object(fields) => fields,
+            _ => abort("model context must be an object"),
         };
+        var ordered: std.collections.OrderedMap<string, JsonValue> = std.collections.OrderedMap.new();
+        for (name, value) in envelope { ordered = ordered.insert(name, value); }
+        var fields: Array<string> = [];
+        for (name, value) in ordered.iter() {
+            let body = if name == "history" { history } else { json_text(value) };
+            fields = fields.push(json_text(JsonValue.String(name)) + ":" + body);
+        }
+        return "{" + std.text.join(fields, ",") + "}";
     }
 }
 

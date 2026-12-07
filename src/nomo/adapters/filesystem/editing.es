@@ -1,8 +1,8 @@
 module nomo.adapters.filesystem.editing;
 
 import nomo.adapters.filesystem.workspace.read_text;
-import nomo.application.editing.ports.{EditApplier, MutationFileAccess, OriginalReadFunction, OriginalReader, WorkEditor};
-import nomo.application.execution.commands.execute_step;
+import nomo.application.editing.ports.{EditApplier, MutationCommand, MutationFileAccess, OriginalReadFunction, OriginalReader, WorkEditor};
+import nomo.domain.commands.CommandRequest;
 import nomo.application.execution.ports.CommandOperations;
 import nomo.application.resources.{EditableRoot, ProjectRoot};
 import nomo.application.scope.SessionContext;
@@ -299,11 +299,11 @@ impl ProjectMutationFiles ~ MutationFileAccess {
         Error<fs_IOError>
     ] {
         let written = nomo.adapters.filesystem.workspace.replace_project_file(location(name), text);
-        if !written { self.control.deny(); }
+        if !written { self.control.deny("The Host did not authorize writing " + name + "."); }
         return written;
     }
 
-    flow command(self, program: string, arguments: Array<string>, call: i64) -> bool ![
+    flow command(self, program: string, arguments: Array<string>, call: i64) -> MutationCommand ![
         SessionContext.current,
         CommandOperations,
         Memory,
@@ -313,7 +313,14 @@ impl ProjectMutationFiles ~ MutationFileAccess {
         Error<MemoryConflict>,
         Error<IOError>
     ] {
-        return execute_step(program, arguments, call).exit_code == 0;
+        let result = perform CommandOperations.step(perform SessionContext.current(), CommandRequest {
+            program, arguments, stdin = None()
+        }, call);
+        return match result {
+            Ok(Some(output)) => if output.exit_code == 0 { MutationCommand.Succeeded } else { MutationCommand.Failed },
+            Ok(None()) => MutationCommand.Declined,
+            Err(_) => MutationCommand.Failed,
+        };
     }
 }
 

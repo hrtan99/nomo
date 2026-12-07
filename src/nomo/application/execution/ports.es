@@ -12,8 +12,8 @@ import std.fs.WorkspacePath;
 import std.io.IOError;
 
 public effect CommandOperations {
-    action execute(session: string, mode: CommandMode, request: CommandRequest) -> CommandObservation;
-    action step(session: string, request: CommandRequest, parent: i64) -> CommandOutput;
+    action execute(session: string, mode: CommandMode, request: CommandRequest) -> Result<CommandObservation, IOError>;
+    action step(session: string, request: CommandRequest, parent: i64) -> Result<Option<CommandOutput>, IOError>;
 }
 
 public spec CommandRunner {
@@ -28,13 +28,15 @@ public spec CommandPreviewSink {
 }
 
 public spec AttemptRepository {
+    flow running(self, id: string) -> bool ![];
     flow list(self, session: string, unresolved: bool) -> Array<ExecutionAttempt> ![
         Memory,
         Error<StorageError>,
         Error<BudgetExceeded>
     ];
     flow load(self, id: string) -> ExecutionAttempt ![Memory, Error<StorageError>];
-    flow prepare(self, session: string, kind: AttemptKind, label: string, input_event: i64, through: i64) -> ExecutionAttempt ![
+    flow allocate(self, session: string, for_dispatch: bool) -> string ![Memory, Error<StorageError>, Error<MemoryConflict>];
+    flow create(self, id: string, session: string, kind: AttemptKind, label: string, phase: AttemptPhase, input_event: i64, through: i64) -> ExecutionAttempt ![
         Memory,
         Error<StorageError>,
         Error<MemoryConflict>

@@ -32,9 +32,10 @@ flow text_block(raw: string) -> Option<string> ![] {
 }
 
 public flow answer_text(raw: string) -> string ![] {
-    let start = std.text.trim_start(raw);
-    if !std.text.starts_with(start, "{") { return raw; }
-    let text = std.text.trim_end(start);
+    // An indented Markdown reply also starts with whitespace. Probe the first
+    // content character before materializing an entire trimmed copy.
+    if std.text.chars(raw).find(c => !c.is_whitespace()) != Some('{') { return raw; }
+    let text = std.text.trim(raw);
     // The affected provider also emitted this unescaped outer text wrapper.
     match std.text.strip_prefix(text, "{\"text\": \"") {
         Some(rest) => match std.text.strip_suffix(rest, "\"}") {
@@ -407,8 +408,10 @@ public type StoredEvent = {
 };
 
 public flow wire_model_turn(input: ModelTurn) -> JsonValue ![] {
+    let value = json_value(input);
+    if input.runs.is_empty() && input.jobs.is_empty() && input.archived_jobs.is_empty() { return value; }
     return fields(
-        json_value(input),
+        value,
         [
             ("runs", JsonValue.Array(input.runs.iter().map(run => wire_attempt(run)).collect())),
             ("jobs", JsonValue.Array(input.jobs.iter().map(job => job.wire()).collect())),

@@ -15,7 +15,7 @@ import nomo.domain.wire.encode;
 public flow main(args: Array<string>) -> i32
     ![Fs.read<MigrationRoot>, Memory, Console, Error<FileError>, Error<ReadLimitError>, Error<IndexError>, Error<StorageError>, Error<MemoryConflict>, Error<BudgetExceeded>, Error<IOError>] {
     let destination = NativeStateWriter {};
-    let report = migrate(FixtureSource {}, destination, destination, NativeHistory {});
+    let report = migrate(FixtureSource {}, destination, destination, NativeHistory { control = None(), reply = None() });
     println(match encode(report, "migration report conversion failed", "migration report encoding failed") {
         Ok(value) => value, Err(error) => abort(error),
     });

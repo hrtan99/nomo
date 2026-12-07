@@ -77,7 +77,7 @@ flow configured(history: NativeHistory, session: string) -> Settings {
 }
 
 public flow main(args: Array<string>) -> i32 ![CommandOperations, Memory, Console, Command.run<DefaultCommandSandbox>, Fs.read<ProjectRoot>, Fs.list<ProjectRoot>, Error<FileError>, Error<ReadLimitError>, Error<StorageError>, Error<MemoryConflict>, Error<IOError>, Error<IndexError>, Error<BudgetExceeded>] {
-    let history = NativeHistory {};
+    let history = NativeHistory { control = None(), reply = None() };
     let session = history.create("configuration-workspace", "Configuration contract");
     let first = configured(history, session.id);
     let second = configured(history, session.id);

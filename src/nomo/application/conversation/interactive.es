@@ -275,6 +275,15 @@ impl Application<
         let history = self.history;
         let attempts = self.attempts;
         let picker = self.picker;
+        if mode == EntryMode.Workbench {
+            match (options.selection, options.once) {
+                (SessionSelection.Exact(id), Some(text)) => {
+                    if history.load(id).workspace != options.workspace { return 4; }
+                    return if self.conversation.ask(id, text, options.check) { 0 } else { 4 };
+                },
+                _ => (),
+            }
+        }
         if mode == EntryMode.Attach {
             match options.once {
                 Some(_) => abort("one-shot requests use a separate native invocation"),
@@ -312,120 +321,135 @@ impl Application<
             }
             return 0;
         }
-        var selected = match options.import_path {
-            Some(pathname) => perform TransferOperations.load(options.workspace, pathname),
-            None() => match select(
-                history,
-                history,
-                picker,
-                options.workspace,
-                options.selection,
-                !offline(options),
-                options.all_sessions
-            ) {
-                Some(value) => value,
-                None() => {
-                    return 0;
+        let resume_from = if mode == EntryMode.Workbench { control.workbench_cursor() } else { None() };
+        var selected = match resume_from {
+            Some((session, _)) => history.load(session),
+            None() => match options.import_path {
+                Some(pathname) => perform TransferOperations.load(options.workspace, pathname),
+                None() => match select(
+                    history,
+                    history,
+                    picker,
+                    options.workspace,
+                    options.selection,
+                    !offline(options),
+                    options.all_sessions
+                ) {
+                    Some(value) => value,
+                    None() => {
+                        return 0;
+                    }
                 }
-            }
+            },
         };
-        if selected.workspace != options.workspace && !options.status && !options.history {
-            perform ProjectOperations.launch(
-                LaunchRequest {
-                    workspace = selected.workspace,
-                    arguments = forwarded(options, SessionSelection.Exact(selected.id))
-                }
-            );
-            return 0;
-        }
-        perform ProjectOperations.remember(selected.workspace);
-        match options.title {
-            Some(title) => {
-                history.rename(selected.id, title);
-                selected = history.load(selected.id);
-            }
-            None() => (),
-        }
-        if options.status {
-            perform ApplicationEvents.show(ApplicationEvent.Status(selected));
-            return 0;
-        }
-        if options.history {
-            show_history(history, selected.id, "", 0, -1);
-            return 0;
-        }
-        match options.export_path {
-            Some(pathname) => {
-                perform TransferOperations.save(selected.id, pathname);
+        if resume_from == None() {
+            if selected.workspace != options.workspace && !options.status && !options.history {
+                perform ProjectOperations.launch(
+                    LaunchRequest {
+                        workspace = selected.workspace,
+                        arguments = forwarded(options, SessionSelection.Exact(selected.id))
+                    }
+                );
                 return 0;
             }
-            None() => (),
-        }
-        show(attempts, selected);
-        if mode == EntryMode.Attach {
-            perform ApplicationEvents.show(ApplicationEvent.Message("[SESSION] The next terminal command uses this conversation. Any in-flight operation keeps its original session; no terminal input or approval answer is injected."));
-            return 0;
-        }
-        for job in perform TransferOperations.copies(options.workspace) {
-            if job.phase == CopyPhase.Staging || job.phase == CopyPhase.Copying {
-                perform ApplicationEvents.show(ApplicationEvent.UnfinishedCopy(job));
+            perform ProjectOperations.remember(selected.workspace);
+            match options.title {
+                Some(title) => {
+                    history.rename(selected.id, title);
+                    selected = history.load(selected.id);
+                }
+                None() => (),
             }
-        }
-        match options.once {
-            Some(request) => {
-                return if self.conversation.ask(selected.id, request, options.check) {
-                    0
-                } else {
-                    4
-                };
+            if options.status {
+                perform ApplicationEvents.show(ApplicationEvent.Status(selected));
+                return 0;
             }
-            None() => (),
+            if options.history {
+                show_history(history, selected.id, "", 0, -1);
+                return 0;
+            }
+            match options.export_path {
+                Some(pathname) => {
+                    perform TransferOperations.save(selected.id, pathname);
+                    return 0;
+                }
+                None() => (),
+            }
+            show(attempts, selected);
+            if mode == EntryMode.Attach {
+                perform ApplicationEvents.show(ApplicationEvent.Message("[SESSION] The next terminal command uses this conversation. Any in-flight operation keeps its original session; no terminal input or approval answer is injected."));
+                return 0;
+            }
+            for job in perform TransferOperations.copies(options.workspace) {
+                if job.phase == CopyPhase.Staging || job.phase == CopyPhase.Copying {
+                    perform ApplicationEvents.show(ApplicationEvent.UnfinishedCopy(job));
+                }
+            }
+            match options.once {
+                Some(request) => {
+                    return if self.conversation.ask(selected.id, request, options.check) {
+                        0
+                    } else {
+                        4
+                    };
+                }
+                None() => (),
+            }
+            perform ApplicationEvents.show(ApplicationEvent.Welcome);
         }
-        perform ApplicationEvents.show(ApplicationEvent.Welcome);
-        var displayed = "";
+        var displayed = selected.id;
         var cursor: i64 = 0;
+        var publish_frame = resume_from == None();
+        match resume_from {
+            Some((_, through)) => { cursor = through; },
+            None() => { displayed = ""; },
+        }
         @limits([Iterations(2147483647)]) while true {
-            if mode == EntryMode.Workbench {
+            if mode == EntryMode.Workbench && publish_frame {
                 let current = history.load(selected.id);
                 let reset = displayed != current.id;
-                let page = history.transcript(current.id, if reset { 0 } else { cursor }, current.next_event,
-                    if reset { Some(2) } else { None() });
+                let first = if reset { 0 } else { cursor };
+                let projects = perform ProjectOperations.recent();
+                let frame = std.task.run((scheduler: std.task.scheduler.SchedulerHandle) => {
+                    let transcript = std.task.start(() => history.transcript(current.id, first, current.next_event,
+                        if reset { Some(2) } else { None() }));
+                    let catalog = std.task.start(() => history.sessions(current.workspace));
+                    let unresolved: Array<SessionChoice> = attempts.list(current.id, true).iter()
+                        .filter(item => item.kind.requires_recovery() && !attempts.running(item.id))
+                        .map(item => SessionChoice { id = item.id, title = item.kind.wire() + " · " + item.label + " · " + item.phase.wire() }).collect();
+                    let page = std.task.await(transcript);
+                    let sessions = std.task.await(catalog).iter().map(item => SessionChoice { id = item.id, title = item.title }).collect();
+                    return WorkspaceSnapshot { context_bytes = current.ledger.context_bytes, session = current.id, title = current.title, projects, sessions,
+                        unresolved, reset, earlier = page.earlier, messages = page.messages };
+                });
                 displayed = current.id;
-                cursor = current.next_event;
-                let sessions = history.sessions(current.workspace).iter().map(item =>
-                    SessionChoice { id = item.id, title = item.title }
-                ).collect();
-                let unresolved = attempts.list(current.id, true).iter().filter(item =>
-                    item.kind == nomo.domain.attempts.AttemptKind.Coding
-                        || item.kind == nomo.domain.attempts.AttemptKind.Summary
-                ).map(item => SessionChoice {
-                    id = item.id, title = item.label + " · " + item.phase.wire()
-                }).collect();
-                perform ApplicationEvents.show(ApplicationEvent.Workbench(WorkspaceSnapshot {
-                    session = current.id,
-                    title = current.title,
-                    projects = perform ProjectOperations.recent(),
-                    sessions,
-                    unresolved,
-                    reset, earlier = page.earlier, messages = page.messages
-                }));
+                // A result reserves its index before publishing its payload. The
+                // completion refresh must read that index again if it was still empty.
+                cursor = if reset { current.next_event } else {
+                    frame.messages.iter().last().map(item => std.text.parse_i64(item.message.id).unwrap() + 1).unwrap_or(cursor)
+                };
+                control.displayed(current.id, cursor);
+                perform ApplicationEvents.show(ApplicationEvent.Workbench(frame));
             }
+            publish_frame = true;
             let request = match perform ApplicationRequests.next() {
                 Some(value) => value,
                 None() => {
                     return 0;
                 }
             };
-            // Another explicit startup may select a session while this Host is
-            // waiting for input. Adopt it only at the next command boundary.
-            match history.selected(options.workspace) {
-                Some(id) => {
-                    if id != selected.id {
-                        selected = history.load(id);
-                        show(attempts, selected);
-                    }
+            // CLI attachments may change the selection between commands. Each
+            // workbench worker owns its session even when another gains focus.
+            if mode != EntryMode.Workbench {
+                match history.selected(options.workspace) {
+                    Some(id) => {
+                        if id != selected.id {
+                            selected = history.load(id);
+                            show(attempts, selected);
+                        }
+                    },
+                    None() => (),
                 }
-                None() => (),
             }
             match request {
                 commands_Command.Empty => (),
@@ -586,13 +610,15 @@ impl Application<
                         let session = selected.id;
                         let conversation = self.conversation;
                         let check = options.check;
+                        let stop = control.peers().listen(control.number());
                         let finished = std.task.race<bool, std.runtime.time.TimeError>([
                             () => { conversation.ask(session, value, check); return true; },
                             () => {
-                                while !control.requested() { std.runtime.time.sleep(std.runtime.time.Duration.from_millis(100)); }
+                                while !control.requested() { stop.wait(); }
                                 return false;
                             }
                         ]);
+                        control.peers().unlisten(control.number());
                         if !finished { perform ApplicationEvents.show(ApplicationEvent.TurnInterrupted(session)); }
                     } else {
                         self.conversation.ask(selected.id, value, options.check);
