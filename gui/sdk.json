@@ -1,16 +1,16 @@
 {
   "build_rustc": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: aarch64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2",
   "build_cargo": "cargo 1.95.0 (f2d3ce0bd 2026-03-21)",
-  "path": "/home/nomo/.cargo/etas-0300-release/install/bin/etas",
-  "sha256": "842b846ea36da08748158b9870c385ca5eb4c403f6f56c8706d6b7d7286f6f93",
-  "version": "etas 0.30.0",
-  "seconds": 218.62925489098416,
+  "path": "/home/nomo/.cargo/etas-0301-release/install/bin/etas",
+  "sha256": "54f581a47958dacd68912876c01eca4d997dd7fb3c497705ac5c947f542331f4",
+  "version": "etas 0.30.1",
+  "seconds": 169.5322542010108,
   "sdk_manifest": {
     "schema": 3,
     "package": "std",
     "version": "0.14.0",
     "edition": "2026",
-    "compiler_version": "0.24.1",
+    "compiler_version": "0.24.2",
     "body_schema": 101,
     "metadata_schema": 79,
     "toolchain_id": "etas-0.9.3-aarch64-unknown-linux-gnu-e41450f05782",
@@ -18,20 +18,20 @@
     "std_contract": "phase1|etas.std.text.contract.v1|etas.std.text.primitive-abi.v1|etas.std.text.source.v1|unicode:17.0.0:7c74aebf116629b6:etas.std.text.unicode.v1|usize:64",
     "target": "aarch64-unknown-linux-gnu",
     "artifact": "artifacts/std.etasmeta",
-    "artifact_hash": "blake3:5b3e69aef20f72c8be9921f7adbafc2cfd3c73bd2972ebdb496fc90f24e6d318",
+    "artifact_hash": "blake3:7e6107ce3926f77be78995aba2b0b9f025c3f7cb932cbc75569279e3b0fccf66",
     "checked_objects": {
       "index": {
-        "path": "artifacts/objects/d1eb3a8937008fb4f9511703b584ad1cb1879cd977968c8cac7ab645f4924ef2.bin",
-        "hash": "blake3:d1eb3a8937008fb4f9511703b584ad1cb1879cd977968c8cac7ab645f4924ef2"
+        "path": "artifacts/objects/acdc06e007fe94c95d739dafd2e6f5e03befbd01dfeb1912c97f8ab671b8bb7c.bin",
+        "hash": "blake3:acdc06e007fe94c95d739dafd2e6f5e03befbd01dfeb1912c97f8ab671b8bb7c"
       },
       "shared": {
-        "path": "artifacts/objects/3cf56e34adc9687d62e27a824125b6f5b8201f93d069d1359fc8d30941690ad3.bin",
-        "hash": "blake3:3cf56e34adc9687d62e27a824125b6f5b8201f93d069d1359fc8d30941690ad3"
+        "path": "artifacts/objects/942bdec0fc412e91dcb47a57bdb6a9f34e35bba57e85aea9f3cdd44c4de30600.bin",
+        "hash": "blake3:942bdec0fc412e91dcb47a57bdb6a9f34e35bba57e85aea9f3cdd44c4de30600"
       },
       "modules": {
         "0": {
-          "path": "artifacts/objects/6a18aff17230031b623d25f67510a531947833823085d6e2463aa08eefec440b.bin",
-          "hash": "blake3:6a18aff17230031b623d25f67510a531947833823085d6e2463aa08eefec440b"
+          "path": "artifacts/objects/62ea796c2d6b54e1379b8744975180af7a16fc948c098dd1c9ffe3b5f78f7ff6.bin",
+          "hash": "blake3:62ea796c2d6b54e1379b8744975180af7a16fc948c098dd1c9ffe3b5f78f7ff6"
         },
         "1": {
           "path": "artifacts/objects/03bf542991082046544439017b8739c143611da5a60f13499f455b60099c1c19.bin",
@@ -42,28 +42,28 @@
           "hash": "blake3:773c7f2279f29d15cf4bd53ee69bf4097b1a919bc1764e875a1c91886b8157c2"
         },
         "3": {
-          "path": "artifacts/objects/68438e8703cec42115ed41f1a54950ce1935b1b189e0201df2592fe31a5a592e.bin",
-          "hash": "blake3:68438e8703cec42115ed41f1a54950ce1935b1b189e0201df2592fe31a5a592e"
+          "path": "artifacts/objects/d9fe55e296b56e8aabac124806092db547fe08a67518f97713188dd43106f024.bin",
+          "hash": "blake3:d9fe55e296b56e8aabac124806092db547fe08a67518f97713188dd43106f024"
         },
         "4": {
-          "path": "artifacts/objects/15d53bb2ab06f7103f69440bcfc5a8880ac197a762a88ea068a7f4479814e215.bin",
-          "hash": "blake3:15d53bb2ab06f7103f69440bcfc5a8880ac197a762a88ea068a7f4479814e215"
+          "path": "artifacts/objects/912b14b828c090746815417ef627a8c1b51a04202feb9d9824a7dde117ca1091.bin",
+          "hash": "blake3:912b14b828c090746815417ef627a8c1b51a04202feb9d9824a7dde117ca1091"
         },
         "5": {
           "path": "artifacts/objects/c82e13aac882f3e14b31601b0ab005be5c60621fefd73d6c6691e585caad153b.bin",
           "hash": "blake3:c82e13aac882f3e14b31601b0ab005be5c60621fefd73d6c6691e585caad153b"
         },
         "6": {
-          "path": "artifacts/objects/fa977cd02efc6f90b0b18e712102dcb8c3a085c33ab936d3430ae37c3a550a1c.bin",
-          "hash": "blake3:fa977cd02efc6f90b0b18e712102dcb8c3a085c33ab936d3430ae37c3a550a1c"
+          "path": "artifacts/objects/36a0a9259e82ad3d50575b0f61178b472d5be48c2883e19cb270eb425d5a955d.bin",
+          "hash": "blake3:36a0a9259e82ad3d50575b0f61178b472d5be48c2883e19cb270eb425d5a955d"
         },
         "7": {
           "path": "artifacts/objects/8fa54ed4a6be5d9fbcf2d82cc0985f3afbccd7af464246fc510bfb3a818d698b.bin",
           "hash": "blake3:8fa54ed4a6be5d9fbcf2d82cc0985f3afbccd7af464246fc510bfb3a818d698b"
         },
         "8": {
-          "path": "artifacts/objects/4cd9e82a02ad8e8502b03b7fda92393b90f4c652f2bb0bd1dc9836990172e410.bin",
-          "hash": "blake3:4cd9e82a02ad8e8502b03b7fda92393b90f4c652f2bb0bd1dc9836990172e410"
+          "path": "artifacts/objects/cb454aa832a28c5b77ff4e8268ca58ab89938e7ec9c18e85757bd8f92e048ad6.bin",
+          "hash": "blake3:cb454aa832a28c5b77ff4e8268ca58ab89938e7ec9c18e85757bd8f92e048ad6"
         },
         "9": {
           "path": "artifacts/objects/b4b62fa5bc3503d3e2960e85fde12ea169ddfdab67a1ffb0d9113164e9424acc.bin",
@@ -74,32 +74,32 @@
           "hash": "blake3:940b32e0d27b3ea13a0483ca234486f4c9daacfd1e58c83c2accda4f7081461a"
         },
         "11": {
-          "path": "artifacts/objects/f8ee50e2482f6a37010914d20bffaabf418301b62f48d0fa707cfc65565df04b.bin",
-          "hash": "blake3:f8ee50e2482f6a37010914d20bffaabf418301b62f48d0fa707cfc65565df04b"
+          "path": "artifacts/objects/a1118d2e5086225ed62a66037e94eb98cba92726453b1b4980ecc40231bfafcd.bin",
+          "hash": "blake3:a1118d2e5086225ed62a66037e94eb98cba92726453b1b4980ecc40231bfafcd"
         },
         "12": {
           "path": "artifacts/objects/649447c9e929e0a4fd4c0cfb8280d9e30840af1b373aa900eacfcc01d0faae23.bin",
           "hash": "blake3:649447c9e929e0a4fd4c0cfb8280d9e30840af1b373aa900eacfcc01d0faae23"
         },
         "13": {
-          "path": "artifacts/objects/b42d5fad60a588da18b39bdc0df1f763e8b38da6b11920b526d1706ad4000e24.bin",
-          "hash": "blake3:b42d5fad60a588da18b39bdc0df1f763e8b38da6b11920b526d1706ad4000e24"
+          "path": "artifacts/objects/b13bb85e299d9cd5392534818089c1f77beffb9f924a7604d0ca76d3157ca164.bin",
+          "hash": "blake3:b13bb85e299d9cd5392534818089c1f77beffb9f924a7604d0ca76d3157ca164"
         },
         "14": {
           "path": "artifacts/objects/459500b90ae555fb882396f5cd73baaa9f9d4ef40c5c96ec06ceab11af2d96dd.bin",
           "hash": "blake3:459500b90ae555fb882396f5cd73baaa9f9d4ef40c5c96ec06ceab11af2d96dd"
         },
         "15": {
-          "path": "artifacts/objects/cd8d8f2968b162e438fd62a9f3c87330580166210b4e9b105296d212c33b64ec.bin",
-          "hash": "blake3:cd8d8f2968b162e438fd62a9f3c87330580166210b4e9b105296d212c33b64ec"
+          "path": "artifacts/objects/abeebfcdee58733c02a62110a501eb59aaffacd294882d13c19263e8635b6885.bin",
+          "hash": "blake3:abeebfcdee58733c02a62110a501eb59aaffacd294882d13c19263e8635b6885"
         },
         "16": {
           "path": "artifacts/objects/51d99365f194f217293bc71ff7473e68df445738320a8d1f4268718c1d0f4ec3.bin",
           "hash": "blake3:51d99365f194f217293bc71ff7473e68df445738320a8d1f4268718c1d0f4ec3"
         },
         "17": {
-          "path": "artifacts/objects/5bb95bf565e00e0a59762ee221cb6bc9b02f1f84adbb97aaa41dd6d3bfbfef7f.bin",
-          "hash": "blake3:5bb95bf565e00e0a59762ee221cb6bc9b02f1f84adbb97aaa41dd6d3bfbfef7f"
+          "path": "artifacts/objects/72ad23f36ff34381b66c437cb543b14ae0fe91f05483e722e6de522e7a06a862.bin",
+          "hash": "blake3:72ad23f36ff34381b66c437cb543b14ae0fe91f05483e722e6de522e7a06a862"
         },
         "18": {
           "path": "artifacts/objects/5b92740e5661a3569ecda30486e6d703ae925455d6a6662bc9cd1d8596cc095a.bin",
@@ -122,48 +122,48 @@
           "hash": "blake3:19f2cd629d91862763fa8fe5ad8a75396aec6902b4aad282b5f431db78618f0c"
         },
         "23": {
-          "path": "artifacts/objects/4e08f1576257cc2aa47b2cab1772710aa9f43ab51ac0f219413140cc012e2590.bin",
-          "hash": "blake3:4e08f1576257cc2aa47b2cab1772710aa9f43ab51ac0f219413140cc012e2590"
+          "path": "artifacts/objects/7dcf3b3fc5d18289f7add6e3c7d07cb5c1a1c9ccd9600e762ffcccbba6ef24d5.bin",
+          "hash": "blake3:7dcf3b3fc5d18289f7add6e3c7d07cb5c1a1c9ccd9600e762ffcccbba6ef24d5"
         },
         "24": {
           "path": "artifacts/objects/3ffb14e6062601f4c98b6f1fb6a15b944bd594572cff250639f74923e0425ca8.bin",
           "hash": "blake3:3ffb14e6062601f4c98b6f1fb6a15b944bd594572cff250639f74923e0425ca8"
         },
         "25": {
-          "path": "artifacts/objects/ec12403ea949ad9a71be6b6e6cf52709f3b6384d930b2352f6c68018463035a8.bin",
-          "hash": "blake3:ec12403ea949ad9a71be6b6e6cf52709f3b6384d930b2352f6c68018463035a8"
+          "path": "artifacts/objects/281a8f28cd087938b31b678ec94cfa557185288f22f5e185155d35e37e22254e.bin",
+          "hash": "blake3:281a8f28cd087938b31b678ec94cfa557185288f22f5e185155d35e37e22254e"
         },
         "26": {
-          "path": "artifacts/objects/04ca691378979f5e7cae324c885c8d4de007a2ebe143c2c40967ef4e2310f55d.bin",
-          "hash": "blake3:04ca691378979f5e7cae324c885c8d4de007a2ebe143c2c40967ef4e2310f55d"
+          "path": "artifacts/objects/e0a7b59fb16ba7bd55aa3d40854774dbfaf3ea7c941f5c9cf10355d1a71e05b7.bin",
+          "hash": "blake3:e0a7b59fb16ba7bd55aa3d40854774dbfaf3ea7c941f5c9cf10355d1a71e05b7"
         },
         "27": {
-          "path": "artifacts/objects/955e42c6b979e773d2d974805863bc2c89a3d6c9f18295188a8619cb058d4396.bin",
-          "hash": "blake3:955e42c6b979e773d2d974805863bc2c89a3d6c9f18295188a8619cb058d4396"
+          "path": "artifacts/objects/3c1bdc2d5c2856dc7ccc52fe50bdd41f582fbac6fac0bc963e424a27e87db73e.bin",
+          "hash": "blake3:3c1bdc2d5c2856dc7ccc52fe50bdd41f582fbac6fac0bc963e424a27e87db73e"
         },
         "28": {
-          "path": "artifacts/objects/2533baea7ecd4556f3430c2df41525779dc2b9f37d62d6c53484592dd6cbc6fa.bin",
-          "hash": "blake3:2533baea7ecd4556f3430c2df41525779dc2b9f37d62d6c53484592dd6cbc6fa"
+          "path": "artifacts/objects/b541d48cec647901198b9a1d2b812f85316a5a1b98a71b600afd3f606c8ed593.bin",
+          "hash": "blake3:b541d48cec647901198b9a1d2b812f85316a5a1b98a71b600afd3f606c8ed593"
         },
         "29": {
-          "path": "artifacts/objects/40d1af9d983f366d1d1a182824a7d942fe89beafd28bd2c410659cceff243473.bin",
-          "hash": "blake3:40d1af9d983f366d1d1a182824a7d942fe89beafd28bd2c410659cceff243473"
+          "path": "artifacts/objects/d13baf948f897de3d841dc3b6991e34931e89809209a607844e777ede383b0b8.bin",
+          "hash": "blake3:d13baf948f897de3d841dc3b6991e34931e89809209a607844e777ede383b0b8"
         },
         "30": {
           "path": "artifacts/objects/7e3eff9ef7613a50340eb12677ee03b83ac759fcba9bb32705f07248d56d473b.bin",
           "hash": "blake3:7e3eff9ef7613a50340eb12677ee03b83ac759fcba9bb32705f07248d56d473b"
         },
         "31": {
-          "path": "artifacts/objects/0b77a9a5f6680bb246346685b105bea8cb74d311ff5863a83b6730a9f7d7d073.bin",
-          "hash": "blake3:0b77a9a5f6680bb246346685b105bea8cb74d311ff5863a83b6730a9f7d7d073"
+          "path": "artifacts/objects/12e62e0a75717de340bd6deb969f34638f0a2ca187ea134c221668326ea653bc.bin",
+          "hash": "blake3:12e62e0a75717de340bd6deb969f34638f0a2ca187ea134c221668326ea653bc"
         },
         "32": {
           "path": "artifacts/objects/80adec7a0ed35ea72cdfa9e8b1f818246e51788a7010b26e4e4a1f04b926d007.bin",
           "hash": "blake3:80adec7a0ed35ea72cdfa9e8b1f818246e51788a7010b26e4e4a1f04b926d007"
         },
         "33": {
-          "path": "artifacts/objects/7265def13258d97cac315bf74257cc9d1bf10df59732bd5442b6b2e8c94b2756.bin",
-          "hash": "blake3:7265def13258d97cac315bf74257cc9d1bf10df59732bd5442b6b2e8c94b2756"
+          "path": "artifacts/objects/8a346743f32f3375cc9fd4e79592e6c2059eb424dd833f02dde6206b78444761.bin",
+          "hash": "blake3:8a346743f32f3375cc9fd4e79592e6c2059eb424dd833f02dde6206b78444761"
         },
         "34": {
           "path": "artifacts/objects/5285834f0497037ae07baa072c7f41931e4b9ff41c269a6799382d9bd8b98bbc.bin",
@@ -202,16 +202,16 @@
           "hash": "blake3:c480c6dc3d7d048a1436557a4eb5129d97638662a65c07a84d5dd496460c4d42"
         },
         "43": {
-          "path": "artifacts/objects/8dfc5c6821c9a7f9b29493d4f7bcf5266037e8d3926814f354ff13139819dc1d.bin",
-          "hash": "blake3:8dfc5c6821c9a7f9b29493d4f7bcf5266037e8d3926814f354ff13139819dc1d"
+          "path": "artifacts/objects/72dad183830937a39e5fbe80beb7eb36867c335c984ed93f02b0af5417ff379f.bin",
+          "hash": "blake3:72dad183830937a39e5fbe80beb7eb36867c335c984ed93f02b0af5417ff379f"
         },
         "44": {
           "path": "artifacts/objects/51e1d7e9b7f7c92d73cf5b5dfdc00491a46ee0357da5da5bd3b11c2e2cca6171.bin",
           "hash": "blake3:51e1d7e9b7f7c92d73cf5b5dfdc00491a46ee0357da5da5bd3b11c2e2cca6171"
         },
         "45": {
-          "path": "artifacts/objects/4ea36388e498fdac2cc1a706d3d047e0164c49fe8a0def1825b36f186522f4ee.bin",
-          "hash": "blake3:4ea36388e498fdac2cc1a706d3d047e0164c49fe8a0def1825b36f186522f4ee"
+          "path": "artifacts/objects/6b950329bf29309f0a92cf31db5a017fea1089b5d8a10591155f2db79c28eac9.bin",
+          "hash": "blake3:6b950329bf29309f0a92cf31db5a017fea1089b5d8a10591155f2db79c28eac9"
         },
         "46": {
           "path": "artifacts/objects/5458ca06372f4e6a82c8f4d8bf93c642b06082d1770cbfed719bf8cc9afcad06.bin",
@@ -222,12 +222,12 @@
           "hash": "blake3:0e58339cbe1040d64c0a03ff70bb99ce4b2a4eb15aaedbdbfefea70b4aaff54c"
         },
         "48": {
-          "path": "artifacts/objects/2ed1d0ae63aa0ab4a8a2307f792ee9d50c6903d59497468ce4afae9fd424de73.bin",
-          "hash": "blake3:2ed1d0ae63aa0ab4a8a2307f792ee9d50c6903d59497468ce4afae9fd424de73"
+          "path": "artifacts/objects/bac5119a9dcee41add4bd7b5cbab4f2100003e5bc16dc1a7bb7af0f4f4110fc7.bin",
+          "hash": "blake3:bac5119a9dcee41add4bd7b5cbab4f2100003e5bc16dc1a7bb7af0f4f4110fc7"
         },
         "49": {
-          "path": "artifacts/objects/4d13f780abda8b9bdfa4422afb03c82b83452876b5ffaa7ff14a326c104a4b96.bin",
-          "hash": "blake3:4d13f780abda8b9bdfa4422afb03c82b83452876b5ffaa7ff14a326c104a4b96"
+          "path": "artifacts/objects/3953c3b0a89f66d670c2603e021d375c7546e285fc07fded0978339b590c6686.bin",
+          "hash": "blake3:3953c3b0a89f66d670c2603e021d375c7546e285fc07fded0978339b590c6686"
         },
         "50": {
           "path": "artifacts/objects/7f7e91ea58651b90307fb251c19acc2c2598390604f92db9b201c607a9c23e80.bin",
@@ -238,12 +238,12 @@
           "hash": "blake3:0ad184835486f5f7087e129494a5e8873b2fb8f4154bf39ba0f303da0ae2551f"
         },
         "52": {
-          "path": "artifacts/objects/5e360bf70294118eb409d6c9a8487b11554765bf51e7d1acfff17f6f544b8450.bin",
-          "hash": "blake3:5e360bf70294118eb409d6c9a8487b11554765bf51e7d1acfff17f6f544b8450"
+          "path": "artifacts/objects/9a77ed0c5566930f720fcfc0a14159e6202b3c3020e820c8828726b54d8eec1c.bin",
+          "hash": "blake3:9a77ed0c5566930f720fcfc0a14159e6202b3c3020e820c8828726b54d8eec1c"
         },
         "53": {
-          "path": "artifacts/objects/b5f5f170b7f7fcf2a6fd8306f4aefb7a086d6a215f5c4a92e6217a2f76f7ba68.bin",
-          "hash": "blake3:b5f5f170b7f7fcf2a6fd8306f4aefb7a086d6a215f5c4a92e6217a2f76f7ba68"
+          "path": "artifacts/objects/b986c3445202873a7bb142f106e063ff6bdfbaa0877e568bdfb7e21d495c2ca0.bin",
+          "hash": "blake3:b986c3445202873a7bb142f106e063ff6bdfbaa0877e568bdfb7e21d495c2ca0"
         },
         "54": {
           "path": "artifacts/objects/6a7badbe449fee3f539c223f34155485943a215678403cab1b26a8a63a8ae469.bin",
@@ -255,9 +255,9 @@
         }
       }
     },
-    "effect_analysis_hash": "blake3:72dfb58dc9f8d2c639c3b8acec5c431cb7381a26ef46f0adfcab7c56342d167d",
-    "interpreter_layout_hash": "blake3:6bdced05d09730ab15f0be3379f5a65638cb5532ccdfa70ee20d5af0661303bc",
-    "prepared_queries_hash": "blake3:d1862241e87511013e6ca549a17f78060cb6cdbdbc8e3ea85c80a08e9d7fdd4d",
+    "effect_analysis_hash": "blake3:4125d4db545ddf029f03ded8168697b5587fea81e7e6dcc97ef7dfa9034149f5",
+    "interpreter_layout_hash": "blake3:ee505eb55f4b58b6209a0c7c1a06f04d8875da6b564d0526a33b9334e479ea67",
+    "prepared_queries_hash": "blake3:ea8904f1feb0ba81d09961fcc0706ac662b80449274da2065fda222cb6de3653",
     "source_payload_hash": "blake3:21601feb06bd4f574b3b581bb9380c12e95c58cf04a7cde314bd897200557e18",
     "manifest_hash": "blake3:b1b287dc2b4b9cbd7891d21a35a9ba355564c9c19e244cad05887802f30bae87",
     "dependency_lock_hash": "blake3:missing",
@@ -430,13 +430,13 @@
       "library/std/tool/mod.es": "blake3:fbb5194b035830ab1ca1d2684608eeaddeb4b45de081283e11e9989a7ef91efa"
     }
   },
-  "manifest_sha256": "9836a1437aafed1259833355b8f1458f47140118b5cbda25e6941b5d468c5ce2",
+  "manifest_sha256": "833d7739d4dead4243928b478dbe5009f85f5af9ab79c1ec268a7a0094229b05",
   "source": {
     "pins": {
       "cli": {
         "repository": "etas",
-        "revision": "db2217be8416b93f4b260ac05548bd39bbbf68ca",
-        "tree": "286b309008ea2afb414a14c942ab2d6addc21e9b"
+        "revision": "2dce10fbc517a4cf85301b31b7474b94b2100015",
+        "tree": "4413b367c3b8878cfa606e1dd54c6fcf0cdf6d28"
       },
       "core": {
         "repository": "etas-core",
@@ -445,16 +445,16 @@
       },
       "frontend": {
         "repository": "etas-frontend",
-        "revision": "3088b4b6e776c90b1d7798504124a2f0d359537a",
-        "tree": "0fe3c8abe2cfefc7f9bb41c2a4b6eadeb7014909"
+        "revision": "9b6fa4be8cd9f93657d6efc2c7003fe48e40d5e1",
+        "tree": "a6dc45b9bf1ce47c94d5e190adb6fafadb613967"
       },
       "interpreter": {
         "repository": "etas-interpreter",
-        "revision": "50c0626982d44094f8169bc8d03a1d3bde8a9cd7",
-        "tree": "31c58bf9ca3cf31b53df6ecfd610064c2fca9fe3"
+        "revision": "53ae643931c063c851098d0afbe26af8145e3aee",
+        "tree": "6fd313ea716a7d2b3e9b0a4ec6e492947000dca3"
       }
     },
-    "lock_sha256": "b15c1834eec4d3be6025214e4cafe5df4f79934b6193e6d186be2e676dd85cc1",
+    "lock_sha256": "06bfea24a292c3070fdb84480f6db8d9872f74cfa21984fbe5d5fdc62091e5ec",
     "rustc": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: aarch64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2",
     "cargo": "cargo 1.95.0 (f2d3ce0bd 2026-03-21)",
     "source_overrides": [],
@@ -462,7 +462,7 @@
   },
   "resources": {
     "memory.max": "10737418240\n",
-    "memory.peak": "8677027840\n",
+    "memory.peak": "8389124096\n",
     "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
     "cpu.max": "800000 100000\n",
     "pids.max": "256\n"

@@ -15,7 +15,7 @@ The run’s `compile.profile.json` reports `compile.artifact_hit` and time spent
 `frontend.check` when diagnosing a slow launch.
 
 Images, compiler caches and the SDK's local trust receipts live in
-`${XDG_CACHE_HOME:-~/.cache}/nomo/etas-0.30.0`. Set `NOMO_APPLICATION_CACHE_DIR`
+`${XDG_CACHE_HOME:-~/.cache}/nomo/etas-0.30.1`. Set `NOMO_APPLICATION_CACHE_DIR`
 to relocate this directory; `NOMO_GUI_CACHE_DIR` remains accepted. Runtime model
 credentials, project bindings and approval settings are supplied to `exec`,
 separately from the image. Conversation state stays in its existing directory.
@@ -492,9 +492,9 @@ wakes on input or a publication. `std.resource.scope` owns terminal cleanup, and
 settle local work before exit. Old conversation and tool PTY schema identities
 remain unchanged.
 
-The entry uses official **Etas 0.30.0 / std 0.14.0**. Exact SDK provenance is in
+The entry uses official **Etas 0.30.1 / std 0.14.0**. Exact SDK provenance is in
 [sdk.json](sdk.json). The installed binary is
-`/home/nomo/.cargo/etas-0300-release/install/bin/etas`.
+`/home/nomo/.cargo/etas-0301-release/install/bin/etas`.
 `gui/run` and `scripts/nomo` launch and configure it. Credentials remain in the
 Host environment, outside Etas values and argv. Each launch produces one native
 trace. Requests to models on the authorized list share that Host trace. Opening
