@@ -10,7 +10,6 @@ import nomo.application.conversation.ports.ConversationCatalog;
 import nomo.application.conversation.ports.ConversationReader;
 import nomo.application.conversation.ports.ConversationWriter;
 import nomo.adapters.tui.core.ports.Dashboard;
-import nomo.adapters.tui.demo.DemoWorkbench;
 import nomo.adapters.tui.core.ports.Draft;
 import nomo.adapters.tui.core.ports.DraftRepository;
 import nomo.adapters.tui.core.ports.Event;
@@ -273,11 +272,35 @@ public flow launch<R ~ ConversationCatalog + ConversationReader + ConversationWr
     }
 }
 
-public flow run_demo(args: Array<string>) -> i32 {
+public flow run_demo(args: Array<string>) -> i32 ![
+    Command,
+    Async,
+    Clock,
+    Error<std.command.PtyError>,
+    Error<std.runtime.time.TimeError>,
+    Error<std.resource.ResourceError>,
+    Agentic,
+    Memory,
+    Console,
+    Fs.read<ProjectRoot>,
+    Fs.list<ProjectRoot>,
+    Fs.stat<ProjectRoot>,
+    Fs.atomic_replace<ProjectRoot>,
+    Fs.atomic_replace<LaunchRoot>,
+    Error<StorageError>,
+    Error<MemoryConflict>,
+    Error<std.fs.IOError>,
+    Error<std.fs.ReadLimitError>,
+    Error<std.io.IOError>,
+    Error<IndexError>,
+    Error<BudgetExceeded>,
+    std.effects.Clipboard.write_text, Terminal.open, Terminal.close, Terminal.size, Terminal.read_event, Terminal.write, Terminal.flush,
+    Error<std.terminal.TerminalError>
+] {
     let config = match nomo.adapters.tui.demo.options(args) { Ok(value) => value, Err(message) => { println(message); return 2; } };
     if config.help || !config.demo { nomo.adapters.tui.demo.usage(); return 0; }
     if config.export_frames { return nomo.adapters.tui.demo.main(args); }
-    let fixture = DemoWorkbench.new();
+    let fixture = nomo.adapters.tui.demo.workbench();
     let worker = nomo.adapters.tui.demo.DemoRuntime { fixture };
     return match nomo.adapters.tui.entry.run("reading-room", ["--gui-model", "sample-model", "--gui-service", "demo", "--gui-default-model", "sample-model"],
         worker, fixture, fixture, fixture, None(), false, Some(nomo.adapters.tui.demo.example()),

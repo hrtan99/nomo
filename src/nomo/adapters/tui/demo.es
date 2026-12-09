@@ -326,15 +326,17 @@ public flow render(desk: Desk, dashboard: Dashboard, size: nomo.adapters.tui.ren
 }
 
 public agent DemoWorkbench = { drafts: Map<string, Draft>, queues: Map<string, Array<string>>, models: Map<string, string>, desks: Map<string, Desk>, chosen: Map<string, string>, workspaces: Map<string, string>, opened: string };
+
+public flow workbench() -> DemoWorkbench {
+    let books = workspace("reading-room");
+    let notes = workspace("field-notes");
+    let desks = books.sessions.extend(notes.sessions).iter().fold(Map.new(), (saved: Map<string, Desk>, item: Choice) => saved.insert(item.id,
+        conversation(if item.id == "notes-1" { notes } else { books }, item)));
+    let workspaces = desks.keys().iter().fold(Map.new(), (saved: Map<string, string>, id: string) => saved.insert(id, if id == "notes-1" { "field-notes" } else { "reading-room" }));
+    return DemoWorkbench { drafts = Map.new(), queues = Map.new(), models = Map.new(), desks, chosen = Map.new(), workspaces, opened = "reading-room" };
+}
+
 impl DemoWorkbench {
-    public flow new() -> DemoWorkbench {
-        let books = workspace("reading-room");
-        let notes = workspace("field-notes");
-        let desks = books.sessions.extend(notes.sessions).iter().fold(Map.new(), (saved: Map<string, Desk>, item: Choice) => saved.insert(item.id,
-            conversation(if item.id == "notes-1" { notes } else { books }, item)));
-        let workspaces = desks.keys().iter().fold(Map.new(), (saved: Map<string, string>, id: string) => saved.insert(id, if id == "notes-1" { "field-notes" } else { "reading-room" }));
-        return DemoWorkbench { drafts = Map.new(), queues = Map.new(), models = Map.new(), desks, chosen = Map.new(), workspaces, opened = "reading-room" };
-    }
     public flow saved(self, id: string) -> nomo.domain.conversation.SavedSession {
         let desk = self.desks.get(id).unwrap();
         return nomo.domain.conversation.SavedSession { id, workspace = self.workspaces.get(id).unwrap(), title = desk.title,

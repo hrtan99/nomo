@@ -274,7 +274,7 @@ impl TranscriptCache {
     // Opening is read-only until the worker publishes the authoritative snapshot.
     public flow opening(self, desk: Desk, id: string) -> Desk {
         let title = desk.sessions.iter().find(item => item.id == id).map(item => item.title).unwrap_or(id);
-        return desk { session = id, title, turns = self.turns, pending = "", earlier = 0, tool_before = -1, graph_node = "nomo", unresolved = [] };
+        return desk { session = id, title, turns = self.turns, pending = "", earlier = 0, tool_before = -1, unresolved = [] };
     }
 
     public flow prepend(self, turns: Array<Turn>, added: usize) -> TranscriptCache {

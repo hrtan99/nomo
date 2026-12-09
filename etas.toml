@@ -1014,7 +1014,10 @@ allow = ["open", "close", "size", "read_event", "write", "flush"]
 
 [runtime.profiles.nomo-tui-preview.policy]
 mode = "local-static"
-rules = ["console=allow", "terminal=allow", "clipboard=allow"]
+rules = ["console=allow", "terminal=allow", "clipboard=allow", "clock=allow"]
+
+[runtime.profiles.nomo-tui-preview.clock]
+allow = ["now", "monotonic", "sleep"]
 
 [runtime.profiles.nomo-tui-preview.clipboard]
 allow = ["write_text"]
