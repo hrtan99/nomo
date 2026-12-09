@@ -5,7 +5,7 @@ umask 077
 
 application_flow="$2"
 shift 2
-application_cli=/home/nomo/.cargo/etas-0301-release/install/bin/etas
+application_cli=/home/nomo/.cargo/etas-0303-release/install/bin/etas
 application_cache=/native-code-cache
 application_image="$application_cache/artifacts/$application_flow.artifact"
 application_diagnostics="${NOMO_NATIVE_EVIDENCE:-$application_cache/profiles/$application_flow}"

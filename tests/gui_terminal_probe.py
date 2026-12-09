@@ -11,7 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import base64, fcntl, json, os, pty, re, select, signal, struct, subprocess, sys, termios, threading, time, tempfile
 
 OUT = Path('/proof')
-CLI = '/home/nomo/.cargo/etas-0301-release/install/bin/etas'
+CLI = '/home/nomo/.cargo/etas-0303-release/install/bin/etas'
 SOURCE_CLI = '/home/nomo/.cargo/etas-0264-release/install/bin/etas'
 STAGES = {}
 PROMPT = '\n'.join(['请只回复测试确认。', *[f'    line_{i} = {i}' for i in range(12)], '\t# 鹈鹕 café', '不要修改文件。'])

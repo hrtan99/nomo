@@ -51,7 +51,7 @@ def main():
                 'reader.es': 'nomo/adapters/storage/tui.es',
             }.items():
                 shutil.copy(HERE / filename, package / 'src' / destination)
-            subprocess.run(['/home/nomo/.cargo/etas-0301-release/install/bin/etas', '--no-config', 'run', package,
+            subprocess.run(['/home/nomo/.cargo/etas-0303-release/install/bin/etas', '--no-config', 'run', package,
                             '--flow', 'migrate', '--profile', 'upgrade', '--allow-effects'],
                            cwd=package, env={'HOME': name, 'PATH': os.defpath}, check=True)
         if pending():
