@@ -3,6 +3,28 @@
 set -euo pipefail
 umask 077
 
+if [[ "${1:-}" == --prepare ]]; then
+    application_flow="$2"
+    application_cache="$3"
+    application_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
+    mkdir -p -- "$application_cache"
+    application_cache="$(cd -- "$application_cache" && pwd -P)"
+    exec docker run --rm --init --network none --read-only \
+        --cpus 8 --memory 8g --memory-swap 8g --pids-limit 256 \
+        --user "$(id -u):$(id -g)" --group-add 10001 \
+        --cap-drop ALL --security-opt no-new-privileges:true \
+        --tmpfs /tmp:rw,nosuid,nodev,noexec,size=512m,mode=1777 \
+        --tmpfs "/workspace/.etas:rw,nosuid,nodev,noexec,size=16m,uid=$(id -u),gid=$(id -g),mode=0700" \
+        --mount "type=bind,source=$application_root,target=/workspace,readonly" \
+        --mount "type=bind,source=$application_cache,target=/native-code-cache" \
+        --mount type=volume,source=nomo-cargo-0230-20261126-f904fa0,target=/home/nomo/.cargo,readonly \
+        -e NOMO_GUI_COMPILE_CACHE="${NOMO_GUI_COMPILE_CACHE:-off}" -w /workspace \
+        nomo-dev:ubuntu-26.04-arm64 \
+        /bin/bash /workspace/scripts/nomo-application --compile-only --flow "$application_flow"
+fi
+
+application_compile_only=false
+if [[ "${1:-}" == --compile-only ]]; then application_compile_only=true; shift; fi
 application_flow="$2"
 shift 2
 application_cli=/home/nomo/.cargo/etas-0303-release/install/bin/etas
@@ -22,7 +44,7 @@ fi
 # Runtime arguments, project contents and credentials do not enter this build.
 # Image reuse handles warm starts; frontend cache defaults off for frontend #109.
 # Return short-lived compiler allocations to Linux between frontend passes.
-# Keep these glibc settings local to compilation in the 4 GiB runtime container.
+# Keep these glibc settings local to compilation.
 MALLOC_ARENA_MAX=2 MALLOC_TRIM_THRESHOLD_=131072 MALLOC_MMAP_THRESHOLD_=131072 \
 "$application_cli" --no-config \
     --cache "${NOMO_GUI_COMPILE_CACHE:-off}" --cache-root "$application_cache/compiler" \
@@ -33,6 +55,11 @@ MALLOC_ARENA_MAX=2 MALLOC_TRIM_THRESHOLD_=131072 MALLOC_MMAP_THRESHOLD_=131072 \
         cat "$application_diagnostics/compile.log" >&2
         exit "$application_status"
     }
+
+if [[ "$application_compile_only" == true ]]; then
+    cp /sys/fs/cgroup/memory.peak "$application_diagnostics/compile.memory.peak"
+    exit 0
+fi
 
 if [[ "$application_flow" == native_project || "$application_flow" == native_tui ]]; then
     python3 /workspace/migrations/prompt-store/upgrade.py > "$application_diagnostics/prompt-upgrade.log" 2>&1 || {

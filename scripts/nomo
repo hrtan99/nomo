@@ -120,6 +120,9 @@ export NOMO_NATIVE_UID="$(id -u)" NOMO_NATIVE_GID="$(id -g)"
 task_cache="${NOMO_APPLICATION_CACHE_DIR:-${NOMO_GUI_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/nomo/etas-0.30.3}}"
 mkdir -p -- "$task_cache"
 export NOMO_APPLICATION_CACHE_DIR="$(cd -- "$task_cache" && pwd -P)"
+task_flow=native_project
+if [[ "$task_gui" == true ]]; then task_flow=native_tui; fi
+"$task_root/scripts/nomo-application" --prepare "$task_flow" "$NOMO_APPLICATION_CACHE_DIR"
 task_service="${NOMO_MODEL_BASE_URL:-https://api.minimax.cn/v1}"
 task_submit_from=""
 task_default_model="${NOMO_MODEL_NAME:-}"
