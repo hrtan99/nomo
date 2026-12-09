@@ -85,7 +85,7 @@ public flow run(argv: Array<string>) -> i32 ![
     let projection = Some(nomo.adapters.codec.rolling_context());
     let history = NativeHistory { control = None(), reply };
     let application = ApplicationEntry { host, tool_rounds, reply, projection };
-    let (arguments, settings) = nomo.adapters.tui.entry.split_launch(options);
+    let (arguments, _) = nomo.adapters.tui.entry.split_launch(options);
     return launch(options, history, NativeAttempts { host, control = None() },
         nomo.adapters.filesystem.workspace.ProjectFiles {}, nomo.adapters.model.summary.NativeTitleModel {},
         nomo.adapters.cli.input.options_parse(arguments).check, application,

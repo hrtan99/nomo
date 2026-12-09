@@ -364,6 +364,10 @@ impl Selection {
         return !self.native && self.pointer.anchor == None();
     }
 
+    public flow holds_frame(self) -> bool {
+        return self.native || self.pointer.dragging();
+    }
+
     // Like xterm.js, releasing the mouse ends tracking but keeps the selection.
     public flow input(self, event: TerminalEvent, following: Option<TerminalEvent>,
         size: Size, screen: Screen, draft: Option<DraftSurface> = None()) -> SelectionInput {

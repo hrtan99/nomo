@@ -30,7 +30,7 @@ public agent Mailbox = {
     events: Array<Event>, requests: Array<PendingCommand>, answers: Array<string>,
     handoff: bool, file_review: Option<FilePreview>, acknowledged: bool, control: TurnControl, turns: Array<TurnControl>,
     next_ticket: usize, collecting: Option<TerminalReply>, replies: Array<TerminalReply>, available: Array<Signal>,
-    resident: bool, parked_worker: bool,
+    resident: bool, parked_worker: bool, waiting_for_command: bool,
     streams: Array<StreamBatch>, title_started: bool, title_running: bool,
     refresh_requested: usize, refresh_started: usize, refresh_completed: usize,
 };
@@ -38,7 +38,7 @@ public agent Mailbox = {
 public flow open(ui: Signal) -> Mailbox {
     let commands = ui.another();
     return Mailbox { ui, commands, answered = ui.another(), ack = ui.another(), events = [], requests = [], answers = [], handoff = false, file_review = None(), acknowledged = false,
-            turns = [], next_ticket = 0, collecting = None(), replies = [], available = [], resident = true, parked_worker = false, streams = [], title_started = false, title_running = false,
+            turns = [], next_ticket = 0, collecting = None(), replies = [], available = [], resident = true, parked_worker = false, waiting_for_command = false, streams = [], title_started = false, title_running = false,
             refresh_requested = 0, refresh_started = 0, refresh_completed = 0,
             control = nomo.application.conversation.ports.new_control(new_turn_group(Some(nomo.application.conversation.ports.ConversationUpdates { history = commands, display = ui })), "") };
 }
@@ -56,6 +56,7 @@ impl Mailbox {
         };
         self.next_ticket = self.next_ticket + 1;
         let ticket = TerminalTicket { id = self.next_ticket, done };
+        self.waiting_for_command = false;
         self.requests = self.requests.push(PendingCommand { command = Request.Terminal(operation), ticket = Some(ticket) });
         return ticket;
     }
@@ -167,7 +168,9 @@ impl Mailbox {
         return self.take_text();
     }
     public flow drain(var self) -> Array<Event> {
-        let values = if self.streams.is_empty() { self.events } else { self.events.extend(self.take_text()) };
+        let waiting = self.waiting_for_command;
+        let queued = if self.streams.is_empty() { self.events } else { self.events.extend(self.take_text()) };
+        let values = queued.retain(event => event != Event.Ready || waiting);
         self.events = [];
         let replies = self.control.peers().take_replies();
         if replies.is_empty() { return values; }
@@ -175,6 +178,7 @@ impl Mailbox {
     }
 
     public flow queue_command(var self, request: Request) -> unit {
+        self.waiting_for_command = false;
         self.requests = self.requests.push(PendingCommand { command = request, ticket = None() });
     }
     public flow queue_answer(var self, text: string) -> unit { self.answers = self.answers.push(text); }
@@ -199,6 +203,7 @@ impl Mailbox {
     }
 
     public flow take_request(var self) -> Option<Request> {
+        self.waiting_for_command = false;
         match self.requests.get(0) {
             Some(entry) => {
                 self.requests = self.requests.iter().skip(1).collect();
@@ -214,6 +219,7 @@ impl Mailbox {
                     self.control.peers().acknowledge_changes();
                     if !self.turns.is_empty() { self.refresh_started = self.refresh_requested; return Some(Request.Empty); }
                 }
+                self.waiting_for_command = true;
                 return None();
             },
         }
@@ -271,11 +277,14 @@ public flow acknowledge(channel: Mailbox, paused: bool) -> unit {
 
 public flow next_request(channel: Mailbox) -> Option<Request> {
     match channel.complete_pty() { Some(done) => done.notify(), None() => () }
-    publish(channel, Event.Ready);
+    var announced = false;
     while true {
         match channel.take_request() {
             Some(value) => { return Some(value); },
-            None() => if channel.pause_worker() { return None(); } else { channel.command_signal().wait(); },
+            None() => {
+                if !announced { publish(channel, Event.Ready); announced = true; }
+                if channel.pause_worker() { return None(); } else { channel.command_signal().wait(); }
+            },
         }
     }
     return None();

@@ -435,8 +435,7 @@ public flow idle_session(session: Session) -> bool {
 }
 
 public type WorkerBatch = { deck: SessionDeck, titles: Map<string, string>, focus: Option<usize>, changed: bool, refresh_selection: bool };
-impl SessionWorkers {
-    public flow collect<S ~ MessageOutbox>(self, deck: SessionDeck, titles: Map<string, string>, store: S, launch: WorkerTask<unit>) -> WorkerBatch ![nomo.adapters.tui.core.ports.WorkbenchOperations, nomo.adapters.tui.core.ports.CommandParsing,
+public flow collect<S ~ MessageOutbox>(workers: SessionWorkers, deck: SessionDeck, titles: Map<string, string>, store: S, launch: WorkerTask<unit>) -> WorkerBatch ![nomo.adapters.tui.core.ports.WorkbenchOperations, nomo.adapters.tui.core.ports.CommandParsing,
     Command,
     Async,
     Clock,
@@ -459,39 +458,38 @@ impl SessionWorkers {
     Error<IndexError>,
     Error<BudgetExceeded>
 ] {
-        let state = deck.current;
-        var batch = WorkerBatch { deck, titles, focus = None(), changed = false, refresh_selection = false };
-        var watching: Array<Session> = [];
-        for other in deck.background {
-            let channel = self.lookup(other.endpoint);
-            if other.sendable == 0 && other.input == InputMode.Prompt && other.loading_before == None() && !other.loading_tools && channel.idle() {
-                let retained = batch.deck.retain(other);
-                for old in batch.deck.recent {
-                    if !retained.recent.iter().any(item => item.endpoint == old.endpoint) { self.release(old.endpoint); }
-                }
-                batch = batch { deck = retained };
-                continue;
+    let state = deck.current;
+    var batch = WorkerBatch { deck, titles, focus = None(), changed = false, refresh_selection = false };
+    var watching: Array<Session> = [];
+    for other in deck.background {
+        let channel = workers.lookup(other.endpoint);
+        if other.sendable == 0 && other.input == InputMode.Prompt && other.loading_before == None() && !other.loading_tools && channel.idle() {
+            let retained = batch.deck.retain(other);
+            for old in batch.deck.recent {
+                if !retained.recent.iter().any(item => item.endpoint == old.endpoint) { workers.release(old.endpoint); }
             }
-            start_pending(channel, launch);
-            let updates = channel.drain();
-            let titles = updated_titles(batch.titles, updates);
-            if batch.titles != titles { batch = batch { titles, deck = batch.deck { current = with_titles(batch.deck.current, titles) }, changed = true }; }
-            let observed = observe_delivery(channel, other, updates);
-            var updated = deliver_events(observed, updates, titles);
-            if updated.sendable > 0 && updated.input == InputMode.Prompt && updated.desk.models.iter().any(model => model == updated.desk.model) && updated.desk.unresolved.is_empty() {
-                let (sent, request) = dequeue(updated);
-                updated = sent;
-                store.save_queue(updated.desk.session, updated.desk.queued);
-                match request { Some(value) => submit(updated, value), None() => () }
-            }
-            if state.desk.session != "" && updates.iter().any(event => match event { Event.Workspace(frame) => frame.reset, _ => false }) {
-                batch = batch { refresh_selection = true };
-            }
-            if batch.focus == None() && (channel.needs_terminal() || updated.input == InputMode.Reply) { batch = batch { focus = Some(watching.len()) }; }
-            watching = watching.push(updated);
+            batch = batch { deck = retained };
+            continue;
         }
-        return batch { deck = batch.deck { background = watching } };
+        start_pending(channel, launch);
+        let updates = channel.drain();
+        let titles = updated_titles(batch.titles, updates);
+        if batch.titles != titles { batch = batch { titles, deck = batch.deck { current = with_titles(batch.deck.current, titles) }, changed = true }; }
+        let observed = observe_delivery(channel, other, updates);
+        var updated = deliver_events(observed, updates, titles);
+        if updated.sendable > 0 && updated.input == InputMode.Prompt && updated.desk.models.iter().any(model => model == updated.desk.model) && updated.desk.unresolved.is_empty() {
+            let (sent, request) = dequeue(updated);
+            updated = sent;
+            store.save_queue(updated.desk.session, updated.desk.queued);
+            match request { Some(value) => submit(updated, value), None() => () }
+        }
+        if state.desk.session != "" && updates.iter().any(event => match event { Event.Workspace(frame) => frame.reset, _ => false }) {
+            batch = batch { refresh_selection = true };
+        }
+        if batch.focus == None() && (channel.needs_terminal() || updated.input == InputMode.Reply) { batch = batch { focus = Some(watching.len()) }; }
+        watching = watching.push(updated);
     }
+    return batch { deck = batch.deck { background = watching } };
 }
 
 public agent AgentScenes = { busy: bool, saved: Array<SavedScene> };

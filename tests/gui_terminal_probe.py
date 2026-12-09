@@ -2490,6 +2490,9 @@ def drag():
         first_row = user_row - 32
         wide_row = first_row + 1
         ui.wait(line)
+        # Wait for the saved body, not its first incremental preview, before
+        # measuring a drag against the final transcript row coordinates.
+        ui.wait('◆  Nomo')
         first, _ = measured(f'\x1b[<0;31;{first_row}M\x1b[<32;32;{first_row}M', 'Dr\x1b[0m')
         last = 30 + len(line)
         sweep = b''.join(f'\x1b[<32;{x};{first_row}M'.encode() for x in range(33, last + 1))

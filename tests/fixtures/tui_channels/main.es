@@ -16,7 +16,7 @@ flow main(args: Array<string>) -> i32 ![std.task.Async, Console, Error<std.io.IO
         let received = std.task.await(commands);
         if received != [Command.Read("one"), Command.Read("two"), Command.Read("three")] { abort("command ordering changed"); }
         std.io.println("PASS background commands preserve order with coalesced channel wakeups");
-        channel.drain();
+        if channel.drain().iter().any(event => event == Event.Ready) { abort("queued commands were reported as ready for input"); }
         let response = std.task.start(() => mailbox.next_answer(channel));
         var asking = false;
         while !asking {

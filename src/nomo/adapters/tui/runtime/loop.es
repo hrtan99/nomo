@@ -178,6 +178,7 @@ public flow interact<R ~ ConversationReader + TranscriptReader + ConversationCat
     var warmed: Option<GraphKey> = None();
     var deferred_redraw = false;
     var idle_input = true;
+    var deferred_input: Option<TerminalEvent> = None();
     var after_open: Option<SessionStart> = None();
     var titles: Map<string, string> = Map.new();
     while !frame_limit.map(limit => tick >= limit).unwrap_or(false) {
@@ -189,7 +190,7 @@ public flow interact<R ~ ConversationReader + TranscriptReader + ConversationCat
         deferred_redraw = false;
         // Only the terminal owner can acknowledge an approval. If a background
         // worker needs input, restore its conversation before lending the TTY.
-        let delivery = workers.collect(deck, titles, store, launch);
+        let delivery = nomo.adapters.tui.runtime.workers.collect(workers, deck, titles, store, launch);
         deck = delivery.deck;
         titles = delivery.titles;
         redraw = redraw || delivery.changed;
@@ -365,27 +366,32 @@ public flow interact<R ~ ConversationReader + TranscriptReader + ConversationCat
         let graph_motion = deck.current.desk.pane == Pane.Graph && deck.current.desk.picker == Picker.Closed
             && presenter.scene().map(value => value.animated()).unwrap_or(false);
         // A worker can publish while the preceding frame is being prepared.
-        let animating = motion_enabled && focused && deck.current.desk.picker == Picker.Closed
+        let held_frame = selection.holds_frame();
+        let animating = !held_frame && motion_enabled && focused && deck.current.desk.picker == Picker.Closed
             && (frame_limit != None() || graph_motion || deck.current.input == InputMode.Running || deck.current.input == InputMode.Starting || deck.current.other_busy);
-        let immediate = execution_changed || redraw || continue_scroll || clipboard.busy() || !incoming.is_empty()
+        let immediate = !held_frame && (execution_changed || redraw || continue_scroll || clipboard.busy() || !incoming.is_empty()
             || (continue_layout && !presenter.chat_cache.waiting()) || endpoint(deck.current).updates_ready()
-            || deck.background.iter().any(other => endpoint(other).updates_ready());
+            || deck.background.iter().any(other => endpoint(other).updates_ready()));
         var event: Option<TerminalEvent> = None();
         if after_paint == None() && deck.current.restart == None() {
-            match nomo.adapters.tui.runtime.workers.request_input(reader, !immediate) {
-                InputSlot.Ready(key) => { event = Some(key); },
-                InputSlot.Idle => { event = std.terminal.read_event(terminal, Some(Duration.from_millis(0))); },
-                InputSlot.Pending => if !immediate {
-                    if animating {
-                        let interval = if deck.current.desk.pane == Pane.Graph { 80 } else { 160 };
-                        let elapsed_ms = monotonic().since(last_motion).unwrap().millis;
-                        if elapsed_ms < interval {
-                            let delay = Duration.from_millis(interval - elapsed_ms);
-                            std.task.race<unit, std.runtime.time.TimeError>([() => ui.wait(), () => sleep(delay)]);
-                        }
-                    } else { ui.wait(); }
-                    event = reader.take();
-                } else { () },
+            event = deferred_input;
+            deferred_input = None();
+            if event == None() {
+                match nomo.adapters.tui.runtime.workers.request_input(reader, !immediate) {
+                    InputSlot.Ready(key) => { event = Some(key); },
+                    InputSlot.Idle => { event = std.terminal.read_event(terminal, Some(Duration.from_millis(0))); },
+                    InputSlot.Pending => if !immediate {
+                        if animating {
+                            let interval = if deck.current.desk.pane == Pane.Graph { 80 } else { 160 };
+                            let elapsed_ms = monotonic().since(last_motion).unwrap().millis;
+                            if elapsed_ms < interval {
+                                let delay = Duration.from_millis(interval - elapsed_ms);
+                                std.task.race<unit, std.runtime.time.TimeError>([() => ui.wait(), () => sleep(delay)]);
+                            }
+                        } else { ui.wait(); }
+                        event = reader.take();
+                    } else { () },
+                }
             }
         }
         if deck.current.input == InputMode.Running && deck.current.desk.pane == Pane.Chat && deck.current.desk.picker == Picker.Closed {
@@ -412,6 +418,17 @@ public flow interact<R ~ ConversationReader + TranscriptReader + ConversationCat
         var input_count: usize = 0;
         while event != None() {
             var current = event.unwrap();
+            // A preceding edit in this batch has not committed its input map.
+            // Paint that revision before a press can start a draft selection.
+            let draft_press = match current {
+                TerminalEvent.Mouse(mouse) => mouse.kind == std.terminal.MouseKind.Down && mouse.button == Some(std.terminal.MouseButton.Left),
+                _ => false,
+            };
+            if draft_press && selection.accepts_scroll() && deck.current.desk.picker == Picker.Closed && deck.current.desk.pane == Pane.Chat
+                && (measured != deck.current.draft || measured_size != size) {
+                deferred_input = Some(current);
+                break;
+            }
             if trace_ui {
                 let stage = match current {
                     TerminalEvent.Mouse(mouse) => match nomo.adapters.tui.runtime.ports.wheel(mouse.kind) {
@@ -772,7 +789,8 @@ public flow interact<R ~ ConversationReader + TranscriptReader + ConversationCat
             redraw = true;
         }
         idle_input = input_count == 0;
-        if input_count < batch_limit { scrolling = false; }
+        // A notification without input does not end an in-flight motion burst.
+        if input_count > 0 && input_count < batch_limit { scrolling = false; }
         let (after_input, held, selection_patch) = selection.finish_input();
         if !selection_patch.is_empty() { std.terminal.write(terminal, selection_patch); std.terminal.flush(terminal); }
         selection = after_input;
