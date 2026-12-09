@@ -1,5 +1,7 @@
 module nomo.main;
 
+import nomo.adapters.tui.entry;
+
 import nomo.adapters.cli.chains;
 import nomo.adapters.cli.chat;
 import nomo.adapters.cli.checkpoints;
@@ -12,7 +14,6 @@ import nomo.adapters.cli.model;
 import nomo.adapters.cli.state;
 import nomo.adapters.cli.terminal;
 import nomo.adapters.cli.work;
-import nomo.adapters.tui.demo;
 import nomo.bootstrap.harness as bootstrap_harness;
 import nomo.bootstrap.main;
 import nomo.bootstrap.tui;
@@ -387,9 +388,9 @@ flow history_followup_check(args: Array<string>) -> i32 {
 }
 
 flow tui_demo(args: Array<string>) -> i32 {
-    return completed(nomo.adapters.tui.demo.interactive(args), "Nomo TUI demo stopped");
+    return completed(nomo.adapters.tui.entry.run_demo(args), "Nomo TUI demo stopped");
 }
 
 flow tui_preview(args: Array<string>) -> i32 {
-    return completed(nomo.adapters.tui.demo.main(args), "Nomo TUI preview stopped");
+    return completed(nomo.adapters.tui.entry.preview(args), "Nomo TUI preview stopped");
 }

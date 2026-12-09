@@ -1,27 +1,29 @@
-module nomo.adapters.tui.markdown;
+module nomo.adapters.tui.render.markdown;
 
-import nomo.adapters.tui.theme.Palette;
-import nomo.adapters.tui.markdown_table as table;
-import std.text.{TextBuilder, get_byte_slice};
+import nomo.adapters.tui.render.theme.Palette;
+import std.text.TextBuilder;
+import std.text.get_byte_slice;
+import nomo.adapters.tui.render.markdown_table as table;
 
-// Paragraph offsets and fence state survive backwards paging. Inline formatting
-// is projected only for the paragraphs entering the viewport.
 public enum Block { Prose, QuoteContinuation, Verbatim, Opening, Closing, Inline, Table(table.RowKind, Array<table.Column>) }
-public enum Ink { Body, Heading, Quote, Marker, Strong, Emphasis, Code, Link, Fence }
-public type Entry = { at: usize, block: Block, controls: bool };
-type Fence = { byte: u8, count: usize };
 
-flow byte_at(input: bytes, at: usize) -> u8 {
+public enum Ink { Body, Heading, Quote, Marker, Strong, Emphasis, Code, Link, Fence }
+
+public type Entry = { at: usize, block: Block, controls: bool };
+
+public type Fence = { byte: u8, count: usize };
+
+public flow byte_at(input: bytes, at: usize) -> u8 {
     return input.get(at).unwrap_or(0);
 }
 
-flow repeat_end(input: bytes, at: usize, byte: u8, stop: usize) -> usize ![Error<std.runtime.error.IndexError>] {
+public flow repeat_end(input: bytes, at: usize, byte: u8, stop: usize) -> usize ![Error<std.runtime.error.IndexError>] {
     var end = at;
     while end < stop && input[end] == byte { end = end + 1; }
     return end;
 }
 
-flow fence_line(input: bytes, at: usize, end: usize, open: Option<Fence>) -> (Block, Option<Fence>) {
+public flow fence_line(input: bytes, at: usize, end: usize, open: Option<Fence>) -> (Block, Option<Fence>) {
     let normal = if open == None() { Block.Prose } else { Block.Verbatim };
     var i = at;
     while i < end && i - at < 3 && byte_at(input, i) == 32 { i = i + 1; }
@@ -47,7 +49,8 @@ flow fence_line(input: bytes, at: usize, end: usize, open: Option<Fence>) -> (Bl
 
 // A paragraph inside a quote may continue on the next source line without
 // repeating the marker. Keep this bit at the start of the unfinished line.
-flow quote_prefix(input: bytes, start: usize, end: usize) -> usize {
+
+public flow quote_prefix(input: bytes, start: usize, end: usize) -> usize {
     var at = start;
     while at < end && at - start < 3 && byte_at(input, at) == 32 { at = at + 1; }
     if at == end || byte_at(input, at) != 62 { return 0; }
@@ -56,7 +59,7 @@ flow quote_prefix(input: bytes, start: usize, end: usize) -> usize {
     return at - start;
 }
 
-flow quote_line(input: bytes, start: usize, stop: usize, block: Block, previous: bool) -> (Block, bool) {
+public flow quote_line(input: bytes, start: usize, stop: usize, block: Block, previous: bool) -> (Block, bool) {
     if block != Block.Prose { return (block, false); }
     let end = if stop > start && byte_at(input, stop - 1) == 13 { stop - 1 } else { stop };
     let prefix = quote_prefix(input, start, end);
@@ -72,8 +75,9 @@ flow quote_line(input: bytes, start: usize, stop: usize, block: Block, previous:
 
 public type Indexer = {
     offset: usize, start: usize, entries: Array<Entry>,
-    private flags: Array<usize>, private open: Option<Fence>, private quoted: bool, private controls: bool, private tables: bool, private pages: List<Array<Entry>>,
+    flags: Array<usize>, open: Option<Fence>, quoted: bool, controls: bool, tables: bool, pages: List<Array<Entry>>,
 };
+
 impl Indexer {
     public flow empty() -> Indexer { return Indexer { offset = 0, start = 0, flags = [], open = None(), quoted = false, controls = false, tables = false, pages = [], entries = [] }; }
 
@@ -158,7 +162,7 @@ impl Indexer {
         return index.scan(input, end)?.unwrap();
     }
 
-    flow scan(self, input: bytes, end: usize) -> Indexer ![Error<std.runtime.error.IndexError>] {
+    public flow scan(self, input: bytes, end: usize) -> Indexer ![Error<std.runtime.error.IndexError>] {
         var at = self.offset;
         var start = self.start;
         var open = self.open;
@@ -174,7 +178,7 @@ impl Indexer {
         while at < end {
             let block_end = std.math.min(end, at + 96);
             let mark = if self.flags.is_empty() { marked } else {
-                nomo.adapters.tui.text_layout.byte_weight(input, self.flags, at, block_end)
+                nomo.adapters.tui.render.text_layout.byte_weight(input, self.flags, at, block_end)
             };
             if mark < marked {
                 let next = byte_at(input, block_end);
@@ -225,7 +229,9 @@ impl Indexer {
 }
 // Recognize header + delimiter across index-page boundaries. Once a table
 // starts, its column measurements are shared by every row, including on resize.
-public type TableScan = { entries: Array<Entry>, next: usize, private active: Array<table.Column> };
+
+public type TableScan = { entries: Array<Entry>, next: usize, active: Array<table.Column> };
+
 impl TableScan {
     public flow advance(self, input: bytes) -> TableScan {
         var entries = self.entries;
@@ -273,7 +279,7 @@ impl TableScan {
     }
 }
 
-flow size_columns(input: bytes, cells: Array<table.Cell>, columns: Array<table.Column>) -> Array<table.Column> {
+public flow size_columns(input: bytes, cells: Array<table.Cell>, columns: Array<table.Column>) -> Array<table.Column> {
     var result = columns;
     for (i, cell) in cells.iter().take(columns.length).enumerate() {
         let n = cell.last - cell.first;
@@ -290,11 +296,15 @@ flow size_columns(input: bytes, cells: Array<table.Cell>, columns: Array<table.C
 
 // A piece maps displayed UTF-8 bytes to source UTF-8 bytes. The outer bounds
 // also own hidden punctuation, e.g. the target of a Markdown link.
+
 public type Piece = { text: string, at: usize, end: usize, first: usize, content: usize, last: usize, replaced: bool, ink: Ink };
+
 public type Line = { text: string, pieces: Array<Piece>, ink: Ink };
-type Writer = { text: TextBuilder, pieces: Array<Piece>, base: usize };
+
+public type Writer = { text: TextBuilder, pieces: Array<Piece>, base: usize };
+
 impl Writer {
-    flow add(var self, value: string, first: usize, content: usize, last: usize, ink: Ink, replaced: bool = false) -> unit {
+    public flow add(var self, value: string, first: usize, content: usize, last: usize, ink: Ink, replaced: bool = false) -> unit {
         if value == "" { return; }
         let at = self.base + self.text.len_bytes();
         var text = self.text;
@@ -303,19 +313,22 @@ impl Writer {
     }
 }
 
-flow slice(text: string, a: usize, b: usize) -> string {
+public flow slice(text: string, a: usize, b: usize) -> string {
     return if a == 0 && b == text.length { text } else { get_byte_slice(text, [a, b)).unwrap() };
 }
 
-flow word(byte: u8) -> bool {
+public flow word(byte: u8) -> bool {
     return (byte >= 48 && byte <= 57) || (byte >= 65 && byte <= 90) || (byte >= 97 && byte <= 122);
 }
 
 // Token positions are paired from the right once per paragraph. Unmatched
 // delimiters stay literal and never trigger repeated searches of the suffix.
-type Token = { at: usize, end: usize, key: string };
-type Page = { end: usize, tokens: Array<Token> };
-flow next_token(input: bytes, start: usize, end: usize, cursor: usize, limit: usize) -> Token ![Error<std.runtime.error.IndexError>] {
+
+public type Token = { at: usize, end: usize, key: string };
+
+public type Page = { end: usize, tokens: Array<Token> };
+
+public flow next_token(input: bytes, start: usize, end: usize, cursor: usize, limit: usize) -> Token ![Error<std.runtime.error.IndexError>] {
     var i = cursor;
     while i < limit {
         let byte = input[i];
@@ -352,7 +365,7 @@ flow next_token(input: bytes, start: usize, end: usize, cursor: usize, limit: us
     return Token { at = i, end = i, key = "" };
 }
 
-flow tokens(input: bytes, start: usize, end: usize, cursor: usize, limit: usize) -> Page ![Error<std.runtime.error.IndexError>] {
+public flow tokens(input: bytes, start: usize, end: usize, cursor: usize, limit: usize) -> Page ![Error<std.runtime.error.IndexError>] {
     var items: Array<Token> = [];
     var at = cursor;
     while true {
@@ -363,19 +376,20 @@ flow tokens(input: bytes, start: usize, end: usize, cursor: usize, limit: usize)
     }
 }
 
-type Pair = { content: usize, until: usize, end: usize, ink: Ink };
+public type Pair = { content: usize, until: usize, end: usize, ink: Ink };
 // Each result belongs to the token at the same index. Keep the few ordinary
 // closing delimiters in fixed slots; offset-keyed maps make long prose costly.
 
-type Pairing = {
+public type Pairing = {
     slots: Array<Option<Token>>, longer_code: Map<string, Token>, closing: Array<usize>,
     destination: Option<(usize, usize)>, label: Option<(Token, usize)>
 };
+
 impl Pairing {
-    flow empty() -> Pairing {
+    public flow empty() -> Pairing {
         return Pairing { slots = Array.repeat(5, None()), longer_code = Map.new(), closing = [], destination = None(), label = None() };
     }
-    flow page(self, items: Array<Token>, input: bytes) -> (Pairing, Array<Option<Pair>>) {
+    public flow page(self, items: Array<Token>, input: bytes) -> (Pairing, Array<Option<Pair>>) {
         var slots = self.slots;
         var longer_code = self.longer_code;
         var closing = self.closing;
@@ -425,8 +439,9 @@ impl Pairing {
 
 }
 
-type Lead = { start: usize, ink: Ink, writer: Writer };
-flow lead(raw: string, block: Block, input: bytes, end: usize) -> Result<Lead, Line> {
+public type Lead = { start: usize, ink: Ink, writer: Writer };
+
+public flow lead(raw: string, block: Block, input: bytes, end: usize) -> Result<Lead, Line> {
     var writer = Writer { text = TextBuilder.new(), pieces = [], base = 0 };
     var ink = Ink.Body;
     var start: usize = 0;
@@ -456,12 +471,12 @@ flow lead(raw: string, block: Block, input: bytes, end: usize) -> Result<Lead, L
     return Ok(Lead { start, ink, writer });
 }
 
-flow piece_text(raw: string, input: bytes, start: usize, end: usize) -> string {
+public flow piece_text(raw: string, input: bytes, start: usize, end: usize) -> string {
     return if start == end { "" } else if start == 0 && end == input.length { raw }
         else { std.codec.text.utf8_decode(input[start, end)?.unwrap(), std.codec.text.Strict).unwrap() };
 }
 
-flow emit(raw: string, input: bytes, page: Page, matched: Array<Option<Pair>>, initial: Writer, cursor: usize, ink: Ink) -> (Writer, usize) {
+public flow emit(raw: string, input: bytes, page: Page, matched: Array<Option<Pair>>, initial: Writer, cursor: usize, ink: Ink) -> (Writer, usize) {
     var writer = initial;
     var at = cursor;
     for (index, token) in page.tokens.iter().enumerate() {
@@ -487,8 +502,10 @@ flow emit(raw: string, input: bytes, page: Page, matched: Array<Option<Pair>>, i
 
 // Closed, adjacent delimiters already determine their source span. Consume
 // them directly; the general pairing pass starts at the first unresolved opener.
-type InlinePage = { writer: Writer, next: usize };
-flow inline_page(raw: string, input: bytes, line_start: usize, size: usize, from: usize, limit: usize, initial: Writer, ink: Ink) -> InlinePage ![Error<std.runtime.error.IndexError>] {
+
+public type InlinePage = { writer: Writer, next: usize };
+
+public flow inline_page(raw: string, input: bytes, line_start: usize, size: usize, from: usize, limit: usize, initial: Writer, ink: Ink) -> InlinePage ![Error<std.runtime.error.IndexError>] {
     var at = from;
     var cursor = from;
     var writer = initial;
@@ -540,6 +557,7 @@ flow inline_page(raw: string, input: bytes, line_start: usize, size: usize, from
 
 // A live prefix may end inside an inline construct. Only expose spans whose
 // closing delimiter is already known, so a drag copies the same source later.
+
 public flow prefix(raw: string, block: Block) -> (Line, usize) {
     let input = raw.utf8;
     let head = match lead(raw, block, input, input.length) {
@@ -555,7 +573,7 @@ public flow project(raw: string, block: Block, openers: Array<usize> = []) -> Li
     let end = if input.length > 0 && input[input.length - 1]?.unwrap() == 13 { input.length - 1 } else { input.length };
     let head = match lead(raw, block, input, end) { Ok(value) => value, Err(line) => { return line; } };
     if head.start == 0 && !openers.is_empty()
-        && nomo.adapters.tui.text_layout.byte_weight(input, openers, 0, end)?.unwrap() == 0 {
+        && nomo.adapters.tui.render.text_layout.byte_weight(input, openers, 0, end)?.unwrap() == 0 {
         return Line { text = slice(raw, 0, end), pieces = [], ink = head.ink };
     }
     let direct = inline_page(raw, input, head.start, end, head.start, end, head.writer, head.ink)?.unwrap();
@@ -578,7 +596,9 @@ public flow project(raw: string, block: Block, openers: Array<usize> = []) -> Li
 
 // Inline delimiters may match across any number of pages. Each step does one
 // page of work, then returns control to terminal input.
+
 public type PagedLine = { text: string, ink: Ink, pages: Array<Array<Piece>>, ends: Array<usize> };
+
 impl PagedLine {
     public flow first_page(self, offset: usize) -> usize {
         var low: usize = 0;
@@ -592,8 +612,10 @@ impl PagedLine {
 }
 // When an opener crosses a page, pair the remaining delimiters from the right.
 // Keep each page bounded so terminal input can run during either pass.
-type MatchedPage = { page: Page, pairs: Array<Option<Pair>> };
-flow paired_suffix(input: bytes, start: usize, first: usize) -> List<MatchedPage> {
+
+public type MatchedPage = { page: Page, pairs: Array<Option<Pair>> };
+
+public flow paired_suffix(input: bytes, start: usize, first: usize) -> List<MatchedPage> {
     var pages: List<Page> = [];
     var at = first;
     while at < input.length {
@@ -621,17 +643,18 @@ flow paired_suffix(input: bytes, start: usize, first: usize) -> List<MatchedPage
 
 // Plain paragraphs need only identity source offsets. Check whole windows in
 // the runtime's byte reduction before allocating any token or span pages.
+
 public flow inline_openers() -> Array<usize> {
     let flags: Array<usize> = Array.repeat(256, 0);
     return flags.set(42, 1)?.unwrap().set(91, 1)?.unwrap().set(92, 1)?.unwrap().set(95, 1)?.unwrap().set(96, 1)?.unwrap();
 }
 
-flow has_inline_opener(input: bytes) -> bool {
+public flow has_inline_opener(input: bytes) -> bool {
     let flags = inline_openers();
     var at: usize = 0;
     while at < input.length {
         let stop = std.math.min(at + 4096, input.length);
-        if nomo.adapters.tui.text_layout.byte_weight(input, flags, at, stop)?.unwrap() > 0 { return true; }
+        if nomo.adapters.tui.render.text_layout.byte_weight(input, flags, at, stop)?.unwrap() > 0 { return true; }
         at = stop;
         if at < input.length { perform std.task.Async.yield(); }
     }
@@ -700,16 +723,13 @@ public flow color(ink: Ink, palette: Palette) -> string {
 
 // Pieces retain paragraph coordinates. A visual row shares the source text
 // and references only the pieces intersecting its soft-wrapped interval.
+
 public type SourceRow = {
     base: usize, raw_start: usize, start: usize, visible_size: usize, raw_size: usize,
     pieces: Array<Piece>, ink: Ink
 };
-public type Fragment = { text: string, ink: Ink };
-public type SelectionSlice = { turn: usize, raw: string, first: usize, last: usize };
 
-impl SelectionSlice {
-    public flow text(self) -> string { return slice(self.raw, self.first, self.last); }
-}
+public type Fragment = { text: string, ink: Ink };
 
 impl SourceRow {
     public flow edge(self, byte: usize, ending: bool) -> usize {
@@ -738,7 +758,7 @@ impl SourceRow {
         return self.content_fragments(text);
     }
 
-    flow content_fragments(self, text: string) -> Array<Fragment> {
+    public flow content_fragments(self, text: string) -> Array<Fragment> {
         if self.pieces.is_empty() { return [Fragment { text, ink = self.ink }]; }
         var result: Array<Fragment> = [];
         for piece in self.pieces {
@@ -751,4 +771,13 @@ impl SourceRow {
         }
         return result;
     }
+}
+
+public flow markdown_ansi(source: SourceRow, text: string, colors: Palette) -> string {
+    if source.pieces.is_empty() && source.ink != Ink.Quote { return "\u{1b}[" + "0;" + color(source.ink, colors) + ";49m" + text; }
+    var ansi = TextBuilder.new();
+    for part in source.fragments(text) {
+        ansi.append("\u{1b}[" + "0;" + color(part.ink, colors) + ";49m" + part.text);
+    }
+    return ansi.build();
 }

@@ -1,24 +1,75 @@
-module nomo.adapters.tui.file_preview;
+module nomo.adapters.tui.components.approval;
 
 import nomo.domain.changes.FilePreview;
+import std.terminal.KeyCode;
+import std.terminal.KeyKind;
+import std.terminal.KeyModifier;
+import nomo.adapters.tui.render.canvas.Painter;
+import nomo.adapters.tui.render.theme.Palette;
+import nomo.adapters.tui.render.canvas.Size;
+import std.terminal.TerminalEvent;
+import std.terminal.TerminalSession;
+import std.text.TextBuilder;
+import nomo.adapters.tui.render.canvas.clipped;
+import nomo.adapters.tui.render.canvas.escape;
 import nomo.domain.wire.json as escaped_json;
-import nomo.adapters.tui.theme.Palette;
-import nomo.adapters.tui.view.{Size, approval_panel, approval_rows, approval_width, clipped, has_terminal_control};
-import std.terminal.{KeyCode, KeyKind, KeyModifier, TerminalEvent, TerminalSession};
-import std.text.{from_usize, get_byte_slice, is_char_boundary};
+import std.text.from_usize;
+import std.text.get_byte_slice;
+import nomo.adapters.tui.render.canvas.has_terminal_control;
+import std.text.is_char_boundary;
+import nomo.adapters.tui.render.canvas.reading_left;
+import nomo.adapters.tui.render.canvas.reading_width;
+import nomo.adapters.tui.render.layout.wrapped;
 
-flow boundary(text: string, offset: usize) -> usize {
+public flow approval_width(size: Size) -> usize {
+    return if size.columns >= 64 { reading_width(size) } else if size.columns > 0 { size.columns } else { 1 };
+}
+
+public flow approval_rows(lines: Array<string>, size: Size) -> Array<string> {
+    return wrapped(lines, approval_width(size));
+}
+
+public flow approval_panel(rows: Array<string>, first: usize, capacity: usize, size: Size, colors: Palette, hint: string = "", previous_height: usize = 0) -> bytes {
+    let wide = size.columns >= 64;
+    let x = if wide { reading_left(size) } else { 1 };
+    let width = if wide { reading_width(size) } else { size.columns };
+    let visible = rows.iter().skip(first).take(capacity).collect();
+    // The saved cursor belongs to the answer field. The Host relay writes its
+    // reason and instructions on the two rows above that field.
+    let answer = if size.rows > 3 { size.rows - 2 } else { size.rows };
+    let top = if answer > visible.len() + 3 { answer - visible.len() - 3 } else { 1 };
+    var painter = Painter { palette = colors, prefix = "".utf8, text = TextBuilder.new(), rows = [] };
+    let previous = if answer > previous_height + 3 { answer - previous_height - 3 } else { 1 };
+    let clear = if previous < top { previous } else { top };
+    painter = painter.fill(x, clear, width, answer - clear + 1, "49");
+    painter = painter.put(x, top, clipped("Approval requested", width), colors.accent, "49", true);
+    for (index, line) in visible.iter().enumerate() {
+        painter = painter.put(x, top + 1 + index, line, colors.ink);
+    }
+    if hint != "" {
+        painter = painter.put(x, answer, clipped(hint, width), colors.accent);
+    } else if first + visible.len() < rows.len() {
+        painter = painter.put(x, answer, clipped("Enter for more   Esc to answer", width), colors.accent);
+    } else if answer > 1 && width > 3 {
+        painter = painter.put(x + 3, answer - 1, clipped("Preparing prompt…", width - 3), colors.secondary);
+    }
+    return painter.finish().ansi + (escape() + from_usize(answer) + ";" + from_usize(x + 3)
+        + "H\u{1b}[0m\u{1b}7").utf8;
+}
+
+public flow boundary(text: string, offset: usize) -> usize {
     var end = if offset < text.length { offset } else { text.length };
     while !is_char_boundary(text, end) { end = end - 1; }
     return end;
 }
 
-flow slice(text: string, start: usize, end: usize) -> string {
+public flow slice(text: string, start: usize, end: usize) -> string {
     return get_byte_slice(text, [start, end)).unwrap();
 }
 
 // Compare native byte slices instead of walking the unchanged lines in the interpreter.
-flow first_change(before: string, after: string) -> usize {
+
+public flow first_change(before: string, after: string) -> usize {
     let a = before.utf8;
     let b = after.utf8;
     var low: usize = 0;
@@ -31,13 +82,13 @@ flow first_change(before: string, after: string) -> usize {
     return boundary(before, low);
 }
 
-flow shown(line: string) -> string {
+public flow shown(line: string) -> string {
     if !has_terminal_control(line) { return line; }
     let json = escaped_json([line]).unwrap();
     return slice(json, 1, json.length - 1);
 }
 
-flow excerpt(text: string, start: usize, mark: string, width: usize) -> Array<string> {
+public flow excerpt(text: string, start: usize, mark: string, width: usize) -> Array<string> {
     if text == "" { return [mark + "(empty file)"]; }
     let stop = boundary(text, start + 256);
     var rows: Array<string> = [];
@@ -47,10 +98,11 @@ flow excerpt(text: string, start: usize, mark: string, width: usize) -> Array<st
     return rows;
 }
 
-type Block = { rows: Array<string>, end: usize };
+public type Block = { rows: Array<string>, end: usize };
 
 // Format only the requested block. Prefer a newline for its boundary.
-flow block(text: string, start: usize, size: Size) -> Block {
+
+public flow block(text: string, start: usize, size: Size) -> Block {
     if text == "" { return Block { rows = ["(empty file)"], end = 0 }; }
     var end = boundary(text, start + 1024);
     var part = slice(text, start, end);
@@ -65,11 +117,11 @@ flow block(text: string, start: usize, size: Size) -> Block {
     return Block { rows = approval_rows(lines, size), end };
 }
 
-flow capacity(size: Size) -> usize {
+public flow capacity(size: Size) -> usize {
     return if size.rows > 10 { size.rows - 9 } else { 1 };
 }
 
-public flow review(terminal: TerminalSession, file: FilePreview, size: Size, colors: Palette) -> bool {
+public flow review_file(terminal: TerminalSession, file: FilePreview, size: Size, colors: Palette) -> bool {
     var dimensions = size;
     let title = "Write " + shown(file.path);
     let sizes = "Before " + from_usize(file.before.length) + " B   →   After " + from_usize(file.after.length) + " B";
@@ -157,4 +209,65 @@ public flow review(terminal: TerminalSession, file: FilePreview, size: Size, col
         }
     }
     return false;
+}
+
+public flow review(terminal: TerminalSession, lines: Array<string>, size: Size, colors: Palette) -> bool {
+    var dimensions = size;
+    var rows = nomo.adapters.tui.components.approval.approval_rows(lines, size);
+    var first: usize = 0;
+    var redraw = true;
+    while true {
+        let capacity = if dimensions.rows > 10 { dimensions.rows - 9 } else { 1 };
+        if redraw {
+            std.terminal.write(terminal, nomo.adapters.tui.components.approval.approval_panel(rows, first, capacity, dimensions, colors));
+            std.terminal.flush(terminal);
+            if first + capacity >= rows.len() { return true; }
+            redraw = false;
+        }
+        match std.terminal.read_event(terminal) {
+            Some(TerminalEvent.Key(key)) => {
+                if key.kind == KeyKind.Release { continue; }
+                if key.modifiers.contains(KeyModifier.Ctrl) && (key.code == KeyCode.Char('c') || key.code == KeyCode.Char('q')) { return false; }
+                let next = match key.code {
+                    KeyCode.Escape => rows.len() - capacity,
+                    KeyCode.Enter => std.math.min(first + capacity, rows.len() - capacity),
+                    KeyCode.PageDown => std.math.min(first + capacity, rows.len() - capacity),
+                    KeyCode.PageUp => if first > capacity { first - capacity } else { 0 },
+                    _ => first,
+                };
+                redraw = next != first;
+                first = next;
+            },
+            Some(TerminalEvent.Resize(value)) => {
+                let resized = Size { columns = value.cols, rows = value.rows };
+                if dimensions != resized {
+                    dimensions = resized;
+                    rows = nomo.adapters.tui.components.approval.approval_rows(lines, dimensions);
+                    first = 0;
+                    redraw = true;
+                }
+            },
+            _ => (),
+        }
+    }
+    return false;
+}
+
+// Native approval receives stdin only after the TUI reader has stopped.
+
+public enum InputOwner { Tui, Releasing, NativeApproval, Reacquiring, Closed }
+public type ApprovalCoordinator = { owner: InputOwner };
+impl ApprovalCoordinator {
+    public flow new() -> ApprovalCoordinator { return ApprovalCoordinator { owner = InputOwner.Tui }; }
+    public flow active(self) -> bool { return self.owner == InputOwner.Tui; }
+    public flow advance(self, native_requested: bool) -> ApprovalCoordinator {
+        return match (self.owner, native_requested) {
+            (InputOwner.Tui, true) => self { owner = InputOwner.Releasing },
+            (InputOwner.NativeApproval, false) => self { owner = InputOwner.Reacquiring },
+            _ => self,
+        };
+    }
+    public flow yielded(self) -> ApprovalCoordinator { return self { owner = InputOwner.NativeApproval }; }
+    public flow restored(self) -> ApprovalCoordinator { return self { owner = InputOwner.Tui }; }
+    public flow closed(self) -> ApprovalCoordinator { return self { owner = InputOwner.Closed }; }
 }

@@ -1,8 +1,5 @@
-module nomo.adapters.tui.text_layout;
+module nomo.adapters.tui.render.text_layout;
 
-// The checked byte reduction runs in bulk on Etas. Only use it for text whose
-// scalars have independent, known column widths. A single other lead byte
-// routes the paragraph through the Unicode grapheme layout.
 public flow byte_weight(input: bytes, weights: Array<usize>, start: usize, end: usize) -> usize ![Error<std.runtime.error.IndexError>] {
     var i = start;
     var total: usize = 0;
@@ -13,11 +10,11 @@ public flow byte_weight(input: bytes, weights: Array<usize>, start: usize, end: 
     return total;
 }
 
-let Unsupported: usize = 65536;
+public let Unsupported: usize = 65536;
 
-type ColumnWeights = { columns: Array<usize>, spaces: Array<usize> };
+public type ColumnWeights = { columns: Array<usize>, spaces: Array<usize> };
 
-flow matches_columns(input: bytes, weights: Array<usize>, start: usize) -> bool {
+public flow matches_columns(input: bytes, weights: Array<usize>, start: usize) -> bool {
     var at = start;
     while at < input.length {
         let stop = std.math.min(input.length, at + 4096);
@@ -28,7 +25,7 @@ flow matches_columns(input: bytes, weights: Array<usize>, start: usize) -> bool 
     return true;
 }
 
-flow regular_columns(input: bytes, start: usize) -> Option<ColumnWeights> {
+public flow regular_columns(input: bytes, start: usize) -> Option<ColumnWeights> {
     let plain: Array<usize> = Array.repeat(32, Unsupported).extend(Array.repeat(95, 1)).push(Unsupported);
     // Printable Latin-1 in UTF-8. Exclude the soft-hyphen byte to avoid
     // accepting a zero-width scalar. Columns ignore accepted continuations.
@@ -44,7 +41,7 @@ flow regular_columns(input: bytes, start: usize) -> Option<ColumnWeights> {
     return Some(ColumnWeights { columns, spaces = Array.repeat(256, 0).set(32, 1)?.unwrap() });
 }
 
-flow regular_break(input: bytes, tables: ColumnWeights, first: usize, width: usize, prose: bool, words: bool) -> (usize, usize) {
+public flow regular_break(input: bytes, tables: ColumnWeights, first: usize, width: usize, prose: bool, words: bool) -> (usize, usize) {
     var at = first;
     var remaining = width;
     while remaining > 0 && at < input.length {

@@ -283,8 +283,9 @@ def demo():
         before = len(ui.data)
         for _ in range(4): ui.pump()
         assert not ui.data[before:].replace(BACKGROUND_QUERY.encode(), b''), 'paused demo continues writing frames'
-        # Switch the terminal profile while paused. Answer its next query.
-        ui.wait(BACKGROUND_QUERY, before, timeout=18)
+        # Focus is an actual event; a paused view does not poll for theme changes.
+        focus = ui.send(b'\x1b[I')
+        ui.wait(BACKGROUND_QUERY, focus)
         at = ui.send(b'\x1b]11;rgb:10/18/20\x1b\\')
         ui.wait('Waiting for engine', at)
         for style in [DARK_INK, '48;2;27;34;48', '38;2;75;88;112']:
@@ -2985,7 +2986,7 @@ def switch_scroll_latency(two_pending=False):
         if os.environ.get('NOMO_TUI_TRACE') == '1':
             trace = (OUT / 'switch-scroll-build/ui-timing.log').read_text()
             stages = {line.split()[1] for line in trace.splitlines()}
-            assert {'ui.open', 'ui.poll', 'input.enter', 'turn.submit', 'turn.run', 'session.switch',
+            assert {'ui.open', 'ui.input.prepare', 'input.enter', 'turn.submit', 'turn.run', 'session.switch',
                     'input.scroll-up', 'input.scroll-down', 'ui.layout', 'ui.paint', 'ui.flushed'} <= stages
             assert 'Synthetic prompt' not in trace and 'scroll row' not in trace
             assert b'NOMO_TUI_TIMING' not in ui.data

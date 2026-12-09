@@ -1,41 +1,33 @@
-module nomo.adapters.tui.mailbox;
+module nomo.adapters.tui.runtime.mailbox;
 
-import nomo.application.conversation.ports.{TranscriptPage, WorkspaceSnapshot, ToolProgress, TurnControl, new_turn_group};
-import nomo.domain.commands.Command as Request;
+import nomo.domain.commands.Argv;
+import nomo.adapters.tui.core.ports.Event;
 import nomo.domain.changes.FilePreview;
-import nomo.adapters.tui.view.{HistoryView, TranscriptCache};
-import nomo.application.execution.ports.TerminalOperations;
-import nomo.domain.commands.{Argv, TerminalRequest};
-import nomo.domain.processes.{TerminalView, TerminalPage};
+import nomo.domain.commands.Command as Request;
 import nomo.application.signal.Signal;
+import nomo.application.execution.ports.TerminalOperations;
+import nomo.domain.processes.TerminalPage;
+import nomo.domain.commands.TerminalRequest;
+import nomo.domain.processes.TerminalView;
+import nomo.application.conversation.ports.ToolProgress;
+import nomo.application.conversation.ports.TurnControl;
+import nomo.application.conversation.ports.new_turn_group;
 
-public enum Event {
-    Workspace(WorkspaceSnapshot, Option<TranscriptCache>),
-    Receiving(string, usize, nomo.application.conversation.ports.TranscriptMessage),
-    StreamText(usize, u64, string),
-    StreamClosed(usize),
-    Earlier(string, i64, Option<TranscriptPage>),
-    ToolHistory(string, i64, Option<TranscriptPage>),
-    Output(string),
-    ModelTiming(string),
-    Renamed(string, string),
-    Titled(string, string),
-    Ready,
-    Reply,
-    Completed(i32),
-}
+public type StreamBatch = { lane: usize, request: u64, text: std.text.TextBuilder };
 
-type StreamBatch = { lane: usize, request: u64, text: std.text.TextBuilder };
+public type TerminalResult = { views: Array<TerminalView>, page: Option<TerminalPage> };
 
-type TerminalResult = { views: Array<TerminalView>, page: Option<TerminalPage> };
-type TerminalTicket = { id: usize, done: Signal };
-type TerminalReply = { ticket: TerminalTicket, result: TerminalResult };
-type PendingCommand = { command: Request, ticket: Option<TerminalTicket> };
+public type TerminalTicket = { id: usize, done: Signal };
+
+public type TerminalReply = { ticket: TerminalTicket, result: TerminalResult };
+
+public type PendingCommand = { command: Request, ticket: Option<TerminalTicket> };
 
 // One mailbox is shared by a conversation's worker and the terminal owner.
+
 public agent Mailbox = {
     ui: Signal, commands: Signal, answered: Signal, ack: Signal,
-    view: Option<HistoryView>, events: Array<Event>, requests: Array<PendingCommand>, answers: Array<string>,
+    events: Array<Event>, requests: Array<PendingCommand>, answers: Array<string>,
     handoff: bool, file_review: Option<FilePreview>, acknowledged: bool, control: TurnControl, turns: Array<TurnControl>,
     next_ticket: usize, collecting: Option<TerminalReply>, replies: Array<TerminalReply>, available: Array<Signal>,
     resident: bool, parked_worker: bool,
@@ -43,9 +35,9 @@ public agent Mailbox = {
     refresh_requested: usize, refresh_started: usize, refresh_completed: usize,
 };
 
-public flow open(ui: Signal, view: Option<HistoryView> = None()) -> Mailbox {
+public flow open(ui: Signal) -> Mailbox {
     let commands = ui.another();
-    return Mailbox { ui, commands, answered = ui.another(), ack = ui.another(), view, events = [], requests = [], answers = [], handoff = false, file_review = None(), acknowledged = false,
+    return Mailbox { ui, commands, answered = ui.another(), ack = ui.another(), events = [], requests = [], answers = [], handoff = false, file_review = None(), acknowledged = false,
             turns = [], next_ticket = 0, collecting = None(), replies = [], available = [], resident = true, parked_worker = false, streams = [], title_started = false, title_running = false,
             refresh_requested = 0, refresh_started = 0, refresh_completed = 0,
             control = nomo.application.conversation.ports.new_control(new_turn_group(Some(nomo.application.conversation.ports.ConversationUpdates { history = commands, display = ui })), "") };
@@ -53,14 +45,11 @@ public flow open(ui: Signal, view: Option<HistoryView> = None()) -> Mailbox {
 
 impl Mailbox {
     public flow display_signal(self) -> Signal { return self.ui; }
-    flow command_signal(self) -> Signal { return self.commands; }
-    flow answer_signal(self) -> Signal { return self.answered; }
-    flow ack_signal(self) -> Signal { return self.ack; }
+    public flow command_signal(self) -> Signal { return self.commands; }
+    public flow answer_signal(self) -> Signal { return self.answered; }
+    public flow ack_signal(self) -> Signal { return self.ack; }
 
-    public flow set_view(var self, view: HistoryView) -> unit { self.view = Some(view); }
-    public flow history_view(self) -> Option<HistoryView> { return self.view; }
-
-    flow request_pty(var self, operation: TerminalRequest) -> TerminalTicket {
+    public flow request_pty(var self, operation: TerminalRequest) -> TerminalTicket {
         let done = match self.available.get(0) {
             Some(slot) => { self.available = self.available.iter().skip(1).collect(); slot },
             None() => self.ui.another(),
@@ -86,7 +75,7 @@ impl Mailbox {
             None() => { return false; },
         }
     }
-    flow complete_pty(var self) -> Option<Signal> {
+    public flow complete_pty(var self) -> Option<Signal> {
         let collected = self.collecting;
         self.collecting = None();
         return match collected {
@@ -94,7 +83,7 @@ impl Mailbox {
             None() => None(),
         };
     }
-    flow take_pty(var self, ticket: TerminalTicket) -> TerminalResult {
+    public flow take_pty(var self, ticket: TerminalTicket) -> TerminalResult {
         let reply = self.replies.iter().find(item => item.ticket.id == ticket.id).unwrap();
         self.replies = self.replies.retain(item => item.ticket.id != ticket.id);
         self.available = self.available.push(ticket.done);
@@ -104,15 +93,23 @@ impl Mailbox {
     public flow request_history(var self) -> unit {
         self.refresh_requested = self.refresh_requested + 1;
     }
-    public flow history_published(var self) -> unit { self.refresh_completed = self.refresh_started; }
+    public flow queue_workspace(var self, frame: nomo.application.conversation.ports.WorkspaceSnapshot) -> unit {
+        self.queue_event(Event.Workspace(frame));
+        self.refresh_completed = self.refresh_started;
+    }
     public flow finish_turn(var self, lane: usize) -> unit {
         self.streams = self.streams.retain(item => item.lane != lane);
         self.queue_event(Event.StreamClosed(lane));
         self.turns = self.turns.retain(turn => turn.number() != lane);
         self.queue_command(Request.Empty);
     }
-    public flow running(self, lane: usize) -> bool { return self.turns.iter().any(turn => turn.number() == lane); }
-    public flow active(self) -> usize { return self.turns.len(); }
+    public flow snapshot(self, session: string) -> nomo.adapters.tui.core.ports.ExecutionSnapshot {
+        return nomo.adapters.tui.core.ports.ExecutionSnapshot {
+            lanes = std.collections.Set.from_iter(self.turns.iter().map(turn => turn.number())),
+            tools = self.active_tools(),
+            context = self.control.peers().context_for(session)
+        };
+    }
     public flow claim_title(var self) -> bool {
         if self.title_started { return false; }
         self.title_started = true;
@@ -137,7 +134,7 @@ impl Mailbox {
     public flow turn_control(self) -> TurnControl { return self.control; }
     public flow needs_terminal(self) -> bool { return self.handoff && self.refresh_completed >= self.refresh_requested; }
 
-    flow queue_event(var self, event: Event) -> unit { self.events = self.events.push(event); }
+    public flow queue_event(var self, event: Event) -> unit { self.events = self.events.push(event); }
 
     public flow stream(var self, lane: usize, request: u64, chunk: string) -> bool {
         if chunk == "" { return false; }
@@ -158,7 +155,7 @@ impl Mailbox {
         return first;
     }
 
-    flow take_text(var self) -> Array<Event> {
+    public flow take_text(var self) -> Array<Event> {
         let values: Array<Event> = self.streams.iter().map(item => Event.StreamText(item.lane, item.request, item.text.build())).collect();
         self.streams = [];
         return values;
@@ -177,10 +174,10 @@ impl Mailbox {
         return values.extend(replies.iter().map(reply => Event.Receiving(reply.session, reply.lane, reply.message)).collect());
     }
 
-    flow queue_command(var self, request: Request) -> unit {
+    public flow queue_command(var self, request: Request) -> unit {
         self.requests = self.requests.push(PendingCommand { command = request, ticket = None() });
     }
-    flow queue_answer(var self, text: string) -> unit { self.answers = self.answers.push(text); }
+    public flow queue_answer(var self, text: string) -> unit { self.answers = self.answers.push(text); }
 
     public flow pause_worker(var self) -> bool {
         if self.control.has_live_terminal() || self.control.workbench_cursor() == None() { return false; }
@@ -234,33 +231,44 @@ impl Mailbox {
     }
     public flow file_preview(self) -> Option<FilePreview> { return self.file_review; }
     public flow terminal_lent(self) -> bool { return self.acknowledged; }
-    flow set_acknowledgement(var self, paused: bool) -> unit { self.acknowledged = paused; }
+    public flow set_acknowledgement(var self, paused: bool) -> unit { self.acknowledged = paused; }
 }
 
 // Agent writes commit when the method returns. Notify afterwards so a
 // newly runnable reader sees the state that triggered its wakeup.
+
 public flow publish(channel: Mailbox, event: Event) -> unit {
     channel.queue_event(event);
     channel.display_signal().notify();
 }
+
+public flow publish_workspace(channel: Mailbox, frame: nomo.application.conversation.ports.WorkspaceSnapshot) -> unit {
+    channel.queue_workspace(frame);
+    channel.display_signal().notify();
+}
+
 public flow signal_work(channel: Mailbox) -> unit {
     channel.command_signal().notify();
     channel.display_signal().notify();
 }
+
 public flow submit_request(channel: Mailbox, request: Request) -> unit {
     channel.queue_command(request);
     signal_work(channel);
 }
+
 public flow answer(channel: Mailbox, text: string) -> unit {
     channel.queue_answer(text);
     channel.answer_signal().notify();
 }
+
 public flow acknowledge(channel: Mailbox, paused: bool) -> unit {
     channel.set_acknowledgement(paused);
     channel.ack_signal().notify();
 }
 
 // Release the agent's update turn before waiting for the UI to publish input.
+
 public flow next_request(channel: Mailbox) -> Option<Request> {
     match channel.complete_pty() { Some(done) => done.notify(), None() => () }
     publish(channel, Event.Ready);
@@ -290,10 +298,10 @@ public flow lend_terminal(channel: Mailbox, paused: bool, file: Option<FilePrevi
     while channel.terminal_lent() != paused { channel.ack_signal().wait(); }
 }
 
-
 // PTY handles and their collectors belong to the resident session worker.
 // Turn workers submit operations to that owner and await their individual replies.
-flow terminal_call(channel: Mailbox, op: TerminalRequest) -> TerminalResult {
+
+public flow terminal_call(channel: Mailbox, op: TerminalRequest) -> TerminalResult {
     let ticket = channel.request_pty(op);
     signal_work(channel);
     ticket.done.wait();

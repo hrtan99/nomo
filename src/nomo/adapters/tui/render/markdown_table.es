@@ -1,13 +1,16 @@
-module nomo.adapters.tui.markdown_table;
+module nomo.adapters.tui.render.markdown_table;
 
 public enum Alignment { Left, Center, Right }
+
 public enum RowKind { Header, Rule, Body }
+
 public type Column = { alignment: Alignment, preferred: usize };
+
 public type Cell = { first: usize, last: usize };
 
-flow blank(byte: u8) -> bool { return byte == 32 || byte == 9 || byte == 13; }
+public flow blank(byte: u8) -> bool { return byte == 32 || byte == 9 || byte == 13; }
 
-flow trim_cell(input: bytes, first: usize, last: usize) -> Cell ![Error<IndexError>] {
+public flow trim_cell(input: bytes, first: usize, last: usize) -> Cell ![Error<IndexError>] {
     var a = first;
     var b = last;
     while a < b && blank(input[a]) { a = a + 1; }
@@ -26,6 +29,7 @@ public flow has_divider(input: bytes, first: usize, last: usize) -> bool ![Error
 }
 
 // Return offsets in the original row, including support for escaped pipes.
+
 public flow cells(input: bytes, first: usize, last: usize) -> Array<Cell> ![Error<IndexError>] {
     let bounds = trim_cell(input, first, last);
     var at = bounds.first;
@@ -81,6 +85,7 @@ public flow columns(input: bytes, header: Array<Cell>, rule: Array<Cell>) -> Arr
 
 // When the natural widths overflow, share the available space among the
 // wider columns. Give leftover cells to those columns in source order.
+
 public flow widths(columns: Array<Column>, available: usize) -> Array<usize> {
     let count = columns.length;
     if available < count * 5 + 1 { return []; }

@@ -38,6 +38,46 @@ def imports(source):
                 yield path + '.' + names[0], names[-1], bool(public)
 
 
+def qualified_modules(items, modules):
+    """Resolve qualified calls using tokens so comments and strings add no edges."""
+    for index, item in enumerate(items):
+        if item.group() != 'nomo' or (index and items[index - 1].group() == '.'):
+            continue
+        parts = ['nomo']
+        cursor = index + 1
+        while cursor + 1 < len(items) and items[cursor].group() == '.' and re.fullmatch(r'\w+', items[cursor + 1].group()):
+            parts.append(items[cursor + 1].group())
+            cursor += 2
+        for end in range(len(parts), 1, -1):
+            owner = '.'.join(parts[:end])
+            if owner in modules:
+                yield owner
+                break
+
+
+def tui_boundary(consumer, owner):
+    prefix = 'nomo.adapters.tui.'
+    if not consumer.startswith(prefix):
+        return owner.startswith(prefix) and owner != prefix + 'entry'
+    section = consumer[len(prefix):].split('.')[0]
+    target = owner[len(prefix):].split('.')[0] if owner.startswith(prefix) else ''
+    forbidden = {
+        'core': {'io', 'runtime', 'components', 'render', 'entry', 'demo'},
+        'components': {'io', 'entry', 'demo'},
+        'render': {'io', 'runtime', 'components', 'entry', 'demo'},
+        'runtime': {'io', 'entry', 'demo'},
+        'io': {'entry', 'demo'},
+    }
+    if consumer == prefix + 'render.canvas' and owner in {
+        prefix + 'render.layout', prefix + 'render.transcript', prefix + 'render.markdown', prefix + 'render.graph'
+    }:
+        return True
+    return (target in forbidden.get(section, set()) or
+            (section == 'components' and owner.startswith(prefix + 'runtime.') and owner != prefix + 'runtime.ports') or
+            (section == 'io' and owner in {prefix + 'runtime.loop', prefix + 'runtime.presenter'}) or
+            (owner.startswith('nomo.adapters.cli.') and consumer != prefix + 'io.application'))
+
+
 def main():
     policy = json.loads((ROOT / 'config/architecture.json').read_text())
     modules = {}
@@ -100,6 +140,12 @@ def main():
             for consumer, excluded in policy.get('adapter_boundaries', {}).items():
                 if name.startswith(consumer) and owner.startswith(tuple(excluded)):
                     errors.append(f'{path.relative_to(ROOT)}: presentation must depend on ports, not {owner}')
+        for owner in set(qualified_modules(items, modules)) | graph[name]:
+            if owner == name:
+                continue
+            graph[name].add(owner)
+            if tui_boundary(name, owner):
+                errors.append(f'{path.relative_to(ROOT)}: TUI module boundary forbids {owner}')
     colors = {}
     stack = []
     def visit(name):

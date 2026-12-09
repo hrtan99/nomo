@@ -1,0 +1,26 @@
+[package]
+name = "nomo"
+version = "0.1.0"
+edition = "2026"
+
+[source]
+root = "src"
+
+[runtime]
+default_profile = "upgrade"
+
+[runtime.profiles.upgrade.memory]
+backend = "sqlite"
+path = "/native-state/conversations.sqlite3"
+
+[runtime.profiles.upgrade.policy]
+mode = "local-static"
+rules = ["memory=allow"]
+
+[runtime.profiles.upgrade.approval]
+mode = "deny"
+
+[[bin]]
+name = "nomo-tui-upgrade"
+module = "nomo.adapters.storage.tui"
+flow = "migrate"

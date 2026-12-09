@@ -1,0 +1,15 @@
+[package]
+name="mailbox_proof"
+version="0.1.0"
+edition="2026"
+[source]
+root="src"
+[runtime]
+default_profile="proof"
+[runtime.profiles.proof.policy]
+mode="local-static"
+rules=["console=allow"]
+[[bin]]
+name="mailbox-proof"
+module="app.main"
+flow="main"

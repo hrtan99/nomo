@@ -1,8 +1,15 @@
-module nomo.adapters.tui.theme;
+module nomo.adapters.tui.render.theme;
 
-import std.codec.text.{Replace, utf8_decode, utf8_encode};
-import std.terminal.TerminalSession;
-import std.text.{ascii_lowercase, chars, find, from_char, len, split, strip_prefix, strip_suffix};
+import std.codec.text.Replace;
+import std.text.ascii_lowercase;
+import std.text.chars;
+import std.text.find;
+import std.text.from_char;
+import std.text.len;
+import std.text.split;
+import std.text.strip_prefix;
+import std.text.strip_suffix;
+import std.codec.text.utf8_decode;
 
 public enum Appearance {
     Terminal,
@@ -83,7 +90,8 @@ public flow palette(appearance: Appearance) -> Palette {
 }
 
 // OSC 11 reports one to four hex digits per channel, at the terminal's precision.
-flow channel(text: string) -> Option<usize> {
+
+public flow channel(text: string) -> Option<usize> {
     if text == "" || len(text) > 4 {
         return None();
     }
@@ -102,7 +110,7 @@ flow channel(text: string) -> Option<usize> {
     return Some(value * 255 / (scale - 1));
 }
 
-flow reported(data: bytes) -> Option<Appearance> {
+public flow reported(data: bytes) -> Option<Appearance> {
     let text = utf8_decode(data, Replace).unwrap();
     let body = match strip_prefix(text, "\u{1b}]11;rgb:") {
         Some(value) => value,
@@ -130,42 +138,4 @@ flow reported(data: bytes) -> Option<Appearance> {
         }),
         _ => None(),
     };
-}
-
-flow query(terminal: TerminalSession) -> unit {
-    std.terminal.write(terminal, utf8_encode("\u{1b}]11;?\u{1b}\\"));
-}
-
-public type AutoTheme = {
-    appearance: Appearance,
-    private ticks: usize,
-};
-
-impl AutoTheme {
-    public flow open(terminal: TerminalSession) -> AutoTheme {
-        query(terminal);
-        return AutoTheme { appearance = Appearance.Terminal, ticks = 0 };
-    }
-
-    public flow refresh(self, terminal: TerminalSession) -> unit {
-        query(terminal);
-        std.terminal.flush(terminal);
-    }
-
-    public flow observe(self, data: bytes) -> AutoTheme {
-        return self { appearance = reported(data).unwrap_or(self.appearance) };
-    }
-
-    // Refresh a responding terminal even while animation is paused.
-    public flow timeout(self, terminal: TerminalSession) -> AutoTheme {
-        if self.appearance == Appearance.Terminal {
-            return self;
-        }
-        let ticks = (self.ticks + 1) % 64;
-        if ticks == 0 {
-            query(terminal);
-            std.terminal.flush(terminal);
-        }
-        return self { ticks };
-    }
 }

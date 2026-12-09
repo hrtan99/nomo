@@ -1,16 +1,39 @@
 module nomo.adapters.tui.demo;
 
-import nomo.adapters.tui.selection.{ClipboardWriter, Selection};
-import nomo.adapters.tui.state.{NodeKind, Activity, Node, Dashboard, Link, Status};
-import nomo.adapters.tui.workspace.{Action, Pane, Picker, navigate};
-import nomo.adapters.tui.theme.{Appearance, AutoTheme, palette};
-import nomo.adapters.tui.view.{Screen, Size, TranscriptCache, animate, compose};
-import std.io.{IOError, print, println};
-import std.runtime.time.Duration;
-import std.terminal.{KeyCode, KeyKind, KeyModifier, TerminalEvent};
+import nomo.adapters.tui.core.ports.Activity;
+import nomo.adapters.tui.render.theme.Appearance;
+import nomo.adapters.tui.core.ports.Choice;
+import nomo.application.conversation.ports.ConversationCatalog;
+import nomo.application.conversation.ports.ConversationReader;
+import nomo.adapters.tui.core.ports.Dashboard;
+import nomo.adapters.tui.core.ports.Desk;
+import nomo.adapters.tui.core.ports.Draft;
+import nomo.adapters.tui.core.ports.DraftRepository;
+import nomo.adapters.tui.core.ports.Event;
+import std.io.IOError;
+import nomo.adapters.tui.core.ports.Link;
+import nomo.adapters.tui.core.ports.MessageOutbox;
+import nomo.adapters.tui.core.ports.ModelPreferences;
+import nomo.adapters.tui.core.ports.Node;
+import nomo.adapters.tui.core.ports.NodeKind;
+import nomo.adapters.tui.core.ports.Pane;
+import nomo.domain.commands.Command as Request;
+import nomo.adapters.tui.core.ports.SessionStart;
+import nomo.adapters.tui.render.canvas.Size;
+import nomo.adapters.tui.core.ports.Status;
+import nomo.application.conversation.ports.TranscriptReader;
+import nomo.adapters.tui.core.ports.Turn;
+import nomo.adapters.tui.render.graph.animate;
+import nomo.adapters.tui.render.graph.compose;
+import nomo.adapters.tui.core.session.empty;
+import nomo.adapters.tui.runtime.mailbox.next_request;
+import nomo.adapters.tui.render.theme.palette;
 import std.text.parse_usize;
+import std.io.print;
+import std.io.println;
+import nomo.adapters.tui.runtime.mailbox.publish;
 
-flow example() -> Dashboard {
+public flow example() -> Dashboard {
     return Dashboard {
         project = "reading-room / build",
         title = "A quieter place to read.",
@@ -119,7 +142,7 @@ flow example() -> Dashboard {
     };
 }
 
-type Options = {
+public type Options = {
     size: Size,
     frames: usize,
     bounded: bool,
@@ -129,7 +152,7 @@ type Options = {
     help: bool,
 };
 
-flow options(args: Array<string>) -> Result<Options, string> {
+public flow options(args: Array<string>) -> Result<Options, string> {
     var config = Options {
         size = Size {
             columns = 132,
@@ -216,7 +239,7 @@ flow options(args: Array<string>) -> Result<Options, string> {
     return Ok(config);
 }
 
-flow usage() -> unit {
+public flow usage() -> unit {
     println("Usage: nomo-gui --demo [--agent ID] [--frames N]");
     println("Ctrl+O projects, Ctrl+S sessions, Tab topology, arrows select agents, q exits.");
     println("--export-frames --frames N writes N ANSI frames, separated by form feed, without a timer.");
@@ -237,13 +260,13 @@ public flow main(args: Array<string>) -> i32 ![Console, Error<IOError>, Error<In
     }
     let colors = palette(Appearance.Terminal);
     if !config.export_frames && !args.iter().any(item => item == "--agent") {
-        let desk = nomo.adapters.tui.samples.workspace("reading-room");
+        let desk = nomo.adapters.tui.demo.workspace("reading-room");
         let dashboard = example();
-        print(std.codec.text.utf8_decode(nomo.adapters.tui.samples.render(desk, dashboard { project = "reading-room" }, config.size, colors).ansi, std.codec.text.Strict).unwrap() + "\u{1b}[0m\n");
+        print(std.codec.text.utf8_decode(nomo.adapters.tui.demo.render(desk, dashboard { project = "reading-room" }, config.size, colors).ansi, std.codec.text.Strict).unwrap() + "\u{1b}[0m\n");
         return 0;
     }
     let sample = example();
-    let scene = compose(sample { project = "reading-room" }, nomo.adapters.tui.samples.workspace("reading-room"), config.size, config.selected, colors);
+    let scene = compose(sample { project = "reading-room" }, nomo.adapters.tui.demo.workspace("reading-room"), config.size, config.selected, colors, nomo.adapters.tui.components.workspace.graph_shell(sample { project = "reading-room" }, nomo.adapters.tui.demo.workspace("reading-room"), config.size, colors));
     let count = if config.export_frames {
         config.frames
     } else {
@@ -261,309 +284,198 @@ public flow main(args: Array<string>) -> i32 ![Console, Error<IOError>, Error<In
     return 0;
 }
 
-public flow interactive(args: Array<string>) -> i32 {
-    let config = match options(args) {
-        Ok(value) => value,
-        Err(error) => {
-            println(error);
-            return 2;
-        },
+public let ActivityLines = ["Offline demo. Open a real project with ./gui/run PATH."];
+
+public flow conversation(desk: Desk, item: Choice) -> Desk {
+    let turns = match item.id {
+        "reading-1" => [
+            Turn { reply_to = None(), id = 0, sent_at = Some(1796000640000), elapsed = None(), role = "user", text = "Where does the reader save its position?" },
+            Turn { reply_to = None(), id = 1, sent_at = Some(1796000677000), elapsed = None(), role = "assistant", text = "Bookmarks and the last reading position live in storage. The engine restores both when a reader reopens the document." },
+            Turn { reply_to = None(), id = 2, sent_at = Some(1796000714000), elapsed = None(), role = "user", text = "Which agent owns that handoff?" },
+            Turn { reply_to = None(), id = 3, sent_at = Some(1796000751000), elapsed = None(), role = "assistant",
+                text = "Engine restores the reading position. Storage owns the saved bookmark, and Review checks that reopening returns to the same passage." }
+        ],
+        "reading-2" => [
+            Turn { reply_to = None(), id = 0, sent_at = Some(1796000640000), elapsed = None(), role = "user", text = "What happens if I close the reader during a save?" },
+            Turn { reply_to = None(), id = 1, sent_at = Some(1796000677000), elapsed = None(), role = "assistant", text = "The previous bookmark stays available until the new save completes. The recovery check exercises that handoff." }
+        ],
+        "notes-1" => [
+            Turn { reply_to = None(), id = 0, sent_at = Some(1796000640000), elapsed = None(), role = "user", text = "Show me how notes are organized." },
+            Turn { reply_to = None(), id = 1, sent_at = Some(1796000677000), elapsed = None(), role = "assistant", text = "Each notebook has a title and an ordered list of entries. Open a notebook to review its entries." }
+        ],
+        _ => [],
     };
-    if config.help || !config.demo {
-        usage();
-        return 0;
+    return desk { session = item.id, title = item.title, turns, pane = Pane.Chat };
+}
+
+public flow workspace(project: string) -> Desk {
+    let base = empty();
+    let sessions = if project == "reading-room" {
+        [Choice { id = "reading-1", title = "Reading position" }, Choice { id = "reading-2", title = "Bookmark recovery" }]
+    } else {
+        [Choice { id = "notes-1", title = "Notebook layout" }]
+    };
+    return conversation(base { projects = ["reading-room", "field-notes"], sessions }, sessions.get(0).unwrap());
+}
+
+public flow render(desk: Desk, dashboard: Dashboard, size: nomo.adapters.tui.render.canvas.Size, colors: nomo.adapters.tui.render.theme.Palette, scroll: usize = 0,
+    cache: Option<nomo.adapters.tui.render.transcript.TranscriptCache> = None()) -> nomo.adapters.tui.render.canvas.Frame {
+    return nomo.adapters.tui.runtime.presenter.conversation(dashboard, desk, size,
+        ActivityLines, "",
+        "", "", "Demo conversation", scroll, colors, cache);
+}
+
+public agent DemoWorkbench = { drafts: Map<string, Draft>, queues: Map<string, Array<string>>, models: Map<string, string>, desks: Map<string, Desk>, chosen: Map<string, string>, workspaces: Map<string, string>, opened: string };
+impl DemoWorkbench {
+    public flow new() -> DemoWorkbench {
+        let books = workspace("reading-room");
+        let notes = workspace("field-notes");
+        let desks = books.sessions.extend(notes.sessions).iter().fold(Map.new(), (saved: Map<string, Desk>, item: Choice) => saved.insert(item.id,
+            conversation(if item.id == "notes-1" { notes } else { books }, item)));
+        let workspaces = desks.keys().iter().fold(Map.new(), (saved: Map<string, string>, id: string) => saved.insert(id, if id == "notes-1" { "field-notes" } else { "reading-room" }));
+        return DemoWorkbench { drafts = Map.new(), queues = Map.new(), models = Map.new(), desks, chosen = Map.new(), workspaces, opened = "reading-room" };
     }
-    return std.resource.scope(
-        () => {
-            let terminal = nomo.adapters.tui.terminal.open();
-            let dimensions = std.terminal.size(terminal);
-            var size = Size {
-                columns = dimensions.cols,
-                rows = dimensions.rows
-            };
-            var theme = AutoTheme.open(terminal);
-            let sample = example();
-            var dashboard = sample { project = "reading-room" };
-            var desk = nomo.adapters.tui.samples.workspace(dashboard.project);
-            if args.iter().any(item => item == "--agent") {
-                desk = desk { pane = Pane.Graph };
-            }
-            var session_models: std.collections.Map<string, string> = std.collections.Map.new();
-            var selected = dashboard.nodes.iter().position(item => item.id == config.selected).unwrap();
-            var scene = compose(dashboard, desk, size, config.selected, palette(theme.appearance), true);
-            var tick: usize = 0;
-            var paused = false;
-            var focused = true;
-            var help = false;
-            var scroll: usize = 0;
-            var displayed_scroll: usize = 0;
-            var cache = TranscriptCache.empty().project(desk, size, scroll, nomo.adapters.tui.samples.ActivityLines, "", palette(theme.appearance));
-            var selection = Selection.empty();
-            var queued: Option<TerminalEvent> = None();
-            var batch_events: usize = 0;
-            let terminal_defaults = std.terminal.DefaultTerminalOptions;
-            let input_batch_limit = terminal_defaults.max_pending_events;
-            var batch_limit = input_batch_limit;
-            var scrolling = false;
-            var redraw = false;
-            var relayout = false;
-            var frame = false;
-            let opening = if desk.pane == Pane.Graph { scene.background.over(animate(scene, tick)) }
-                else { nomo.adapters.tui.samples.render(desk, dashboard, size, palette(theme.appearance), scroll, Some(cache)) };
-            var screen = Screen.new(opening);
-            std.terminal.write(terminal, opening.ansi);
-            var clipboard = ClipboardWriter.new();
-            while !config.bounded || tick < config.frames {
-                let motion = desk.pane == Pane.Graph && desk.picker == Picker.Closed && scene.animated();
-                let timeout = if clipboard.busy() { Some(Duration.from_millis(0)) }
-                    else if !paused && focused && !help && (motion || config.bounded) { Some(Duration.from_millis(80)) }
-                    else { None() };
-                let event = if queued != None() { queued } else { std.terminal.read_event(terminal, timeout) };
-                queued = None();
-                var click = false;
-                if event != None() {
-                    batch_events = batch_events + 1;
-                    batch_limit = nomo.adapters.tui.terminal.frame_limit(event.unwrap(), scrolling, batch_limit);
-                    if batch_limit < input_batch_limit { scrolling = true; }
-                    if batch_events < batch_limit {
-                        queued = std.terminal.read_event(terminal, Some(Duration { millis = 0 }));
-                    }
-                    let input = selection.input(terminal, event.unwrap(), queued, size, screen);
-                    selection = input.state;
-                    if input.copied != None() { clipboard = clipboard.request(input.copied.unwrap()); }
-                    redraw = redraw || input.redraw;
-                    click = input.click;
-                    if input.consumed {
-                        if queued == None() { batch_events = 0; batch_limit = input_batch_limit; scrolling = false; }
-                        continue;
-                    }
-                }
-                let prior_session = dashboard.project + "\n" + desk.session;
-                let prior_model = desk.model;
-                match event {
-                    None() => {
-                        theme = theme.timeout(terminal);
-                        if !paused && focused && !help {
-                            tick = tick + 1;
-                            frame = true;
-                        }
-                    },
-                    Some(TerminalEvent.Unknown(data)) => {
-                        let next = theme.observe(data);
-                        let changed = next.appearance != theme.appearance;
-                        relayout = relayout || changed;
-                        theme = next;
-                        redraw = redraw || changed;
-                    },
-                    Some(TerminalEvent.Resize(value)) => {
-                        size = Size {
-                            columns = value.cols,
-                            rows = value.rows
-                        };
-                        redraw = true;
-                        relayout = true;
-                    },
-                    Some(TerminalEvent.Focus(value)) => {
-                        focused = value;
-                    },
-                    Some(TerminalEvent.Paste(text)) => {
-                        if (desk.picker == Picker.Folder || desk.picker == Picker.ModelName || desk.picker == Picker.Models || desk.picker == Picker.Rename) && nomo.adapters.tui.workspace.single_line(text) {
-                            desk = desk { path = desk.path + text, cursor = 0 };
-                            redraw = true;
-                        }
-                    },
-                    Some(TerminalEvent.Mouse(mouse)) => {
-                        let x = mouse.column + 1;
-                        let y = mouse.row + 1;
-                        let graph = desk.pane == Pane.Graph && desk.picker == Picker.Closed;
-                        let (hit, action) = if click { nomo.adapters.tui.view.point(desk, size, x, y, true) }
-                            else { (desk, Action.Pass) };
-                        if click && action != Action.Pass {
-                            let (changed, project) = nomo.adapters.tui.samples.apply(hit, dashboard, action);
-                            relayout = true;
-                            dashboard = project;
-                            desk = changed;
-                            if action != Action.Handled { scroll = 0; }
-                            redraw = true;
-                        } else if graph {
-                            if click {
-                                match nomo.adapters.tui.view.agent_at(scene, dashboard, size, x, y) {
-                                    Some(id) => { selected = dashboard.nodes.iter().position(item => item.id == id).unwrap(); },
-                                    None() => (),
-                                }
-                                redraw = true;
-                            }
-                            match nomo.adapters.tui.terminal.wheel(mouse.kind) {
-                                Some(rows) => {
-                                    selected = if rows < 0 { (selected + dashboard.nodes.len() - 1) % dashboard.nodes.len() }
-                                        else { (selected + 1) % dashboard.nodes.len() };
-                                    redraw = true;
-                                },
-                                None() => (),
-                            }
-                        } else {
-                            let wheel = nomo.adapters.tui.terminal.wheel(mouse.kind);
-                            let (next, action) = if wheel != None() {
-                                let rows = wheel.unwrap();
-                                if desk.picker != Picker.Closed {
-                                    navigate(desk, if rows < 0 { KeyCode.Up } else { KeyCode.Down }, false, true)
-                                } else {
-                                    scroll = if rows < 0 { scroll + 3 } else if scroll > 3 { scroll - 3 } else { 0 };
-                                    (desk, Action.Handled)
-                                }
-                            } else if click { (hit, action) }
-                            else { (desk, Action.Handled) };
-                            if click || (desk.picker != Picker.Closed && wheel != None()) {
-                                let (changed, project) = nomo.adapters.tui.samples.apply(next, dashboard, action);
-                                relayout = relayout || project.project != dashboard.project || changed.session != desk.session || changed.model != desk.model;
-                                dashboard = project;
-                                desk = changed;
-                                if action != Action.Pass && action != Action.Handled { scroll = 0; }
-                                redraw = true;
-                            }
-                        }
-                    },
-                    Some(TerminalEvent.Key(key)) => {
-                        if key.kind == KeyKind.Release {
-                            continue;
-                        }
-                        if key.modifiers.contains(KeyModifier.Ctrl) && key.code == KeyCode.Char('c') {
-                            break;
-                        }
-                        let ctrl = key.modifiers.contains(KeyModifier.Ctrl);
-                        let (next, action) = navigate(desk, key.code, ctrl, true);
-                        if action != Action.Pass {
-                            let (changed, project) = nomo.adapters.tui.samples.apply(next, dashboard, action);
-                            relayout = relayout || project.project != dashboard.project || changed.session != desk.session || changed.model != desk.model;
-                            dashboard = project;
-                            desk = changed;
-                            redraw = true;
-                            help = false;
-                        } else if desk.pane != Pane.Graph {
-                            if key.code == KeyCode.Char('q') || (ctrl && key.code == KeyCode.Char('q')) || key.code == KeyCode.Escape { break; }
-                        } else if key.code == KeyCode.Up || key.code == KeyCode.Char('k') {
-                            selected = (selected + dashboard.nodes.len() - 1) % dashboard.nodes.len();
-                            redraw = true;
-                        } else if key.code == KeyCode.Down || key.code == KeyCode.Char('j')
-                            || key.code == KeyCode.Tab {
-                            selected = (selected + 1) % dashboard.nodes.len();
-                            redraw = true;
-                        } else {
-                            match key.code {
-                                KeyCode.Char('q') => {
-                                    break;
-                                },
-                                KeyCode.Escape => {
-                                    if help {
-                                        help = false;
-                                        redraw = true;
-                                    } else {
-                                        break;
-                                    }
-                                },
-                                KeyCode.Char('?') => {
-                                    help = !help;
-                                    redraw = true;
-                                },
-                                KeyCode.Char(' ') => {
-                                    paused = !paused;
-                                },
-                                KeyCode.Home => {
-                                    selected = 0;
-                                    redraw = true;
-                                },
-                                KeyCode.End => {
-                                    selected = dashboard.nodes.len() - 1;
-                                    redraw = true;
-                                },
-                                KeyCode.Char(value) => {
-                                    let code = value.to_u32();
-                                    if code >= 49 && code <= 57 {
-                                        let index = std.text.parse_usize(string {
-                                            scalars = [value]
-                                        }).unwrap() - 1;
-                                        if index < dashboard.nodes.len() {
-                                            selected = index;
-                                            redraw = true;
-                                        }
-                                    }
-                                },
-                                _ => (),
-                            }
-                        }
-                    },
-                }
-                if queued != None() { continue; }
-                let (after_input, held) = selection.finish_input(terminal);
-                selection = after_input;
-                let session_key = dashboard.project + "\n" + desk.session;
-                if session_key != prior_session {
-                    desk = desk { model = session_models.get(session_key).unwrap_or("demo model") };
-                } else if prior_model != desk.model {
-                    session_models = session_models.insert(session_key, desk.model);
-                }
-                if held {
-                    if batch_events < batch_limit { scrolling = false; }
-                    batch_events = 0;
-                    batch_limit = input_batch_limit;
-                    continue;
-                }
-                let graph = desk.pane == Pane.Graph && desk.picker == Picker.Closed;
-                if !graph && desk.picker == Picker.Closed && (redraw || scroll != displayed_scroll) {
-                    cache = cache.project(desk, size, scroll, nomo.adapters.tui.samples.ActivityLines, "", palette(theme.appearance));
-                    scroll = cache.limit(size, scroll, 1);
-                }
-                if redraw && !graph {
-                    let next = nomo.adapters.tui.samples.render(desk, dashboard, size, palette(theme.appearance), scroll, Some(cache));
-                    screen = Screen.new(next);
-                    selection.present(terminal, next.ansi, screen);
-                    if relayout {
-                        scene = compose(dashboard, desk, size, dashboard.nodes.get(selected).unwrap().id, palette(theme.appearance), true);
-                    }
-                } else if redraw {
-                    let id = dashboard.nodes.get(selected).unwrap().id;
-                    scene = if relayout {
-                        compose(dashboard, desk, size, id, palette(theme.appearance), true)
-                    }
-                    else {
-                        nomo.adapters.tui.view.select(scene, dashboard, desk, size, id)
-                    };
-                    var overlay = animate(scene, tick);
-                    if help { overlay = overlay.over(nomo.adapters.tui.view.help(size, palette(theme.appearance))); }
-                    screen = screen { base = scene.background, status = overlay };
-                    selection.present(terminal, scene.background.ansi + overlay.ansi, screen);
-                } else if !graph && scroll != displayed_scroll && desk.picker == Picker.Closed {
-                    let (output, next) = cache.viewport(size, scroll, palette(theme.appearance), screen.base, 1);
-                    screen = screen { base = next };
-                    selection.present(terminal, output, screen);
-                } else if frame && graph {
-                    let overlay = animate(scene, tick);
-                    screen = screen { base = scene.background, status = overlay };
-                    selection.present(terminal, overlay.ansi, screen);
-                }
-                std.terminal.flush(terminal);
-                if clipboard.busy() {
-                    let (next, error) = clipboard.advance(terminal);
-                    clipboard = next;
-                    match error {
-                        Some(reason) => {
-                            let message = nomo.adapters.tui.view.turn_phase(size, reason, palette(theme.appearance));
-                            std.terminal.write(terminal, message.ansi);
-                            std.terminal.flush(terminal);
-                        },
-                        None() => (),
-                    }
-                }
-                redraw = false;
-                relayout = false;
-                frame = false;
-                displayed_scroll = scroll;
-                if batch_events < batch_limit { scrolling = false; }
-                batch_events = 0;
-                batch_limit = input_batch_limit;
-            }
-            nomo.adapters.tui.terminal.close(terminal);
-            0
+    public flow saved(self, id: string) -> nomo.domain.conversation.SavedSession {
+        let desk = self.desks.get(id).unwrap();
+        return nomo.domain.conversation.SavedSession { id, workspace = self.workspaces.get(id).unwrap(), title = desk.title,
+            next_event = i64 { bits = desk.turns.len().bits }, first_user = 0, summary_event = -1, summary_through = -1, pending = "",
+            ledger = nomo.domain.conversation.ConversationLedger { turns = 0, compactions = 0, tools = 0, generation_allowance = 0, context_bytes = 0 } };
+    }
+    public flow transcript_message(self, value: Turn) -> nomo.application.conversation.ports.TranscriptMessage {
+        return nomo.application.conversation.ports.TranscriptMessage { reply_to = value.reply_to, sent_at = value.sent_at, elapsed = value.elapsed,
+            message = nomo.domain.conversation.ChatMessage { id = std.text.from_usize(value.id), role = value.role, name = "", text = value.text } };
+    }
+    public flow frame(self, id: string) -> nomo.application.conversation.ports.WorkspaceSnapshot {
+        let desk = self.desks.get(id).unwrap();
+        return nomo.application.conversation.ports.WorkspaceSnapshot { context_bytes = 0, session = id, title = desk.title,
+            projects = ["reading-room", "field-notes"], sessions = self.saved_sessions(self.workspaces.get(id).unwrap()).iter().map(item => nomo.application.conversation.ports.SessionChoice { id = item.id, title = item.title }).collect(),
+            unresolved = [], reset = true, earlier = 0, messages = desk.turns.iter().map(item => self.transcript_message(item)).collect() };
+    }
+    public flow reply(var self, id: string, text: string) -> unit {
+        let desk = self.desks.get(id).unwrap();
+        let user = Turn { id = desk.turns.len(), reply_to = None(), role = "user", text, sent_at = None(), elapsed = None() };
+        let answer = user { id = user.id + 1, role = "assistant", text = "This is the offline demo. Open a project to work with a model." };
+        self.desks = self.desks.insert(id, desk { turns = desk.turns.push(user).push(answer) });
+    }
+}
+impl DemoWorkbench ~ DraftRepository {
+    flow load(self, key: string) -> Option<Draft> { return self.drafts.get(key); }
+    flow save(self, key: string, draft: Draft) -> unit { self.write_draft(key, draft); }
+}
+impl DemoWorkbench ~ MessageOutbox {
+    flow queued(self, session: string) -> Array<string> { return self.queues.get(session).unwrap_or([]); }
+    flow save_queue(self, session: string, messages: Array<string>) -> unit { self.write_queue(session, messages); }
+}
+impl DemoWorkbench ~ ModelPreferences {
+    flow model(self, session: string, service: string) -> Option<string> { return self.models.get(session); }
+    flow set_model(self, session: string, service: string, model: string) -> unit { self.write_model(session, service, model); }
+}
+impl DemoWorkbench ~ ConversationReader {
+    flow load(self, id: string) -> nomo.domain.conversation.SavedSession { return self.saved(id); }
+    flow message(self, id: string, index: i64) -> nomo.domain.conversation.ChatMessage { return self.transcript_message(self.desks.get(id).unwrap().turns.get(usize { bits = index.bits }).unwrap()).message; }
+    flow messages(self, id: string, after: i64, end: Option<i64>) -> Array<nomo.domain.conversation.ChatMessage> {
+        return self.desks.get(id).unwrap().turns.iter().map(item => self.transcript_message(item).message).collect();
+    }
+}
+impl DemoWorkbench ~ TranscriptReader {
+    flow tool_history(self, id: string, end: i64) -> nomo.application.conversation.ports.TranscriptPage { return nomo.application.conversation.ports.TranscriptPage { earlier = 0, messages = [] }; }
+    flow transcript(self, id: string, first: i64, end: i64, count: Option<usize>) -> nomo.application.conversation.ports.TranscriptPage {
+        return nomo.application.conversation.ports.TranscriptPage { earlier = 0, messages = self.desks.get(id).unwrap().turns.iter().map(item => self.transcript_message(item)).collect() };
+    }
+}
+impl DemoWorkbench ~ ConversationCatalog {
+    flow rename(self, id: string, title: string) -> unit { self.rename_session(id, title); }
+    flow create(self, workspace: string, title: string) -> nomo.domain.conversation.SavedSession { return self.create_session(workspace, title); }
+    flow selected(self, workspace: string) -> Option<string> { return self.chosen.get(workspace); }
+    flow select(self, workspace: string, id: string) -> nomo.domain.conversation.SavedSession { return self.select_session(workspace, id); }
+    flow sessions(self, workspace: string) -> Array<nomo.domain.conversation.SavedSession> {
+        return self.saved_sessions(workspace);
+    }
+    flow all_sessions(self) -> Array<nomo.domain.conversation.SavedSession> { return self.desks.keys().iter().map(id => self.saved(id)).collect(); }
+}
+impl DemoWorkbench ~ nomo.application.workspace.ports.ProjectFileSource {
+    flow text(self, path: string) -> string { return "Offline demo"; }
+    flow entries(self, path: string) -> Array<nomo.domain.workspace.PathInfo> { return []; }
+    flow metadata(self, path: string) -> nomo.domain.workspace.PathInfo { return nomo.domain.workspace.PathInfo { path, is_file = true, is_dir = false, bytes = 12 }; }
+}
+
+impl DemoWorkbench {
+    public flow write_draft(var self, key: string, draft: Draft) -> unit { self.drafts = self.drafts.insert(key, draft); }
+    public flow write_queue(var self, session: string, messages: Array<string>) -> unit { self.queues = self.queues.insert(session, messages); }
+    public flow write_model(var self, session: string, service: string, model: string) -> unit { self.models = self.models.insert(session, model); }
+    public flow rename_session(var self, id: string, title: string) -> unit {
+        self.desks = self.desks.iter().fold(Map.new(), (saved: Map<string, Desk>, pair: (string, Desk)) => { let (key, desk) = pair; return saved.insert(key, nomo.adapters.tui.core.session.renamed(desk, id, title)); });
+    }
+    public flow create_session(var self, workspace: string, title: string) -> nomo.domain.conversation.SavedSession {
+        let id = "sample-" + std.text.from_usize(self.desks.len());
+        let base = nomo.adapters.tui.demo.workspace(workspace);
+        let choice = Choice { id, title = if title == "" { "New conversation" } else { title } };
+        let desk = base { session = id, title = choice.title, turns = [], sessions = base.sessions.push(choice) };
+        self.desks = self.desks.insert(id, desk);
+        self.workspaces = self.workspaces.insert(id, workspace);
+        return self.saved(id);
+    }
+    public flow select_session(var self, workspace: string, id: string) -> nomo.domain.conversation.SavedSession { self.chosen = self.chosen.insert(workspace, id); return self.saved(id); }
+}
+
+public type DemoRuntime = { fixture: DemoWorkbench };
+impl DemoRuntime ~ nomo.adapters.tui.runtime.ports.SessionWorker {
+    flow run(self, start: nomo.adapters.tui.core.ports.SessionStart, channel: nomo.adapters.tui.runtime.mailbox.Mailbox) -> i32 {
+        let fixture = self.fixture;
+        match start {
+            SessionStart.Title(_, _, _) => { return 0; },
+            SessionStart.Turn(id, text, _) => {
+                fixture.reply(id, text);
+                publish(channel, Event.Workspace(fixture.frame(id)));
+                return 0;
+            },
+            _ => (),
         }
-    );
+        var id = match start {
+            SessionStart.Existing(id) => id,
+            SessionStart.New(title) => fixture.create(fixture.opened_project(), title).id,
+            _ => "reading-1",
+        };
+        publish(channel, Event.Workspace(fixture.frame(id)));
+        publish(channel, Event.Agents(fixture.agents(id)));
+        while true {
+            match next_request(channel) {
+                Some(Request.Quit) => { return 0; },
+                Some(request) => {
+                    match request {
+                        Request.Open(project) => match fixture.open_project(project) {
+                            Some(selected) => { id = selected; },
+                            None() => publish(channel, Event.Output("The offline demo contains reading-room and field-notes.\n")),
+                        },
+                        Request.New(title) => { id = fixture.create(fixture.opened_project(), title).id; },
+                        Request.Resume(Some(selected)) => { id = selected; },
+                        Request.Rename(title) => fixture.rename(id, title),
+                        _ => (),
+                    }
+                    publish(channel, Event.Workspace(fixture.frame(id)));
+                    publish(channel, Event.Agents(fixture.agents(id)));
+                },
+                None() => { return 0; },
+            }
+        }
+        return 0;
+
+    }
+}
+
+impl DemoWorkbench {
+    public flow agents(self, id: string) -> Dashboard {
+        let sample = example();
+        return sample { project = self.saved(id).workspace };
+    }
+    public flow opened_project(self) -> string { return self.opened; }
+    public flow open_project(var self, project: string) -> Option<string> {
+        let first = self.saved_sessions(project).get(0).map(item => item.id);
+        if first != None() { self.opened = project; }
+        return first;
+    }
+    public flow saved_sessions(self, project: string) -> Array<nomo.domain.conversation.SavedSession> {
+        let sessions: Array<nomo.domain.conversation.SavedSession> = self.desks.keys().iter().map(id => self.saved(id)).filter(item => item.workspace == project).collect();
+        return std.collections.sort_by_key(sessions, item => item.id);
+    }
 }

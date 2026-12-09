@@ -23,6 +23,9 @@
       "HistoryWorkStages ~ ports_WorkStages",
       "HistoryWorkStages ~ WorkModelStages",
       "NaturalStages ~ ReadStages"
+    ],
+    "nomo.bootstrap.tui": [
+      "ApplicationEntry ~ ApplicationRunner"
     ]
   },
   "adapter_boundaries": {
