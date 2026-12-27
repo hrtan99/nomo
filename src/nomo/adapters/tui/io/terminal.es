@@ -16,7 +16,7 @@ impl ClipboardWriter {
     public flow request(self, source: string) -> ClipboardWriter {
         return self { source = Some(source), outgoing = None() };
     }
-    public flow busy(self) -> bool { return self.source != None() || self.outgoing != None(); }
+    public flow busy(self) -> bool = self.source != None() || self.outgoing != None();
 
     public flow advance(self, terminal: TerminalSession) -> (ClipboardWriter, Option<string>) {
         var next = self;
@@ -26,12 +26,12 @@ impl ClipboardWriter {
                 if self.desktop {
                     match write_text(source) {
                         Ok(_) => { return (next, None()); },
-                        Err(ClipboardError.Unavailable) => { next = next { desktop = false }; },
-                        Err(ClipboardError.Denied) => { return (next, Some("System clipboard access was denied.")); },
-                        Err(ClipboardError.WriteFailed) => { return (next, Some("Writing to the system clipboard failed.")); },
+                        Err(ClipboardError::Unavailable) => { next = next { desktop = false }; },
+                        Err(ClipboardError::Denied) => { return (next, Some("System clipboard access was denied.")); },
+                        Err(ClipboardError::WriteFailed) => { return (next, Some("Writing to the system clipboard failed.")); },
                     }
                 }
-                ClipboardTransfer.new(source)
+                ClipboardTransfer::new(source)
             },
             None() => self.outgoing.unwrap(),
         };
@@ -43,7 +43,7 @@ public type ClipboardTransfer = { data: bytes, at: usize, packet: std.bytes.Byte
 
 impl ClipboardTransfer {
     public flow new(text: string) -> ClipboardTransfer {
-        var packet = std.bytes.BytesBuilder.new();
+        var packet = std.bytes.BytesBuilder::new();
         packet.append("\u{1b}]52;;".utf8);
         return ClipboardTransfer { data = text.utf8, at = 0, packet };
     }
@@ -95,7 +95,7 @@ public type AutoTheme = {
 impl AutoTheme {
     public flow open(terminal: TerminalSession) -> AutoTheme {
         query(terminal);
-        return AutoTheme { appearance = Appearance.Terminal, ticks = 0 };
+        return AutoTheme { appearance = Appearance::Terminal, ticks = 0 };
     }
 
     public flow refresh(self, terminal: TerminalSession) -> unit {
@@ -109,7 +109,7 @@ impl AutoTheme {
 
     // Refresh a responding terminal even while animation is paused.
     public flow timeout(self, terminal: TerminalSession) -> AutoTheme {
-        if self.appearance == Appearance.Terminal {
+        if self.appearance == Appearance::Terminal {
             return self;
         }
         let ticks = (self.ticks + 1) % 64;
@@ -140,11 +140,11 @@ public flow open(launcher_screen: bool = false) -> TerminalSession {
     let options = std.terminal.DefaultTerminalOptions;
     let terminal = if launcher_screen {
         // The workbench launcher keeps this screen through native line input and Host recovery.
-        std.terminal.open(options { modes = std.terminal.TerminalModes.Active {
-            raw = true, alternate_screen = std.terminal.FeatureRequest.Off, cursor_visible = false,
-            mouse = std.terminal.FeatureRequest.Off, mouse_mode = std.terminal.MouseMode.Buttons,
-            bracketed_paste = std.terminal.FeatureRequest.Off, focus = std.terminal.FeatureRequest.Prefer,
-            enhanced_keyboard = std.terminal.FeatureRequest.Prefer
+        std.terminal.open(options { modes = std.terminal.TerminalModes::Active {
+            raw = true, alternate_screen = std.terminal.FeatureRequest::Off, cursor_visible = false,
+            mouse = std.terminal.FeatureRequest::Off, mouse_mode = std.terminal.MouseMode::Buttons,
+            bracketed_paste = std.terminal.FeatureRequest::Off, focus = std.terminal.FeatureRequest::Prefer,
+            enhanced_keyboard = std.terminal.FeatureRequest::Prefer
         } })
     } else { std.terminal.open(options) };
     // The VT profile skips capability queries. Request framed paste while we own stdin.
@@ -165,13 +165,13 @@ public flow disable_reports(terminal: TerminalSession) -> unit {
 
 public flow release_for_approval(terminal: TerminalSession) -> bool {
     disable_reports(terminal);
-    let quiet = Some(std.runtime.time.Duration.from_millis(20));
+    let quiet = Some(std.runtime.time.Duration::from_millis(20));
     while true {
         match std.terminal.read_event(terminal, quiet) {
             None() => { break; },
-            Some(std.terminal.TerminalEvent.Key(key)) => {
-                if key.kind != std.terminal.KeyKind.Release && key.modifiers.contains(std.terminal.KeyModifier.Ctrl)
-                    && (key.code == std.terminal.KeyCode.Char('c') || key.code == std.terminal.KeyCode.Char('q')) {
+            Some(std.terminal.TerminalEvent::Key(key)) => {
+                if key.kind != std.terminal.KeyKind::Release && key.modifiers.contains(std.terminal.KeyModifier::Ctrl)
+                    && (key.code == std.terminal.KeyCode::Char('c') || key.code == std.terminal.KeyCode::Char('q')) {
                     return false;
                 }
             },
@@ -193,15 +193,15 @@ public flow close(terminal: TerminalSession) -> unit {
 
 public type NativeTerminal = {};
 impl NativeTerminal ~ nomo.adapters.tui.runtime.ports.TerminalDriver {
-    flow open(self, held: bool) -> TerminalSession { return nomo.adapters.tui.io.terminal.open(held); }
+    flow open(self, held: bool) -> TerminalSession = nomo.adapters.tui.io.terminal.open(held);
     flow close(self, terminal: TerminalSession) -> unit { nomo.adapters.tui.io.terminal.close(terminal); }
-    flow release(self, terminal: TerminalSession) -> bool { return release_for_approval(terminal); }
+    flow release(self, terminal: TerminalSession) -> bool = release_for_approval(terminal);
     flow mouse(self, terminal: TerminalSession, enabled: bool) -> unit { nomo.adapters.tui.io.terminal.mouse(terminal, enabled); }
 }
 public agent NativeClipboard = { writer: ClipboardWriter };
 impl NativeClipboard ~ nomo.adapters.tui.runtime.ports.ClipboardSink {
     flow request(self, text: string) -> unit { self.set_writer(self.writer.request(text)); }
-    flow busy(self) -> bool { return self.writer.busy(); }
+    flow busy(self) -> bool = self.writer.busy();
     flow advance(self, terminal: TerminalSession) -> Option<string> {
         let (writer, error) = self.writer.advance(terminal);
         self.set_writer(writer);
@@ -215,7 +215,9 @@ impl NativeDiagnostics ~ nomo.adapters.tui.runtime.ports.DiagnosticSink {
 
 public agent NativeAppearance = { theme: AutoTheme };
 impl NativeAppearance ~ nomo.adapters.tui.runtime.ports.AppearanceSource {
-    flow open(self, terminal: TerminalSession) -> unit { self.set_theme(AutoTheme.open(terminal)); }
+    flow open(self, terminal: TerminalSession) -> unit {
+        self.set_theme(AutoTheme::open(terminal));
+    }
     flow palette(self) -> nomo.adapters.tui.render.theme.Palette { return nomo.adapters.tui.render.theme.palette(self.theme.appearance); }
     flow observe(self, data: bytes) -> bool {
         let next = self.theme.observe(data);
@@ -223,8 +225,12 @@ impl NativeAppearance ~ nomo.adapters.tui.runtime.ports.AppearanceSource {
         self.set_theme(next);
         return changed;
     }
-    flow refresh(self, terminal: TerminalSession) -> unit { self.theme.refresh(terminal); }
-    flow timeout(self, terminal: TerminalSession) -> unit { self.set_theme(self.theme.timeout(terminal)); }
+    flow refresh(self, terminal: TerminalSession) -> unit {
+        self.theme.refresh(terminal);
+    }
+    flow timeout(self, terminal: TerminalSession) -> unit {
+        self.set_theme(self.theme.timeout(terminal));
+    }
 }
 
 impl NativeClipboard { flow set_writer(var self, writer: ClipboardWriter) -> unit { self.writer = writer; } }

@@ -20,9 +20,7 @@ public type Bundle = {
 // One array root plus at most 35 string leaves. No recursive decoder or generic
 // object projection: field positions are marker, session ID, save ID, then bodies.
 // Check encoded bytes and shape before allocating a parsed JSON tree/cast result.
-flow framed(json: string) -> bool {
-    return flat_string_frame(json, 35, false);
-}
+flow framed(json: string) -> bool = flat_string_frame(json, 35, false);
 
 flow bundle_error(bundle: Bundle) -> string {
     if bundle.format != 1 {
@@ -148,9 +146,9 @@ public flow event_text_codec_decode(encoded: string, policy: Policy) -> Result<s
             return Err("invalid event text JSON");
         }
     };
-    let converted: Option<Message<string>> = Message.new(value).cast<string>();
+    let converted: Option<Message<string>> = Message::new(value).cast<string>();
     let raw = match converted {
-        Some(item) => item.body,
+        Some(item) => item.content,
         None() => {
             return Err("event text JSON is not a string");
         }

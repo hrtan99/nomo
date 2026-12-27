@@ -1,5 +1,7 @@
 module nomo.application.execution.ports;
 
+import std.host.sandbox.DefaultCommandSandbox;
+import std.memory.{MemoryConflict, StorageError};
 import nomo.domain.processes.{TerminalId, TerminalSize, TerminalEvent, TerminalRecord, TerminalHead, TerminalView, TerminalPage};
 import std.command.PtyError;
 
@@ -10,15 +12,20 @@ import nomo.domain.commands.{CommandMode, CommandObservation, CommandOutput, Com
 import nomo.domain.processes.{ArchivedProcessJob, ArchivedOutput, InputResult, ProcessJob, ProcessOutput, ProcessEvent};
 import std.fs.WorkspacePath;
 import std.io.IOError;
+import std.effects.Fs;
 
 public effect CommandOperations {
+    action configure(rules: nomo.domain.permissions.Rules) -> unit;
+    action permissions(request: string) -> string;
+    action review(name: string, description: string) -> bool;
     action execute(session: string, mode: CommandMode, request: CommandRequest) -> Result<CommandObservation, IOError>;
     action step(session: string, request: CommandRequest, parent: i64) -> Result<Option<CommandOutput>, IOError>;
 }
 
 public spec CommandRunner {
-    flow run(self, request: CommandRequest) -> Option<CommandOutput> ![
-        Command.run<DefaultCommandSandbox>,
+    flow run(self, request: CommandRequest, mode: CommandMode) -> Option<CommandOutput> ![
+        Fs::read<ProjectRoot>,
+        Command::run<DefaultCommandSandbox>,
         Error<IOError>
     ];
 }
@@ -48,16 +55,23 @@ public spec AttemptRepository {
     ];
 }
 
+// Only a live Host can supply these capabilities. The durable job id alone
+// is not a capability. Do not hold the registry across approval or IO.
+public spec LiveJobs<Live> ~ std.agent.Active {
+    flow remember(var self, id: string, process: Live) -> unit ![];
+    flow get(self, id: string) -> Option<Live> ![];
+    flow forget(var self, id: string) -> unit ![];
+}
+
 // Live is the implementation's transient capability, never persisted as a Job.
 public spec ProcessControl<Live> {
     flow root(self) -> WorkspacePath<ProjectRoot> ![];
-    flow start(self, root: WorkspacePath<ProjectRoot>, program: string, arguments: Array<string>) -> Live ![Command.start<DefaultCommandSandbox>];
+    flow start(self, root: WorkspacePath<ProjectRoot>, program: string, arguments: Array<string>) -> Live ![Command::start<DefaultCommandSandbox>];
     flow reference(self, process: Live) -> string ![];
-    flow attach(self, reference: string) -> Live ![Command.reconnect<DefaultCommandSandbox>];
-    flow read(self, process: Live, max_bytes: usize) -> ProcessEvent ![Command.read<DefaultCommandSandbox>];
-    flow write(self, process: Live, input: bytes) -> unit ![Command.write<DefaultCommandSandbox>];
-    flow close_input(self, process: Live) -> unit ![Command.write<DefaultCommandSandbox>];
-    flow stop(self, process: Live) -> ProcessEvent ![Command.stop<DefaultCommandSandbox>];
+    flow read(self, process: Live, max_bytes: usize) -> ProcessEvent ![Command::read<DefaultCommandSandbox>];
+    flow write(self, process: Live, input: bytes) -> unit ![Command::write<DefaultCommandSandbox>];
+    flow close_input(self, process: Live) -> unit ![Command::write<DefaultCommandSandbox>];
+    flow stop(self, process: Live) -> ProcessEvent ![Command::stop<DefaultCommandSandbox>];
 }
 
 public spec JobRepository {
@@ -113,15 +127,15 @@ public effect ProcessOperations {
 // Live is held only by the resident owner, never by a model or Memory record.
 public spec TerminalControl<Live> {
     flow start(self, size: TerminalSize, program: string, arguments: Array<string>) -> Live
-    ![Command.start_pty<DefaultCommandSandbox>, Error<PtyError>];
+    ![Command::start_pty<DefaultCommandSandbox>, Error<PtyError>];
     flow read(self, terminal: Live, max_bytes: usize) -> TerminalEvent
-    ![Command.read_pty<DefaultCommandSandbox>, Error<PtyError>];
+    ![Command::read_pty<DefaultCommandSandbox>, Error<PtyError>];
     flow write(self, terminal: Live, input: bytes) -> unit
-    ![Command.write_pty<DefaultCommandSandbox>, Error<PtyError>];
+    ![Command::write_pty<DefaultCommandSandbox>, Error<PtyError>];
     flow resize(self, terminal: Live, size: TerminalSize) -> unit
-    ![Command.resize_pty<DefaultCommandSandbox>, Error<PtyError>];
+    ![Command::resize_pty<DefaultCommandSandbox>, Error<PtyError>];
     flow stop(self, terminal: Live) -> unit
-    ![Command.stop_pty<DefaultCommandSandbox>, Error<PtyError>];
+    ![Command::stop_pty<DefaultCommandSandbox>, Error<PtyError>];
 }
 
 public spec TerminalRepository {

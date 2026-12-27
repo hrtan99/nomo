@@ -19,10 +19,10 @@ flow text_block(raw: string) -> Option<string> ![] {
         Err(_) => { return None(); },
     };
     return match value {
-        JsonValue.Object(fields) => {
-            if fields.len() == 2 && fields.get("type") == Some(JsonValue.String("text")) {
+        JsonValue::Object(fields) => {
+            if fields.len() == 2 && fields.get("type") == Some(JsonValue::String("text")) {
                 match fields.get("text") {
-                    Some(JsonValue.String(text)) => Some(text),
+                    Some(JsonValue::String(text)) => Some(text),
                     _ => None(),
                 }
             } else { None() }
@@ -48,10 +48,10 @@ public flow answer_text(raw: string) -> string ![] {
         None() => (),
     }
     match std.json.parse(text) {
-        Ok(JsonValue.Object(fields)) => {
+        Ok(JsonValue::Object(fields)) => {
             if fields.len() == 1 {
                 match fields.get("text") {
-                    Some(JsonValue.String(inner)) => {
+                    Some(JsonValue::String(inner)) => {
                         return text_block(inner).unwrap_or(raw);
                     },
                     _ => (),
@@ -79,33 +79,33 @@ public enum TraceRole {
 impl TraceRole {
     public flow wire(self) -> string ![] {
         return match self {
-            TraceRole.User => "user",
-            TraceRole.Assistant => "assistant",
-            TraceRole.Error => "error",
-            TraceRole.Model => "model",
-            TraceRole.Tool => "tool",
-            TraceRole.Main => "main",
-            TraceRole.System => "system",
-            TraceRole.Other => "other",
-            TraceRole.MainToChild => "main -> child-1",
-            TraceRole.MainToMain => "main -> main",
-            TraceRole.ChildToMain => "child-1 -> main"
+            TraceRole::User => "user",
+            TraceRole::Assistant => "assistant",
+            TraceRole::Error => "error",
+            TraceRole::Model => "model",
+            TraceRole::Tool => "tool",
+            TraceRole::Main => "main",
+            TraceRole::System => "system",
+            TraceRole::Other => "other",
+            TraceRole::MainToChild => "main -> child-1",
+            TraceRole::MainToMain => "main -> main",
+            TraceRole::ChildToMain => "child-1 -> main"
         };
     }
 
     public flow parse(raw: string) -> TraceRole ![] {
         return match raw {
-            "user" => TraceRole.User,
-            "assistant" => TraceRole.Assistant,
-            "error" => TraceRole.Error,
-            "model" => TraceRole.Model,
-            "tool" => TraceRole.Tool,
-            "main" => TraceRole.Main,
-            "system" => TraceRole.System,
-            "other" => TraceRole.Other,
-            "main -> child-1" => TraceRole.MainToChild,
-            "main -> main" => TraceRole.MainToMain,
-            "child-1 -> main" => TraceRole.ChildToMain,
+            "user" => TraceRole::User,
+            "assistant" => TraceRole::Assistant,
+            "error" => TraceRole::Error,
+            "model" => TraceRole::Model,
+            "tool" => TraceRole::Tool,
+            "main" => TraceRole::Main,
+            "system" => TraceRole::System,
+            "other" => TraceRole::Other,
+            "main -> child-1" => TraceRole::MainToChild,
+            "main -> main" => TraceRole::MainToMain,
+            "child-1 -> main" => TraceRole::ChildToMain,
             _ => abort("invalid trace role")
         };
     }
@@ -136,51 +136,51 @@ public enum TraceKind {
 impl TraceKind {
     public flow wire(self) -> string ![] {
         return match self {
-            TraceKind.Answer => "answer",
-            TraceKind.Applied => "applied",
-            TraceKind.Approval => "approval",
-            TraceKind.Check => "check",
-            TraceKind.Complete => "complete",
-            TraceKind.Consume => "consume",
-            TraceKind.Context => "context",
-            TraceKind.Delegate => "delegate",
-            TraceKind.Error => "error",
-            TraceKind.TraceEvent => "event",
-            TraceKind.Final => "final",
-            TraceKind.Input => "input",
-            TraceKind.NativeBudget => "native-budget",
-            TraceKind.Notice => "notice",
-            TraceKind.Plan => "plan",
-            TraceKind.Request => "request",
-            TraceKind.Result => "result",
-            TraceKind.Text => "text",
-            TraceKind.Tool => "tool",
-            TraceKind.WorkBoundary => "work-boundary"
+            TraceKind::Answer => "answer",
+            TraceKind::Applied => "applied",
+            TraceKind::Approval => "approval",
+            TraceKind::Check => "check",
+            TraceKind::Complete => "complete",
+            TraceKind::Consume => "consume",
+            TraceKind::Context => "context",
+            TraceKind::Delegate => "delegate",
+            TraceKind::Error => "error",
+            TraceKind::TraceEvent => "event",
+            TraceKind::Final => "final",
+            TraceKind::Input => "input",
+            TraceKind::NativeBudget => "native-budget",
+            TraceKind::Notice => "notice",
+            TraceKind::Plan => "plan",
+            TraceKind::Request => "request",
+            TraceKind::Result => "result",
+            TraceKind::Text => "text",
+            TraceKind::Tool => "tool",
+            TraceKind::WorkBoundary => "work-boundary"
         };
     }
 
     public flow parse(raw: string) -> TraceKind ![] {
         return match raw {
-            "answer" => TraceKind.Answer,
-            "applied" => TraceKind.Applied,
-            "approval" => TraceKind.Approval,
-            "check" => TraceKind.Check,
-            "complete" => TraceKind.Complete,
-            "consume" => TraceKind.Consume,
-            "context" => TraceKind.Context,
-            "delegate" => TraceKind.Delegate,
-            "error" => TraceKind.Error,
-            "event" => TraceKind.TraceEvent,
-            "final" => TraceKind.Final,
-            "input" => TraceKind.Input,
-            "native-budget" => TraceKind.NativeBudget,
-            "notice" => TraceKind.Notice,
-            "plan" => TraceKind.Plan,
-            "request" => TraceKind.Request,
-            "result" => TraceKind.Result,
-            "text" => TraceKind.Text,
-            "tool" => TraceKind.Tool,
-            "work-boundary" => TraceKind.WorkBoundary,
+            "answer" => TraceKind::Answer,
+            "applied" => TraceKind::Applied,
+            "approval" => TraceKind::Approval,
+            "check" => TraceKind::Check,
+            "complete" => TraceKind::Complete,
+            "consume" => TraceKind::Consume,
+            "context" => TraceKind::Context,
+            "delegate" => TraceKind::Delegate,
+            "error" => TraceKind::Error,
+            "event" => TraceKind::TraceEvent,
+            "final" => TraceKind::Final,
+            "input" => TraceKind::Input,
+            "native-budget" => TraceKind::NativeBudget,
+            "notice" => TraceKind::Notice,
+            "plan" => TraceKind::Plan,
+            "request" => TraceKind::Request,
+            "result" => TraceKind::Result,
+            "text" => TraceKind::Text,
+            "tool" => TraceKind::Tool,
+            "work-boundary" => TraceKind::WorkBoundary,
             _ => abort("invalid TraceKind spelling: " + raw)
         };
     }
@@ -256,11 +256,11 @@ public flow offline(options: Options) -> bool {
 // The application resolves the project/session; transport forwards this argv verbatim.
 public flow forwarded(options: Options, selection: SessionSelection) -> Array<string> {
     var arguments: Array<string> = match selection {
-        SessionSelection.Current => [],
-        SessionSelection.Fresh => ["--new"],
-        SessionSelection.Existing => ["--latest"],
-        SessionSelection.Exact(id) => ["--id", id],
-        SessionSelection.Choose => ["--resume"],
+        SessionSelection::Current => [],
+        SessionSelection::Fresh => ["--new"],
+        SessionSelection::Existing => ["--latest"],
+        SessionSelection::Exact(id) => ["--id", id],
+        SessionSelection::Choose => ["--resume"],
     };
     if options.projects {
         arguments = arguments.push("--projects");
@@ -413,9 +413,9 @@ public flow wire_model_turn(input: ModelTurn) -> JsonValue ![] {
     return fields(
         value,
         [
-            ("runs", JsonValue.Array(input.runs.iter().map(run => wire_attempt(run)).collect())),
-            ("jobs", JsonValue.Array(input.jobs.iter().map(job => job.wire()).collect())),
-            ("archived_jobs", JsonValue.Array(input.archived_jobs.iter().map(job => job.wire()).collect()))
+            ("runs", JsonValue::Array(input.runs.iter().map(run => wire_attempt(run)).collect())),
+            ("jobs", JsonValue::Array(input.jobs.iter().map(job => job.wire()).collect())),
+            ("archived_jobs", JsonValue::Array(input.archived_jobs.iter().map(job => job.wire()).collect()))
         ]
     );
 }
@@ -423,12 +423,12 @@ public flow wire_model_turn(input: ModelTurn) -> JsonValue ![] {
 public flow wire_trace(input: TraceEvent) -> JsonValue ![] {
     return fields(
         json_value(input),
-        [("role", JsonValue.String(input.role.wire())), ("kind", JsonValue.String(input.kind.wire()))]
+        [("role", JsonValue::String(input.role.wire())), ("kind", JsonValue::String(input.kind.wire()))]
     );
 }
 
 public flow wire_traces(input: Array<TraceEvent>) -> JsonValue ![] {
-    return JsonValue.Array(input.iter().map(event => wire_trace(event)).collect());
+    return JsonValue::Array(input.iter().map(event => wire_trace(event)).collect());
 }
 
 public flow wire_state(input: TraceState) -> JsonValue ![] {

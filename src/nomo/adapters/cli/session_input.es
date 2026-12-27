@@ -81,17 +81,17 @@ public enum SessionVerb {
 impl SessionVerb {
     public flow wire(self) -> string ![] {
         return match self {
-            SessionVerb.Help => "help",
-            SessionVerb.Save => "save",
-            SessionVerb.Show => "show"
+            SessionVerb::Help => "help",
+            SessionVerb::Save => "save",
+            SessionVerb::Show => "show"
         };
     }
 
     public flow parse(raw: string) -> SessionVerb ![] {
         return match raw {
-            "help" => SessionVerb.Help,
-            "save" => SessionVerb.Save,
-            "show" => SessionVerb.Show,
+            "help" => SessionVerb::Help,
+            "save" => SessionVerb::Save,
+            "show" => SessionVerb::Show,
             _ => abort("invalid SessionVerb spelling: " + raw)
         };
     }
@@ -126,7 +126,7 @@ public flow session_cli_args_parse(args: Array<string>) -> Result<Options, strin
     let verb = args[0];
     if verb == "--help" && args.len() == 1 {
         let help = Options {
-            verb = SessionVerb.Help,
+            verb = SessionVerb::Help,
             session_id = "",
             save_id = "",
             binding = "",
@@ -206,7 +206,7 @@ public flow session_cli_args_parse(args: Array<string>) -> Result<Options, strin
         return Err("show forbids input");
     }
     let options = Options {
-        verb = SessionVerb.parse(verb),
+        verb = SessionVerb::parse(verb),
         session_id,
         save_id,
         binding,
@@ -459,7 +459,7 @@ public flow parse_once(args: Array<string>) -> Result<Config, string> {
 // Console returns an empty raw string for EOF; a blank LF/CRLF line is not EOF.
 public flow line(raw: string) -> Result<LineCommand, string> {
     if raw == "" {
-        return Ok(LineCommand.Eof);
+        return Ok(LineCommand::Eof);
     }
     if char_count(raw) > request_bytes() + 2 {
         return Err("raw terminal line exceeds 65536 characters plus LF/CRLF");
@@ -480,13 +480,13 @@ public flow line(raw: string) -> Result<LineCommand, string> {
     let text = trim(body);
     match text {
         "/help" => {
-            return Ok(LineCommand.Help);
+            return Ok(LineCommand::Help);
         }
         "/show" => {
-            return Ok(LineCommand.Show);
+            return Ok(LineCommand::Show);
         }
         "/exit" => {
-            return Ok(LineCommand.Exit);
+            return Ok(LineCommand::Exit);
         }
         _ => (),
     }
@@ -497,7 +497,7 @@ public flow line(raw: string) -> Result<LineCommand, string> {
     if invalid != "" {
         return Err(invalid);
     }
-    return Ok(LineCommand.Request(text));
+    return Ok(LineCommand::Request(text));
 }
 
 public flow work_request(config: Config, turn: i32, request: string) -> Result<TurnRequest, string> {
@@ -548,9 +548,9 @@ public flow work_request(config: Config, turn: i32, request: string) -> Result<T
         cap
     };
     let result = if turn == 1 {
-        TurnRequest.New(value)
+        TurnRequest::New(value)
     } else {
-        TurnRequest.Continue(ContinueRequest {
+        TurnRequest::Continue(ContinueRequest {
             parent = config.root_id,
             work = value
         })

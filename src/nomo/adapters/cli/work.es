@@ -1,5 +1,6 @@
 module nomo.adapters.cli.work;
 
+import std.memory.StorageError;
 import nomo.domain.sessions.work.{WorkPhase};
 import nomo.adapters.cli.console.{TerminalWorkOutput, display, ledger, simple_refused};
 import nomo.adapters.cli.edit_input.{application, edit_args_parse, harness_work_args_parse, parse_recorded};
@@ -33,7 +34,7 @@ import nomo.adapters.storage.work_admission.{
     recoverable_work_store_load
 };
 import nomo.adapters.storage.work_history.{EventWorkTimeline, LegacyWorkTimeline};
-import nomo.application.editing.ports.{Approval as ports_Approval, Run, Ticket};
+import nomo.application.editing.ports.{Run, Ticket};
 import nomo.application.editing.workflow.work_controller_execute;
 import nomo.application.resources.{EditableRoot, PolicyRoot, ReadOnlyRoot};
 import nomo.bootstrap.work.HistoryWorkStages;
@@ -41,7 +42,7 @@ import nomo.domain.editing.{bind, same_binding};
 import nomo.domain.harness.work.fresh;
 import nomo.domain.sessions.event_codec.Policy;
 import nomo.domain.sessions.work.{admit, partial};
-import std.effects.Fs;
+import std.effects.{Approval, Fs};
 import std.fs.IOError as fs_IOError;
 import std.io.{IOError, println};
 
@@ -56,10 +57,10 @@ public flow history_work_run(args: Array<string>) -> i32 ![
     Console,
     Memory,
     Approval,
-    Fs.read<ReadOnlyRoot>,
-    Fs.stat<EditableRoot>,
-    Fs.read<EditableRoot>,
-    Fs.atomic_replace<EditableRoot>,
+    Fs::read<ReadOnlyRoot>,
+    Fs::stat<EditableRoot>,
+    Fs::read<EditableRoot>,
+    Fs::atomic_replace<EditableRoot>,
     Error<StorageError>,
     Error<IndexError>,
     Error<IOError>,
@@ -164,11 +165,11 @@ public flow recoverable_history_work_run(args: Array<string>) -> i32 ![
     Console,
     Memory,
     Approval,
-    Fs.read<PolicyRoot>,
-    Fs.read<ReadOnlyRoot>,
-    Fs.stat<EditableRoot>,
-    Fs.read<EditableRoot>,
-    Fs.atomic_replace<EditableRoot>,
+    Fs::read<PolicyRoot>,
+    Fs::read<ReadOnlyRoot>,
+    Fs::stat<EditableRoot>,
+    Fs::read<EditableRoot>,
+    Fs::atomic_replace<EditableRoot>,
     Error<StorageError>,
     Error<IndexError>,
     Error<IOError>,
@@ -341,7 +342,7 @@ public flow recoverable_history_work_run(args: Array<string>) -> i32 ![
 public flow abandon(args: Array<string>) -> i32 ![
     Console,
     Memory,
-    Fs.read<PolicyRoot>,
+    Fs::read<PolicyRoot>,
     Error<StorageError>,
     Error<IndexError>,
     Error<IOError>,
@@ -367,7 +368,7 @@ public flow abandon(args: Array<string>) -> i32 ![
         redaction = policy,
         binding = args[0]
     };
-    let decision = if work.value.work.phase == WorkPhase.Complete {
+    let decision = if work.value.work.phase == WorkPhase::Complete {
         checks.abandon(args[1])
     } else {
         recoverable_work_store_abandon(args[1], policy, args[0])
@@ -386,11 +387,11 @@ public flow abandon(args: Array<string>) -> i32 ![
 public flow run_save(args: Array<string>) -> i32 ![
     Console,
     Memory,
-    ports_Approval,
-    Fs.read<ReadOnlyRoot>,
-    Fs.stat<EditableRoot>,
-    Fs.read<EditableRoot>,
-    Fs.atomic_replace<EditableRoot>,
+    Approval,
+    Fs::read<ReadOnlyRoot>,
+    Fs::stat<EditableRoot>,
+    Fs::read<EditableRoot>,
+    Fs::atomic_replace<EditableRoot>,
     Error<StorageError>,
     Error<IndexError>,
     Error<IOError>,

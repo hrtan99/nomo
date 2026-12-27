@@ -40,7 +40,7 @@ import nomo.domain.sessions.chain.{
     work_chain_validate
 };
 import nomo.domain.sessions.work.CapturedWork;
-import std.memory.{MemoryEntry, MemoryVersion, Missing, WriteCondition};
+import std.memory.{MemoryEntry, MemoryRegion, MemoryVersion, Missing, StorageError, Store, WriteCondition};
 
 flow recovery_decision_read(target: string) -> Option<MemoryEntry<string, RecordedRecovery>> {
     return RecoveryDecisions.Rows.get_entry(target);
@@ -58,7 +58,7 @@ flow validate_target(target: string, id: string) -> string {
             return "followup work identity differs";
         }
         if target == "followup" {
-            if work.phase != FollowupPhase.Running {
+            if work.phase != FollowupPhase::Running {
                 return "followup work is not unresolved";
             }
         } else {
@@ -68,7 +68,7 @@ flow validate_target(target: string, id: string) -> string {
                     return "followup check record missing or invalid";
                 }
             };
-            if check.phase != CheckState.Running || check.id != id {
+            if check.phase != CheckState::Running || check.id != id {
                 return "followup check is not unresolved";
             }
         }
@@ -84,7 +84,7 @@ flow validate_target(target: string, id: string) -> string {
         return "work identity differs";
     }
     if target == "work" {
-        if work.phase != WorkPhase.Running {
+        if work.phase != WorkPhase::Running {
             return "work is not unresolved";
         }
     } else if target == "check" {
@@ -94,7 +94,7 @@ flow validate_target(target: string, id: string) -> string {
                 return "check record missing or invalid";
             }
         };
-        if check.phase != CheckState.Running || check.id != id {
+        if check.phase != CheckState::Running || check.id != id {
             return "check is not unresolved";
         }
     } else {
@@ -115,7 +115,7 @@ public flow get(target: string) -> Result<Option<RecordedRecovery>, string> {
         Some(value) => {
             let item = value.value;
             if value.key != target || item.format != 1 || item.target != target
-                || item.choice != RecoveryChoice.Abandon
+                || item.choice != RecoveryChoice::Abandon
                 || item.id == "" {
                 return Err("invalid recovery decision");
             }
@@ -148,7 +148,7 @@ public flow abandon(target: string, id: string) -> Result<MemoryVersion, string>
         format = 1,
         id,
         target,
-        choice = RecoveryChoice.Abandon
+        choice = RecoveryChoice::Abandon
     };
     return commit_native<RecordedRecovery>(
         RecoveryDecisions.Rows,
@@ -175,9 +175,7 @@ flow work_chain_journal_read(turn: i32) -> Option<MemoryEntry<string, ChainEditJ
     return ChainJournal.Rows.get_entry(work_chain_journal_key(turn));
 }
 
-flow invalid(row: ChainEditJournal) -> string {
-    return chain_invalid(captured(row));
-}
+flow invalid(row: ChainEditJournal) -> string = chain_invalid(captured(row));
 
 public flow captured(row: ChainEditJournal) -> CapturedChainEdit {
     return CapturedChainEdit {
@@ -237,7 +235,7 @@ public flow begin(chain: string, turn: i32, binding: Binding) -> Result<WorkChai
         format = 2,
         chain,
         turn,
-        phase = ChainEditPhase.Intent,
+        phase = ChainEditPhase::Intent,
         binding
     };
     let error = invalid(row);
@@ -272,7 +270,7 @@ public flow work_chain_journal_complete(ticket: WorkChainJournalTicket) -> Resul
     if error != "" {
         return Err(error);
     }
-    if ticket.row.phase != ChainEditPhase.Intent {
+    if ticket.row.phase != ChainEditPhase::Intent {
         return Err("v2 edit completion requires the exact intent");
     }
     let before = match work_chain_journal_read(ticket.row.turn) {
@@ -287,9 +285,9 @@ public flow work_chain_journal_complete(ticket: WorkChainJournalTicket) -> Resul
     }
     let row = ticket.row {
         format = 2,
-        phase = ChainEditPhase.Completed
+        phase = ChainEditPhase::Completed
     };
-    let version = match work_chain_journal_write(row, WriteCondition.Match(before.version)) {
+    let version = match work_chain_journal_write(row, WriteCondition::Match(before.version)) {
         Ok(value) => value,
         Err(error) => {
             return Err(error);
@@ -400,40 +398,40 @@ flow work_chain_store_write(row: WorkChain, condition: WriteCondition) -> Result
 public flow read_parent_access(id: string, workspace: string, path: string) -> ParentAccess {
     let error = selector_error(id, workspace, path);
     if error != "" {
-        return ParentAccess.Refused(error);
+        return ParentAccess::Refused(error);
     }
     let before = match work_chain_store_read(1) {
         Some(value) => value,
         None() => {
-            return ParentAccess.Refused("v2 parent missing; v1 records are not executable parents");
+            return ParentAccess::Refused("v2 parent missing; v1 records are not executable parents");
         }
     };
     if before.value.format == 3 {
-        return ParentAccess.UserContext;
+        return ParentAccess::UserContext;
     }
     let invalid = work_chain_validate(before.value);
     if invalid != "" {
-        return ParentAccess.Refused(invalid);
+        return ParentAccess::Refused(invalid);
     }
     let row = before.value;
-    if before.key != work_chain_store_key(1) || row.turn != 1 || row.phase != ChainPhase.SummaryConfirmed
+    if before.key != work_chain_store_key(1) || row.turn != 1 || row.phase != ChainPhase::SummaryConfirmed
         || row.id != id || row.chain != id || row.workspace != workspace || row.path != path {
-        return ParentAccess.Refused("only the matching fully confirmed first v2 turn can continue; no partial or third turn");
+        return ParentAccess::Refused("only the matching fully confirmed first v2 turn can continue; no partial or third turn");
     }
     let journal = journal_error(row);
     if journal != "" {
-        return ParentAccess.Refused(journal);
+        return ParentAccess::Refused(journal);
     }
     let after = match work_chain_store_read(1) {
         Some(value) => value,
         None() => {
-            return ParentAccess.Refused("v2 parent disappeared; no retry");
+            return ParentAccess::Refused("v2 parent disappeared; no retry");
         }
     };
     if after != before {
-        return ParentAccess.Refused("v2 parent changed during reload; no retry");
+        return ParentAccess::Refused("v2 parent changed during reload; no retry");
     }
-    return ParentAccess.Found(before);
+    return ParentAccess::Found(before);
 }
 
 public flow read_parent(id: string, workspace: string, path: string) -> Result<
@@ -441,9 +439,9 @@ public flow read_parent(id: string, workspace: string, path: string) -> Result<
     string
 > {
     return match read_parent_access(id, workspace, path) {
-        ParentAccess.Found(value) => Ok(value),
-        ParentAccess.Refused(error) => Err(error),
-        ParentAccess.UserContext => Err("user-context work cannot continue or resume"),
+        ParentAccess::Found(value) => Ok(value),
+        ParentAccess::Refused(error) => Err(error),
+        ParentAccess::UserContext => Err("user-context work cannot continue or resume"),
     };
 }
 
@@ -671,7 +669,7 @@ public flow publish_partial(ticket: WorkChainStoreTicket, work: CapturedWork) ->
     if journal != "" {
         return Err(journal);
     }
-    let version = match work_chain_store_write(row, WriteCondition.Match(ticket.version)) {
+    let version = match work_chain_store_write(row, WriteCondition::Match(ticket.version)) {
         Ok(value) => value,
         Err(error) => {
             return Err(error);
@@ -712,7 +710,7 @@ public flow work_chain_store_complete(ticket: WorkChainStoreTicket, summary: str
     if journal != "" {
         return Err(journal);
     }
-    let version = match work_chain_store_write(row, WriteCondition.Match(ticket.version)) {
+    let version = match work_chain_store_write(row, WriteCondition::Match(ticket.version)) {
         Ok(value) => value,
         Err(error) => {
             return Err(error);
@@ -873,7 +871,7 @@ flow observed_snapshot() -> Result<Snapshot, string> {
 
 public flow snapshot(workspace: string, path: string) -> Result<Snapshot, string> {
     return handle chain_observe(workspace, path) with {
-        SessionObservation.capture(pass) => observed_snapshot();
+        SessionObservation::capture(pass) => observed_snapshot();
     };
 }
 
@@ -917,13 +915,13 @@ flow confirmed_parent_adapter(id: string, workspace: string, path: string) -> Re
 
 public flow discover(workspace: string, path: string, selector: Selector) -> Result<Snapshot, string> {
     return chain_discover(workspace, path, selector) with {
-        SessionObservation.capture(pass) => capture_adapter(pass);
-        DiscoveryAuthority.inspect(id, selected_workspace, selected_path) => inspect_adapter(
+        SessionObservation::capture(pass) => capture_adapter(pass);
+        DiscoveryAuthority::inspect(id, selected_workspace, selected_path) => inspect_adapter(
             id,
             selected_workspace,
             selected_path
         );
-        DiscoveryAuthority.confirmed_parent(id, selected_workspace, selected_path) => confirmed_parent_adapter(
+        DiscoveryAuthority::confirmed_parent(id, selected_workspace, selected_path) => confirmed_parent_adapter(
             id,
             selected_workspace,
             selected_path
@@ -933,13 +931,13 @@ public flow discover(workspace: string, path: string, selector: Selector) -> Res
 
 public flow latest_parent(workspace: string, path: string) -> Result<string, string> {
     return chain_latest_parent(workspace, path) with {
-        SessionObservation.capture(pass) => capture_adapter(pass);
-        DiscoveryAuthority.inspect(id, selected_workspace, selected_path) => inspect_adapter(
+        SessionObservation::capture(pass) => capture_adapter(pass);
+        DiscoveryAuthority::inspect(id, selected_workspace, selected_path) => inspect_adapter(
             id,
             selected_workspace,
             selected_path
         );
-        DiscoveryAuthority.confirmed_parent(id, selected_workspace, selected_path) => confirmed_parent_adapter(
+        DiscoveryAuthority::confirmed_parent(id, selected_workspace, selected_path) => confirmed_parent_adapter(
             id,
             selected_workspace,
             selected_path

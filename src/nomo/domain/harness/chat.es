@@ -32,17 +32,17 @@ public enum ReservationStage {
 impl ReservationStage {
     public flow wire(self) -> string ![] {
         return match self {
-            ReservationStage.Plan => "plan",
-            ReservationStage.Child => "child",
-            ReservationStage.Aggregate => "aggregate"
+            ReservationStage::Plan => "plan",
+            ReservationStage::Child => "child",
+            ReservationStage::Aggregate => "aggregate"
         };
     }
 
     public flow parse(raw: string) -> ReservationStage ![] {
         return match raw {
-            "plan" => ReservationStage.Plan,
-            "child" => ReservationStage.Child,
-            "aggregate" => ReservationStage.Aggregate,
+            "plan" => ReservationStage::Plan,
+            "child" => ReservationStage::Child,
+            "aggregate" => ReservationStage::Aggregate,
             _ => abort("invalid ReservationStage spelling: " + raw)
         };
     }
@@ -56,15 +56,15 @@ public enum ChatStage {
 impl ChatStage {
     public flow wire(self) -> string ![] {
         return match self {
-            ChatStage.Plan => "plan",
-            ChatStage.Aggregate => "aggregate"
+            ChatStage::Plan => "plan",
+            ChatStage::Aggregate => "aggregate"
         };
     }
 
     public flow parse(raw: string) -> ChatStage ![] {
         return match raw {
-            "plan" => ChatStage.Plan,
-            "aggregate" => ChatStage.Aggregate,
+            "plan" => ChatStage::Plan,
+            "aggregate" => ChatStage::Aggregate,
             _ => abort("invalid ChatStage spelling: " + raw)
         };
     }
@@ -120,16 +120,16 @@ public enum SelectedBudget {
 impl SingleBudget ~ ChatBudgetPolicy {
     flow maximum(self) -> ReadLedger ![] {
         return match self.mode {
-            SingleMode.Extended => extended_maximum(),
-            SingleMode.Persistent => session_maximum(),
+            SingleMode::Extended => extended_maximum(),
+            SingleMode::Persistent => session_maximum(),
             _ => default_maximum()
         };
     }
 
     flow turn_limit(self) -> i32 ![] {
         return match self.mode {
-            SingleMode.Extended => 4,
-            SingleMode.Persistent => 32,
+            SingleMode::Extended => 4,
+            SingleMode::Persistent => 32,
             _ => 2
         };
     }
@@ -139,16 +139,14 @@ impl SingleBudget ~ ChatBudgetPolicy {
         Error<BudgetExceeded>
     ] {
         return match self.mode {
-            SingleMode.Legacy => chat_turn_error(value),
-            SingleMode.Unicode => chat_policy_turn_error(value),
-            SingleMode.Extended => extended_turn_error(value),
-            SingleMode.Persistent => session_turn_error(value)
+            SingleMode::Legacy => chat_turn_error(value),
+            SingleMode::Unicode => chat_policy_turn_error(value),
+            SingleMode::Extended => extended_turn_error(value),
+            SingleMode::Persistent => session_turn_error(value)
         };
     }
 
-    flow reserve_stage(self, value: ReadLedger, call: bool) -> Result<ReadLedger, string> ![] {
-        return bump(value, call);
-    }
+    flow reserve_stage(self, value: ReadLedger, call: bool) -> Result<ReadLedger, string> ![] = bump(value, call);
 
     flow settle_child(self, value: ReadLedger, child: Session) -> Result<ReadLedger, string> ![] {
         return settle(value, child);
@@ -156,15 +154,13 @@ impl SingleBudget ~ ChatBudgetPolicy {
 
     flow combine(self, previous: ReadLedger, local: ReadLedger) -> Result<ReadLedger, string> ![] {
         return match self.mode {
-            SingleMode.Extended => extended_combine(previous, local),
-            SingleMode.Persistent => session_combine(previous, local),
+            SingleMode::Extended => extended_combine(previous, local),
+            SingleMode::Persistent => session_combine(previous, local),
             _ => combine(previous, local, self.maximum())
         };
     }
 
-    flow pending(self, phase: ReservationStage) -> ReadLedger ![] {
-        return pending(phase, false, 2048, 2048, 2048);
-    }
+    flow pending(self, phase: ReservationStage) -> ReadLedger ![] = pending(phase, false, 2048, 2048, 2048);
 
     flow child_pending(self) -> ReadLedger ![] {
         return ReadLedger {
@@ -176,47 +172,27 @@ impl SingleBudget ~ ChatBudgetPolicy {
         };
     }
 
-    flow parent_tokens(self) -> i32 ![] {
-        return 2048;
-    }
+    flow parent_tokens(self) -> i32 ![] = 2048;
 
-    flow child_action_tokens(self) -> i32 ![] {
-        return 2048;
-    }
+    flow child_action_tokens(self) -> i32 ![] = 2048;
 
-    flow child_final_tokens(self) -> i32 ![] {
-        return 2048;
-    }
+    flow child_final_tokens(self) -> i32 ![] = 2048;
 
-    flow resilient_child(self) -> bool ![] {
-        return false;
-    }
+    flow resilient_child(self) -> bool ![] = false;
 
-    flow high_input_child(self) -> bool ![] {
-        return false;
-    }
+    flow high_input_child(self) -> bool ![] = false;
 
-    flow reasoning_child(self) -> bool ![] {
-        return false;
-    }
+    flow reasoning_child(self) -> bool ![] = false;
 
-    flow unicode_protocol(self) -> bool ![] {
-        return self.mode != SingleMode.Legacy;
-    }
+    flow unicode_protocol(self) -> bool ![] = self.mode != SingleMode::Legacy;
 
-    flow multiple_tools(self) -> bool ![] {
-        return false;
-    }
+    flow multiple_tools(self) -> bool ![] = false;
 }
 
 impl MultiBudget ~ ChatBudgetPolicy {
-    flow maximum(self) -> ReadLedger ![] {
-        return self.ceiling;
-    }
+    flow maximum(self) -> ReadLedger ![] = self.ceiling;
 
-    flow turn_limit(self) -> i32 ![] {
-        return self.turns;
-    }
+    flow turn_limit(self) -> i32 ![] = self.turns;
 
     flow validate_invocation(self, value: ReadInvocation) -> string ![
         Error<IndexError>,
@@ -251,9 +227,7 @@ impl MultiBudget ~ ChatBudgetPolicy {
         };
     }
 
-    flow parent_tokens(self) -> i32 ![] {
-        return self.parent;
-    }
+    flow parent_tokens(self) -> i32 ![] = self.parent;
 
     flow child_action_tokens(self) -> i32 ![] {
         return if self.resilient && self.reasoning {
@@ -279,29 +253,19 @@ impl MultiBudget ~ ChatBudgetPolicy {
         };
     }
 
-    flow resilient_child(self) -> bool ![] {
-        return self.resilient;
-    }
+    flow resilient_child(self) -> bool ![] = self.resilient;
 
-    flow high_input_child(self) -> bool ![] {
-        return self.parent == 8192 || (self.resilient && self.reasoning);
-    }
+    flow high_input_child(self) -> bool ![] = self.parent == 8192 || (self.resilient && self.reasoning);
 
-    flow reasoning_child(self) -> bool ![] {
-        return self.reasoning;
-    }
+    flow reasoning_child(self) -> bool ![] = self.reasoning;
 
-    flow unicode_protocol(self) -> bool ![] {
-        return true;
-    }
+    flow unicode_protocol(self) -> bool ![] = true;
 
-    flow multiple_tools(self) -> bool ![] {
-        return true;
-    }
+    flow multiple_tools(self) -> bool ![] = true;
 }
 
 flow pending(phase: ReservationStage, multi: bool, parent: i32, child_action: i32, child_final: i32) -> ReadLedger {
-    let calls = if phase == ReservationStage.Aggregate {
+    let calls = if phase == ReservationStage::Aggregate {
         0
     } else {
         if multi {
@@ -310,7 +274,7 @@ flow pending(phase: ReservationStage, multi: bool, parent: i32, child_action: i3
             3
         }
     };
-    let tools = if phase == ReservationStage.Aggregate {
+    let tools = if phase == ReservationStage::Aggregate {
         0
     } else {
         if multi {
@@ -319,14 +283,14 @@ flow pending(phase: ReservationStage, multi: bool, parent: i32, child_action: i3
             1
         }
     };
-    let steps = if phase == ReservationStage.Plan {
+    let steps = if phase == ReservationStage::Plan {
         if multi {
             10
         } else {
             6
         }
     } else {
-        if phase == ReservationStage.Child {
+        if phase == ReservationStage::Child {
             if multi {
                 9
             } else {
@@ -361,7 +325,7 @@ flow pending(phase: ReservationStage, multi: bool, parent: i32, child_action: i3
 public flow select(value: ReadInvocation, unicode: bool) -> SelectedBudget {
     if unicode {
         if value.maximum == multi_full_maximum(48) {
-            return SelectedBudget.Multi(
+            return SelectedBudget::Multi(
                 MultiBudget {
                     turns = 48,
                     parent = 131072,
@@ -372,7 +336,7 @@ public flow select(value: ReadInvocation, unicode: bool) -> SelectedBudget {
             );
         }
         if value.maximum == multi_input_reasoning_maximum(48) {
-            return SelectedBudget.Multi(
+            return SelectedBudget::Multi(
                 MultiBudget {
                     turns = 48,
                     parent = 8192,
@@ -383,7 +347,7 @@ public flow select(value: ReadInvocation, unicode: bool) -> SelectedBudget {
             );
         }
         if value.maximum == multi_input_maximum(48) {
-            return SelectedBudget.Multi(
+            return SelectedBudget::Multi(
                 MultiBudget {
                     turns = 48,
                     parent = 8192,
@@ -394,7 +358,7 @@ public flow select(value: ReadInvocation, unicode: bool) -> SelectedBudget {
             );
         }
         if value.maximum == multi_resilient_maximum(48) {
-            return SelectedBudget.Multi(
+            return SelectedBudget::Multi(
                 MultiBudget {
                     turns = 48,
                     parent = 131072,
@@ -405,7 +369,7 @@ public flow select(value: ReadInvocation, unicode: bool) -> SelectedBudget {
             );
         }
         if value.maximum == multi_large_maximum(48) {
-            return SelectedBudget.Multi(
+            return SelectedBudget::Multi(
                 MultiBudget {
                     turns = 48,
                     parent = 131072,
@@ -417,7 +381,7 @@ public flow select(value: ReadInvocation, unicode: bool) -> SelectedBudget {
         }
         @limits([Iterations(3)]) for turns in [2, 32, 48] {
             if value.maximum == multi_wide_maximum(turns) {
-                return SelectedBudget.Multi(
+                return SelectedBudget::Multi(
                     MultiBudget {
                         turns,
                         parent = 4096,
@@ -428,7 +392,7 @@ public flow select(value: ReadInvocation, unicode: bool) -> SelectedBudget {
                 );
             }
             if turns != 48 && value.maximum == multi_maximum(turns) {
-                return SelectedBudget.Multi(
+                return SelectedBudget::Multi(
                     MultiBudget {
                         turns,
                         parent = 2048,
@@ -440,21 +404,21 @@ public flow select(value: ReadInvocation, unicode: bool) -> SelectedBudget {
             }
         }
         if value.maximum == session_maximum() {
-            return SelectedBudget.Single(SingleBudget {
-                mode = SingleMode.Persistent
+            return SelectedBudget::Single(SingleBudget {
+                mode = SingleMode::Persistent
             });
         }
         if value.maximum == extended_maximum() {
-            return SelectedBudget.Single(SingleBudget {
-                mode = SingleMode.Extended
+            return SelectedBudget::Single(SingleBudget {
+                mode = SingleMode::Extended
             });
         }
     }
-    return SelectedBudget.Single(SingleBudget {
+    return SelectedBudget::Single(SingleBudget {
         mode = if unicode {
-            SingleMode.Unicode
+            SingleMode::Unicode
         } else {
-            SingleMode.Legacy
+            SingleMode::Legacy
         }
     });
 }
@@ -546,7 +510,7 @@ public flow prior_error_mode(prior: PriorRead, unicode: bool) -> string {
         if prior.outcome != "" {
             return "prior outcome without tool";
         }
-    } else if (prior.tool != Some(ReadOperation.Read) && prior.tool != Some(ReadOperation.Search))
+    } else if (prior.tool != Some(ReadOperation::Read) && prior.tool != Some(ReadOperation::Search))
         || !(
         if unicode {
             bounded(prior.outcome, outcome_bytes())
@@ -555,7 +519,7 @@ public flow prior_error_mode(prior: PriorRead, unicode: bool) -> string {
         }
     ) || !(
         starts_with(prior.outcome, "complete: ") || (
-            unicode && prior.tool == Some(ReadOperation.Search)
+            unicode && prior.tool == Some(ReadOperation::Search)
                 && starts_with(prior.outcome, "incomplete: ")
         )
     ) {
@@ -564,12 +528,10 @@ public flow prior_error_mode(prior: PriorRead, unicode: bool) -> string {
     return "";
 }
 
-public flow chat_prior_error(prior: PriorRead) -> string {
-    return prior_error_mode(prior, false);
-}
+public flow chat_prior_error(prior: PriorRead) -> string = prior_error_mode(prior, false);
 
 public flow chat_context_error(context: Context) -> string {
-    let message = Message.new(context.wire());
+    let message = Message::new(context.wire());
     return context_json_error(
         message.cast<JsonValue>(),
         context_bytes(),
@@ -582,8 +544,8 @@ public flow seed(request: string, prior: PriorRead) -> TraceState {
     var state = add(
         fresh(),
         TraceEvent {
-            role = TraceRole.User,
-            kind = TraceKind.Context,
+            role = TraceRole::User,
+            kind = TraceKind::Context,
             name = "original",
             text = request
         }
@@ -592,8 +554,8 @@ public flow seed(request: string, prior: PriorRead) -> TraceState {
         state = add(
             state,
             TraceEvent {
-                role = TraceRole.User,
-                kind = TraceKind.Context,
+                role = TraceRole::User,
+                kind = TraceKind::Context,
                 name = "task",
                 text = prior.task
             }
@@ -601,8 +563,8 @@ public flow seed(request: string, prior: PriorRead) -> TraceState {
         state = add(
             state,
             TraceEvent {
-                role = TraceRole.User,
-                kind = TraceKind.Context,
+                role = TraceRole::User,
+                kind = TraceKind::Context,
                 name = "result",
                 text = prior.result
             }
@@ -610,8 +572,8 @@ public flow seed(request: string, prior: PriorRead) -> TraceState {
         state = add(
             state,
             TraceEvent {
-                role = TraceRole.User,
-                kind = TraceKind.Context,
+                role = TraceRole::User,
+                kind = TraceKind::Context,
                 name = "tool",
                 text = tool_name(prior.tool)
             }
@@ -619,8 +581,8 @@ public flow seed(request: string, prior: PriorRead) -> TraceState {
         state = add(
             state,
             TraceEvent {
-                role = TraceRole.User,
-                kind = TraceKind.Context,
+                role = TraceRole::User,
+                kind = TraceKind::Context,
                 name = "outcome",
                 text = prior.outcome
             }
@@ -628,8 +590,8 @@ public flow seed(request: string, prior: PriorRead) -> TraceState {
         state = add(
             state,
             TraceEvent {
-                role = TraceRole.User,
-                kind = TraceKind.Context,
+                role = TraceRole::User,
+                kind = TraceKind::Context,
                 name = "answer",
                 text = prior.answer
             }
@@ -700,14 +662,14 @@ public flow inspect_turn_shared(
     if child.calls == 0 {
         let events = normalized.events;
         let expected_input = TraceEvent {
-            role = TraceRole.User,
-            kind = TraceKind.Input,
+            role = TraceRole::User,
+            kind = TraceKind::Input,
             name = "",
             text = task
         };
         if events.len() != 3 || status != 4 || child.history.spent != 0 || child.tokens != 0
             || child.tools != 0 || child.scan != 0 || !same(events[1], expected_input)
-            || events[2].role != TraceRole.Error || events[2].kind != TraceKind.Error || events[2].name != ""
+            || events[2].role != TraceRole::Error || events[2].kind != TraceKind::Error || events[2].name != ""
             || events[2].text != (if unicode {
             "model context exceeds 33554432 serialized characters"
         } else {
@@ -854,12 +816,10 @@ public flow combine(state: ReadLedger, usage: ReadLedger, maximum: ReadLedger) -
     return Ok(result);
 }
 
-public flow chat_policy_prior_error(prior: PriorRead) -> string {
-    return prior_error_mode(prior, true);
-}
+public flow chat_policy_prior_error(prior: PriorRead) -> string = prior_error_mode(prior, true);
 
 public flow chat_policy_context_error(context: Context) -> string {
-    let message = Message.new(context.wire());
+    let message = Message::new(context.wire());
     return context_json_error(
         message.cast<JsonValue>(),
         33554432,
@@ -910,9 +870,7 @@ public flow extended_invocation() -> ReadInvocation {
     };
 }
 
-public flow is_extended(maximum: ReadLedger) -> bool {
-    return maximum == extended_maximum();
-}
+public flow is_extended(maximum: ReadLedger) -> bool = maximum == extended_maximum();
 
 flow extended_ledger_error(value: ReadLedger) -> string {
     if value.steps < 0 || value.steps > 28 || value.calls < 0 || value.calls > 16 || value.tokens < 0
@@ -1164,8 +1122,8 @@ public flow inspect_multi_turn(
     if characters != child.history.characters || !same(
         events[start],
         TraceEvent {
-            role = TraceRole.User,
-            kind = TraceKind.Input,
+            role = TraceRole::User,
+            kind = TraceKind::Input,
             name = "",
             text = task
         }
@@ -1180,8 +1138,8 @@ public flow inspect_multi_turn(
         if !same(
             events[cursor],
             TraceEvent {
-                role = TraceRole.Model,
-                kind = TraceKind.Text,
+                role = TraceRole::Model,
+                kind = TraceKind::Text,
                 name = "qwen",
                 text = ""
             }
@@ -1196,17 +1154,17 @@ public flow inspect_multi_turn(
             }
         };
         let action = match decoded_action {
-            Action.Tool(value) => value,
-            Action.Final(_) => {
+            Action::Tool(value) => value,
+            Action::Final(_) => {
                 return Err("invalid multi-step tool outcome");
             }
         };
         let result = events[cursor + 2];
         if tool_failure && i + 1 == child.tools {
-            if request_event.role != TraceRole.Model || request_event.kind != TraceKind.Request
+            if request_event.role != TraceRole::Model || request_event.kind != TraceKind::Request
                 || request_event.name != action.operation().wire() || (
                 false
-            ) || result.role != TraceRole.Tool || result.kind != TraceKind.Error
+            ) || result.role != TraceRole::Tool || result.kind != TraceKind::Error
                 || result.name != action.operation().wire() || !bounded(result.text, outcome_bytes()) {
                 return Err("invalid failed tool outcome");
             }
@@ -1216,13 +1174,13 @@ public flow inspect_multi_turn(
                 outcome = ""
             });
         }
-        if request_event.role != TraceRole.Model || request_event.kind != TraceKind.Request
+        if request_event.role != TraceRole::Model || request_event.kind != TraceKind::Request
             || request_event.name != action.operation().wire() || (
             false
-        ) || result.role != TraceRole.Tool || result.kind != TraceKind.Complete
+        ) || result.role != TraceRole::Tool || result.kind != TraceKind::Complete
             || result.name != action.operation().wire() || !(
             starts_with(result.text, "complete: ") || (
-                action.operation() == ReadOperation.Search && starts_with(result.text, "incomplete: ")
+                action.operation() == ReadOperation::Search && starts_with(result.text, "incomplete: ")
             )
         ) {
             return Err("invalid multi-step tool outcome");
@@ -1235,8 +1193,8 @@ public flow inspect_multi_turn(
     if !same(
         events[cursor],
         TraceEvent {
-            role = TraceRole.Model,
-            kind = TraceKind.Text,
+            role = TraceRole::Model,
+            kind = TraceKind::Text,
             name = "qwen",
             text = ""
         }
@@ -1245,7 +1203,7 @@ public flow inspect_multi_turn(
     }
     let final = events[cursor + 1];
     if status == 3 {
-        if final.role != TraceRole.Error || final.kind != TraceKind.Error || final.name != ""
+        if final.role != TraceRole::Error || final.kind != TraceKind::Error || final.name != ""
             || !bounded(final.text, message_bytes()) {
             return Err("invalid multi-step refusal");
         }
@@ -1255,7 +1213,7 @@ public flow inspect_multi_turn(
             outcome = ""
         });
     }
-    if final.role != TraceRole.Assistant || final.kind != TraceKind.Final || final.name != ""
+    if final.role != TraceRole::Assistant || final.kind != TraceKind::Final || final.name != ""
         || !bounded(final.text, child_answer_bytes()) {
         return Err("invalid multi-step final");
     }
@@ -1647,7 +1605,7 @@ public type ReadInvocation = {
 
 impl PriorRead {
     public flow wire(self) -> JsonValue ![] {
-        return json_fields(json_value(self), [("tool", JsonValue.String(tool_name(self.tool)))]);
+        return json_fields(json_value(self), [("tool", JsonValue::String(tool_name(self.tool)))]);
     }
 }
 impl Context {
@@ -1655,8 +1613,8 @@ impl Context {
         return json_fields(
             json_value(self),
             [
-                ("phase", JsonValue.String(self.phase.wire())),
-                ("tool", JsonValue.String(tool_name(self.tool))),
+                ("phase", JsonValue::String(self.phase.wire())),
+                ("tool", JsonValue::String(tool_name(self.tool))),
                 ("prior", self.prior.wire())
             ]
         );

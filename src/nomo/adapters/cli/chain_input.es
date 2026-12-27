@@ -100,14 +100,14 @@ public flow work_chain_selection_args_parse(args: Array<string>, command: Comman
     string
 > {
     let listing = match command {
-        Command.Sessions => true,
-        Command.Show => false
+        Command::Sessions => true,
+        Command::Show => false
     };
     if args.len() == 1 && (args[0] == "help" || args[0] == "--help") {
         return Ok(
             WorkChainSelectionArgsInput {
                 help = true,
-                selector = Selector.All,
+                selector = Selector::All,
                 workspace = "",
                 path = ""
             }
@@ -172,12 +172,12 @@ public flow work_chain_selection_args_parse(args: Array<string>, command: Comman
     if invalid != "" {
         return Err(invalid);
     }
-    var selector: Selector = Selector.Exact(id);
+    var selector: Selector = Selector::Exact(id);
     if latest {
-        selector = Selector.Latest;
+        selector = Selector::Latest;
     }
     if listing {
-        selector = Selector.All;
+        selector = Selector::All;
     }
     return Ok(WorkChainSelectionArgsInput {
         help = false,

@@ -53,6 +53,7 @@ public enum Command {
     ResolveRun(string, string),
     Compact,
     Config,
+    Permissions(string),
     Check,
     Status,
     Ask(string)
@@ -107,15 +108,15 @@ public type CommandJournal = {
 
 public flow journal(mode: CommandMode, program: string) -> CommandJournal {
     return match mode {
-        CommandMode.Mutating => CommandJournal {
-            kind = CommandKind.Command,
-            role = JournalRole.ToolCall,
+        CommandMode::Mutating => CommandJournal {
+            kind = CommandKind::Command,
+            role = JournalRole::ToolCall,
             name = "command",
             label = program
         },
-        CommandMode.Observation(name) => CommandJournal {
-            kind = CommandKind.Observation,
-            role = JournalRole.ObservationCall,
+        CommandMode::Observation(name) => CommandJournal {
+            kind = CommandKind::Observation,
+            role = JournalRole::ObservationCall,
             name,
             label = name
         }
@@ -141,15 +142,15 @@ public enum CommandKind {
 impl CommandKind {
     public flow wire(self) -> string ![] {
         return match self {
-            CommandKind.Command => "command",
-            CommandKind.Observation => "observation"
+            CommandKind::Command => "command",
+            CommandKind::Observation => "observation"
         };
     }
 
     public flow parse(raw: string) -> CommandKind ![] {
         return match raw {
-            "command" => CommandKind.Command,
-            "observation" => CommandKind.Observation,
+            "command" => CommandKind::Command,
+            "observation" => CommandKind::Observation,
             _ => abort("invalid CommandKind spelling: " + raw)
         };
     }
@@ -163,15 +164,15 @@ public enum JournalRole {
 impl JournalRole {
     public flow wire(self) -> string ![] {
         return match self {
-            JournalRole.ToolCall => "tool_call",
-            JournalRole.ObservationCall => "observation_call"
+            JournalRole::ToolCall => "tool_call",
+            JournalRole::ObservationCall => "observation_call"
         };
     }
 
     public flow parse(raw: string) -> JournalRole ![] {
         return match raw {
-            "tool_call" => JournalRole.ToolCall,
-            "observation_call" => JournalRole.ObservationCall,
+            "tool_call" => JournalRole::ToolCall,
+            "observation_call" => JournalRole::ObservationCall,
             _ => abort("invalid JournalRole spelling: " + raw)
         };
     }
@@ -180,8 +181,8 @@ impl JournalRole {
 impl CommandKind {
     public flow attempt_kind(self) -> AttemptKind ![] {
         return match self {
-            CommandKind.Command => AttemptKind.Command,
-            CommandKind.Observation => AttemptKind.Observation
+            CommandKind::Command => AttemptKind::Command,
+            CommandKind::Observation => AttemptKind::Observation
         };
     }
 }

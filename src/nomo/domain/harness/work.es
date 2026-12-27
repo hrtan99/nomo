@@ -351,10 +351,10 @@ flow selected_error(value: Evidence, complete: bool) -> string {
         return files;
     }
     var fields: Array<string> = [];
-    if value.operation == ReadOperation.Read && value.files.len() == 1 && value.literal == "" {
+    if value.operation == ReadOperation::Read && value.files.len() == 1 && value.literal == "" {
         fields = ["read", value.files[0]];
     }
-    else if value.operation == ReadOperation.Search {
+    else if value.operation == ReadOperation::Search {
         fields = ["search", value.literal, value.files[0]];
         if value.files.len() >= 2 {
             fields = fields.push(value.files[1]);
@@ -406,9 +406,7 @@ flow selected_error(value: Evidence, complete: bool) -> string {
     return "";
 }
 
-public flow evidence_error(value: Evidence) -> string {
-    return selected_error(value, true);
-}
+public flow evidence_error(value: Evidence) -> string = selected_error(value, true);
 
 // Admit only the ordinary, source-constructed successful tool-child shape.
 // A direct final answer cannot substitute for an actual complete tool outcome.
@@ -463,8 +461,8 @@ public flow collect(
         }
     };
     let selection = match selected {
-        Action.Tool(value) => value,
-        Action.Final(_) => {
+        Action::Tool(value) => value,
+        Action::Final(_) => {
             return Err("read evidence requires a tool");
         }
     };
@@ -568,7 +566,7 @@ public type WorkLedger = {
 
 impl Evidence {
     public flow wire(self) -> JsonValue ![] {
-        return json_fields(json_value(self), [("operation", JsonValue.String(self.operation.wire()))]);
+        return json_fields(json_value(self), [("operation", JsonValue::String(self.operation.wire()))]);
     }
 }
 impl Context {

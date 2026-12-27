@@ -1,7 +1,8 @@
 module nomo.application.execution.jobs;
 
+import std.host.sandbox.DefaultCommandSandbox;
+import std.memory.{MemoryConflict, StorageError};
 import nomo.application.scope.NativeInteraction;
-import nomo.application.execution.commands.program_path;
 import nomo.application.execution.ports.{TerminalControl, TerminalRepository, TerminalOperations};
 import nomo.domain.processes.{
     TerminalId,
@@ -30,7 +31,7 @@ import std.resource.ResourceError;
 import std.runtime.time.TimeError;
 import std.task.scheduler.SchedulerHandle;
 
-import nomo.domain.processes.{ProcessOperation, ProcessWire, JobPhase};
+import nomo.domain.processes.{ProcessOperation, ProcessWire, JobPhase, JobEventKind};
 import nomo.domain.attempts.AttemptKind;
 import nomo.application.conversation.ports.{ConversationReader, ConversationWriter, ResultPublication};
 import nomo.application.execution.attempts.{begin, complete_attempt, dispatching, returned};
@@ -41,6 +42,7 @@ import nomo.application.execution.ports.{
     JobRepository,
     OutputArchive,
     ProcessControl,
+    LiveJobs,
     ProcessOperations,
     ProcessPreviewSink
 };
@@ -73,86 +75,52 @@ public flow bindings<
     O ~ ProcessPreviewSink,
     Live,
     C ~ ProcessControl<Live>,
+    L ~ LiveJobs<Live>,
     R ~ OutputArchive
->(history: H, attempts: A, control: C, jobs: J, archive: R, preview: O) -> ![
+>(history: H, attempts: A, control: C, jobs: J, archive: R, preview: O, active: L) -> ![
     ProcessOperations => NativeInteraction,
     Memory,
     Console,
-    Command.start<DefaultCommandSandbox>,
-    Command.reconnect<DefaultCommandSandbox>,
-    Command.read<DefaultCommandSandbox>,
-    Command.write<DefaultCommandSandbox>,
-    Command.stop<DefaultCommandSandbox>,
+    Command::start<DefaultCommandSandbox>,
+    Command::read<DefaultCommandSandbox>,
+    Command::write<DefaultCommandSandbox>,
+    Command::stop<DefaultCommandSandbox>,
     Error<StorageError>,
     Error<MemoryConflict>,
     Error<IOError>,
     Error<BudgetExceeded>
 ] ![] {
     return handler {
-        ProcessOperations.start(session, program, arguments) => start(
-            control,
-            jobs,
-            preview,
-            attempts,
-            history,
-            history,
-            history,
-            session,
-            program_path(program),
-            arguments
+        ProcessOperations::start(session, program, arguments) => {
+            start(control, active, jobs, preview, attempts, history, history, history,
+                session, (perform NativeInteraction::access()).resolve(program), arguments)
+        };
+        ProcessOperations::read(session, job, max_bytes) => {
+            let result = read(control, active.get(job), jobs, archive, preview, attempts,
+                history, history, history, session, job, max_bytes);
+            if result.phase == JobEventKind::Exited || result.phase == JobEventKind::Stopped {
+                active.forget(job);
+            }
+            result
+        };
+        ProcessOperations::write(session, job, input) => write(
+            control, active.get(job), jobs, preview, attempts, history, history, history, session, job, input
         );
-        ProcessOperations.read(session, job, max_bytes) => read(
-            control,
-            jobs,
-            archive,
-            preview,
-            attempts,
-            history,
-            history,
-            history,
-            session,
-            job,
-            max_bytes
+        ProcessOperations::close_input(session, job) => close_input(
+            control, active.get(job), jobs, preview, attempts, history, history, history, session, job
         );
-        ProcessOperations.write(session, job, input) => write(
-            control,
-            jobs,
-            preview,
-            attempts,
-            history,
-            history,
-            history,
-            session,
-            job,
-            input
-        );
-        ProcessOperations.close_input(session, job) => close_input(
-            control,
-            jobs,
-            preview,
-            attempts,
-            history,
-            history,
-            history,
-            session,
-            job
-        );
-        ProcessOperations.stop(session, job) => stop(
-            control,
-            jobs,
-            archive,
-            preview,
-            attempts,
-            history,
-            history,
-            history,
-            session,
-            job
-        );
-        ProcessOperations.list(session) => list(jobs, session);
-        ProcessOperations.output(session, job) => output(jobs, archive, history, history, session, job);
-        ProcessOperations.archived_jobs(session) => archived_jobs(jobs, history, session);
-        ProcessOperations.archived_output(session, job, part) => archived_output(
+        ProcessOperations::stop(session, job) => {
+            let result = stop(control, active.get(job), jobs, archive, preview, attempts,
+                history, history, history, session, job);
+            if result.phase == JobEventKind::Exited || result.phase == JobEventKind::Stopped {
+                active.forget(job);
+            }
+            result
+        };
+        ProcessOperations::list(session) => list(jobs, session);
+        ProcessOperations::output(session, job) => output(jobs, archive, history, history, session, job);
+        ProcessOperations::archived_jobs(session) => archived_jobs(jobs, history, session);
+        ProcessOperations::archived_output(session, job, part) => archived_output(
             jobs,
             history,
             session,
@@ -199,7 +167,7 @@ flow prepare<A ~ AttemptRepository, W ~ ConversationWriter, T ~ ProcessWire>(
     request: T
 ) -> ExecutionAttempt {
     let call = writer.append(session, "tool_call", "command", history_text(request.wire()), -1);
-    let attempt = begin(attempts, session, AttemptKind.Command, label, call, call);
+    let attempt = begin(attempts, session, AttemptKind::Command, label, call, call);
     dispatching(attempts, attempt.id);
     return attempt;
 }
@@ -215,26 +183,22 @@ flow complete<A ~ AttemptRepository, P ~ ResultPublication, H ~ ConversationRead
     complete_attempt(attempts, publication, history, attempt.id);
 }
 
-flow attach<Live, C ~ ProcessControl<Live>, V ~ ProcessPreviewSink>(
-    control: C,
-    preview_sink: V,
-    job: ProcessJob
-) -> Live {
-    if job.handle == "" {
-        abort("job has no recorded Host handle; inspect /runs before deciding recovery");
+flow reviewed_job<Live, V ~ ProcessPreviewSink, T ~ ProcessWire>(
+    process: Option<Live>, sink: V, request: T
+) -> Option<Live> {
+    if process == None() {
+        sink.write("[PROCESS] Job is no longer attached. Saved output remains available via /job-output.");
+        return None();
     }
-    preview(
-        preview_sink,
-        JobRequest {
-            operation = ProcessOperation.Reconnect,
-            job = job.id,
-            handle = job.handle
-        }
-    );
-    perform NativeInteraction.begin();
-    let process = control.attach(job.handle);
-    perform NativeInteraction.end();
-    return process;
+    preview(sink, request);
+    if perform NativeInteraction::begin("Job " + json(request.wire())) { return process; }
+    perform NativeInteraction::end();
+    return None();
+}
+
+flow declined_output(job: string, call: i64, attached: bool) -> ProcessOutput {
+    return ProcessOutput { job, call, phase = JobEventKind::Declined, exit_code = None(),
+        stdout = "", stderr = if attached { "Operation declined." } else { "Job is no longer attached. Inspect saved job output." }, stdout_bytes = "".utf8, stderr_bytes = "".utf8 };
 }
 
 flow event<J ~ JobRepository, O ~ OutputArchive>(
@@ -255,6 +219,7 @@ flow event<J ~ JobRepository, O ~ OutputArchive>(
 public flow start<
     Live,
     C ~ ProcessControl<Live>,
+    L ~ LiveJobs<Live>,
     J ~ JobRepository,
     V ~ ProcessPreviewSink,
     A ~ AttemptRepository,
@@ -263,6 +228,7 @@ public flow start<
     H ~ ConversationReader
 >(
     control: C,
+    active: L,
     jobs: J,
     preview_sink: V,
     attempts: A,
@@ -277,14 +243,14 @@ public flow start<
     NativeInteraction,
     Memory,
     Console,
-    Command.start<DefaultCommandSandbox>,
+    Command::start<DefaultCommandSandbox>,
     Error<StorageError>,
     Error<MemoryConflict>,
     Error<IOError>,
     Error<BudgetExceeded>
 ] {
     let request = StartRequest {
-        operation = ProcessOperation.Start,
+        operation = ProcessOperation::Start,
         program,
         arguments
     };
@@ -296,20 +262,25 @@ public flow start<
         program,
         arguments,
         handle = "",
-        phase = JobPhase.Starting
+        phase = JobPhase::Starting
     };
-    jobs.insert(job);
+    if !(perform NativeInteraction::access()).permits(program, arguments) {
+        nomo.application.execution.commands.blocked(attempts, publication, history, attempt, "command", program);
+        return job { phase = JobPhase::Declined };
+    }
     let root = control.root();
     preview(preview_sink, request);
-    perform NativeInteraction.begin();
+    if !perform NativeInteraction::begin("Start job " + json(request.wire())) {
+        perform NativeInteraction::end();
+        let declined = job { phase = JobPhase::Declined };
+        complete(attempts, publication, history, attempt, declined);
+        return declined;
+    }
+    jobs.insert(job);
     let process = control.start(root, program, arguments);
-    perform NativeInteraction.end();
-    let result = job {
-        program,
-        arguments,
-        handle = control.reference(process),
-        phase = JobPhase.Started
-    };
+    perform NativeInteraction::end();
+    active.remember(job.id, process);
+    let result = job { phase = JobPhase::Started, handle = control.reference(process) };
     jobs.save(result);
     complete(attempts, publication, history, attempt, result);
     return result;
@@ -327,6 +298,7 @@ public flow read<
     H ~ ConversationReader
 >(
     control: C,
+    live: Option<Live>,
     jobs: J,
     archive: O,
     preview_sink: V,
@@ -342,8 +314,7 @@ public flow read<
     NativeInteraction,
     Memory,
     Console,
-    Command.reconnect<DefaultCommandSandbox>,
-    Command.read<DefaultCommandSandbox>,
+    Command::read<DefaultCommandSandbox>,
     Error<StorageError>,
     Error<MemoryConflict>,
     Error<IOError>,
@@ -351,17 +322,22 @@ public flow read<
 ] {
     let selected = owned(jobs, session, job);
     let request = ReadRequest {
-        operation = ProcessOperation.Read,
+        operation = ProcessOperation::Read,
         job,
         handle = selected.handle,
         max_bytes
     };
     let attempt = prepare(attempts, writer, session, "read_job", request);
-    let process = attach(control, preview_sink, selected);
-    preview(preview_sink, request);
-    perform NativeInteraction.begin();
+    let process = match reviewed_job(live, preview_sink, request) {
+        Some(process) => process,
+        None() => {
+            let declined = declined_output(job, attempt.input_event, live != None());
+            complete(attempts, publication, history, attempt, declined);
+            return declined;
+        },
+    };
     let observed = control.read(process, max_bytes);
-    perform NativeInteraction.end();
+    perform NativeInteraction::end();
     let result = event(jobs, archive, selected, attempt.input_event, observed);
     complete(attempts, publication, history, attempt, result);
     return result;
@@ -378,6 +354,7 @@ public flow write<
     H ~ ConversationReader
 >(
     control: C,
+    live: Option<Live>,
     jobs: J,
     preview_sink: V,
     attempts: A,
@@ -392,8 +369,7 @@ public flow write<
     NativeInteraction,
     Memory,
     Console,
-    Command.reconnect<DefaultCommandSandbox>,
-    Command.write<DefaultCommandSandbox>,
+    Command::write<DefaultCommandSandbox>,
     Error<StorageError>,
     Error<MemoryConflict>,
     Error<IOError>,
@@ -401,20 +377,25 @@ public flow write<
 ] {
     let selected = owned(jobs, session, job);
     let request = WriteRequest {
-        operation = ProcessOperation.Write,
+        operation = ProcessOperation::Write,
         job,
         handle = selected.handle,
         input
     };
     let attempt = prepare(attempts, writer, session, "write_job", request);
-    let process = attach(control, preview_sink, selected);
-    preview(preview_sink, request);
-    perform NativeInteraction.begin();
+    let process = match reviewed_job(live, preview_sink, request) {
+        Some(process) => process,
+        None() => {
+            let declined = InputResult { job, operation = ProcessOperation::Declined };
+            complete(attempts, publication, history, attempt, declined);
+            return declined;
+        },
+    };
     control.write(process, utf8_encode(input));
-    perform NativeInteraction.end();
+    perform NativeInteraction::end();
     let result = InputResult {
         job,
-        operation = ProcessOperation.Write
+        operation = ProcessOperation::Write
     };
     complete(attempts, publication, history, attempt, result);
     return result;
@@ -431,6 +412,7 @@ public flow close_input<
     H ~ ConversationReader
 >(
     control: C,
+    live: Option<Live>,
     jobs: J,
     preview_sink: V,
     attempts: A,
@@ -444,8 +426,7 @@ public flow close_input<
     NativeInteraction,
     Memory,
     Console,
-    Command.reconnect<DefaultCommandSandbox>,
-    Command.write<DefaultCommandSandbox>,
+    Command::write<DefaultCommandSandbox>,
     Error<StorageError>,
     Error<MemoryConflict>,
     Error<IOError>,
@@ -453,19 +434,24 @@ public flow close_input<
 ] {
     let selected = owned(jobs, session, job);
     let request = JobRequest {
-        operation = ProcessOperation.CloseStdin,
+        operation = ProcessOperation::CloseStdin,
         job,
         handle = selected.handle
     };
     let attempt = prepare(attempts, writer, session, "close_job_input", request);
-    let process = attach(control, preview_sink, selected);
-    preview(preview_sink, request);
-    perform NativeInteraction.begin();
+    let process = match reviewed_job(live, preview_sink, request) {
+        Some(process) => process,
+        None() => {
+            let declined = InputResult { job, operation = ProcessOperation::Declined };
+            complete(attempts, publication, history, attempt, declined);
+            return declined;
+        },
+    };
     control.close_input(process);
-    perform NativeInteraction.end();
+    perform NativeInteraction::end();
     let result = InputResult {
         job,
-        operation = ProcessOperation.CloseStdin
+        operation = ProcessOperation::CloseStdin
     };
     complete(attempts, publication, history, attempt, result);
     return result;
@@ -483,6 +469,7 @@ public flow stop<
     H ~ ConversationReader
 >(
     control: C,
+    live: Option<Live>,
     jobs: J,
     archive: O,
     preview_sink: V,
@@ -497,8 +484,7 @@ public flow stop<
     NativeInteraction,
     Memory,
     Console,
-    Command.reconnect<DefaultCommandSandbox>,
-    Command.stop<DefaultCommandSandbox>,
+    Command::stop<DefaultCommandSandbox>,
     Error<StorageError>,
     Error<MemoryConflict>,
     Error<IOError>,
@@ -506,16 +492,21 @@ public flow stop<
 ] {
     let selected = owned(jobs, session, job);
     let request = JobRequest {
-        operation = ProcessOperation.Stop,
+        operation = ProcessOperation::Stop,
         job,
         handle = selected.handle
     };
     let attempt = prepare(attempts, writer, session, "stop_job", request);
-    let process = attach(control, preview_sink, selected);
-    preview(preview_sink, request);
-    perform NativeInteraction.begin();
+    let process = match reviewed_job(live, preview_sink, request) {
+        Some(process) => process,
+        None() => {
+            let declined = declined_output(job, attempt.input_event, live != None());
+            complete(attempts, publication, history, attempt, declined);
+            return declined;
+        },
+    };
     let observed = control.stop(process);
-    perform NativeInteraction.end();
+    perform NativeInteraction::end();
     let result = event(jobs, archive, selected, attempt.input_event, observed);
     complete(attempts, publication, history, attempt, result);
     return result;
@@ -613,9 +604,9 @@ public flow terminal_view<Live, R ~ TerminalRepository>(
 ) -> TerminalView ![Memory, Error<StorageError>] {
     let head = repository.head(terminal.id);
     let availability = if head.state.running() && active.iter().any(entry => entry.id == terminal.id.value) {
-        TerminalAvailability.Live
+        TerminalAvailability::Live
     } else {
-        TerminalAvailability.Unavailable
+        TerminalAvailability::Unavailable
     };
     return TerminalView {
         terminal,
@@ -652,7 +643,7 @@ public flow terminal_list<Live, R ~ TerminalRepository>(
     active: Array<LiveTerminal<Live>>,
     workspace: string
 ) -> Array<TerminalView> ![Memory, Error<StorageError>, Error<BudgetExceeded>] {
-    return repository.list(workspace).iter().map(record => terminal_view(repository, active, record)).collect();
+    return repository.list(workspace).iter().map_collect(record => terminal_view(repository, active, record));
 }
 
 // The collector is the only code which reads the native cursor.
@@ -663,7 +654,7 @@ public flow terminal_collect<Live, C ~ TerminalControl<Live>, R ~ TerminalReposi
     process: Live
 ) -> unit ![
     Memory,
-    Command.read_pty<DefaultCommandSandbox>,
+    Command::read_pty<DefaultCommandSandbox>,
     Error<StorageError>,
     Error<MemoryConflict>,
     Error<BudgetExceeded>
@@ -674,11 +665,11 @@ public flow terminal_collect<Live, C ~ TerminalControl<Live>, R ~ TerminalReposi
         match event {
             Err(_) => {
                 repository.save_head(id, head {
-                    state = TerminalState.Interrupted
+                    state = TerminalState::Interrupted
                 });
                 return;
             },
-            Ok(TerminalEvent.Output(data)) => {
+            Ok(TerminalEvent::Output(data)) => {
                 repository.append(id, head.chunks, data);
                 repository.save_head(
                     id,
@@ -688,15 +679,15 @@ public flow terminal_collect<Live, C ~ TerminalControl<Live>, R ~ TerminalReposi
                     }
                 );
             },
-            Ok(TerminalEvent.Exited(exit)) => {
+            Ok(TerminalEvent::Exited(exit)) => {
                 repository.save_head(id, head {
-                    state = TerminalState.Exited(exit)
+                    state = TerminalState::Exited(exit)
                 });
                 return;
             },
-            Ok(TerminalEvent.Stopped) => {
+            Ok(TerminalEvent::Stopped) => {
                 repository.save_head(id, head {
-                    state = TerminalState.Stopped
+                    state = TerminalState::Stopped
                 });
                 return;
             }
@@ -716,7 +707,7 @@ public flow terminal_page<R ~ TerminalRepository>(
     if offset >= terminal.head.total_bytes {
         return TerminalPage { terminal, offset, next_offset = offset, data = "".utf8, text = "" };
     }
-    var data = BytesBuilder.new();
+    var data = BytesBuilder::new();
     var position: usize = 0;
     var index: usize = 0;
     while index < terminal.head.chunks && data.len_bytes() < maximum {
@@ -785,12 +776,12 @@ public flow terminal_read<
     var view = terminal_view(repository, active, record);
     var result = terminal_page(repository, view, offset, maximum);
     while result.data.length == 0 && view.head.state.running()
-        && view.availability == TerminalAvailability.Live
+        && view.availability == TerminalAvailability::Live
         && elapsed(started).as_millis() < wait_ms {
-        sleep(Duration.from_millis(10));
+        sleep(Duration::from_millis(10));
         let head = repository.head(id);
         if head != view.head {
-            view = view { head, availability = if head.state.running() { TerminalAvailability.Live } else { TerminalAvailability.Unavailable } };
+            view = view { head, availability = if head.state.running() { TerminalAvailability::Live } else { TerminalAvailability::Unavailable } };
             result = terminal_page(repository, view, offset, maximum);
         }
     }
@@ -817,7 +808,7 @@ public flow terminal_prepare<A ~ AttemptRepository, W ~ ConversationWriter, O ~ 
     let text = json(payload);
     preview.write("[TERMINAL] " + text);
     let call = writer.append(session, "tool_call", "command", text, -1);
-    let attempt = begin(attempts, session, AttemptKind.Command, label, call, call);
+    let attempt = begin(attempts, session, AttemptKind::Command, label, call, call);
     dispatching(attempts, attempt.id);
     return attempt;
 }
@@ -862,7 +853,7 @@ public flow terminal_owner_closed<R ~ TerminalRepository>(repository: R, termina
         let head = repository.head(id);
         if head.state.running() {
             repository.save_head(id, head {
-                state = TerminalState.Interrupted
+                state = TerminalState::Interrupted
             });
         }
     }

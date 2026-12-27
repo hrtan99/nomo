@@ -1,5 +1,7 @@
 module nomo.adapters.process.configuration;
 
+import std.host.sandbox.DefaultCommandSandbox;
+import std.memory.{MemoryConflict, StorageError};
 import nomo.application.execution.commands.execute_readonly_input;
 import nomo.application.execution.ports.CommandOperations;
 import nomo.application.scope.SessionContext;
@@ -13,7 +15,7 @@ impl TaploConfigurationConverter ~ TomlConverter {
         CommandOperations,
         Memory,
         Console,
-        Command.run<DefaultCommandSandbox>,
+        Command::run<DefaultCommandSandbox>,
         Error<StorageError>,
         Error<MemoryConflict>,
         Error<IOError>,
@@ -25,7 +27,7 @@ impl TaploConfigurationConverter ~ TomlConverter {
             ["get", "-o", "json"],
             raw
         ) with {
-            SessionContext.current() => session;
+            SessionContext::current() => session;
         };
         return Converted {
             result_event = value.result_event,
@@ -41,7 +43,7 @@ impl TaploConfigurationConverter ~ TomlConverter {
         CommandOperations,
         Memory,
         Console,
-        Command.run<DefaultCommandSandbox>,
+        Command::run<DefaultCommandSandbox>,
         Error<StorageError>,
         Error<MemoryConflict>,
         Error<IOError>,
@@ -53,7 +55,7 @@ impl TaploConfigurationConverter ~ TomlConverter {
             ["-c", "walk(if type == \"object\" then to_entries else . end)"],
             json
         ) with {
-            SessionContext.current() => session;
+            SessionContext::current() => session;
         };
         return Converted {
             result_event = value.result_event,

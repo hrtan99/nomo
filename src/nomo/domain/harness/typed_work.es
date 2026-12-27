@@ -20,7 +20,7 @@ import nomo.domain.sessions.chain.Input;
 import nomo.domain.text.bounded;
 
 public flow input_error(context: Context) -> string {
-    if context.edit.phase != EditStage.Child {
+    if context.edit.phase != EditStage::Child {
         return "typed edit pilot requires child context";
     }
     return context_error(context);
@@ -45,7 +45,7 @@ public type Answer = {
 };
 
 public flow read_input_error(context: ReadContext, phase: ReadStage) -> string {
-    if (phase != ReadStage.Plan && phase != ReadStage.Aggregate) || context.phase != phase {
+    if (phase != ReadStage::Plan && phase != ReadStage::Aggregate) || context.phase != phase {
         return "typed read context phase mismatch";
     }
     let request = question_error(context.request);
@@ -71,7 +71,7 @@ public flow child_input_error(context: loop_Context, final_only: bool) -> string
 }
 
 public flow edit_input_error(input: Input, phase: EditStage) -> string {
-    if (phase != EditStage.Plan && phase != EditStage.Child && phase != EditStage.Aggregate)
+    if (phase != EditStage::Plan && phase != EditStage::Child && phase != EditStage::Aggregate)
         || input.current.edit.phase != phase {
         return "typed edit context phase mismatch";
     }
@@ -79,7 +79,7 @@ public flow edit_input_error(input: Input, phase: EditStage) -> string {
 }
 
 public flow project_read_plan(context: ReadContext, value: Delegation) -> Result<string, string> {
-    let invalid = read_input_error(context, ReadStage.Plan);
+    let invalid = read_input_error(context, ReadStage::Plan);
     if invalid != "" {
         return Err(invalid);
     }
@@ -103,7 +103,7 @@ public flow project_read_action(context: loop_Context, value: ReadAction) -> Res
     if selected != "" {
         return Err(selected);
     }
-    return Ok(Action.Tool(value));
+    return Ok(Action::Tool(value));
 }
 
 public flow project_read_final(context: loop_Context, value: Answer) -> Result<Action, string> {
@@ -114,11 +114,11 @@ public flow project_read_final(context: loop_Context, value: Answer) -> Result<A
     if !bounded(value.text, child_answer_bytes()) {
         return Err("invalid bounded child final answer");
     }
-    return Ok(Action.Final(value.text));
+    return Ok(Action::Final(value.text));
 }
 
 public flow project_read_aggregate(context: ReadContext, value: Answer) -> Result<string, string> {
-    let invalid = read_input_error(context, ReadStage.Aggregate);
+    let invalid = read_input_error(context, ReadStage::Aggregate);
     if invalid != "" {
         return Err(invalid);
     }
@@ -140,7 +140,7 @@ public flow settle_read(pending: Evidence, value: Answer) -> Result<Evidence, st
 }
 
 public flow project_edit_plan(input: Input, value: Delegation) -> Result<string, string> {
-    let invalid = edit_input_error(input, EditStage.Plan);
+    let invalid = edit_input_error(input, EditStage::Plan);
     if invalid != "" {
         return Err(invalid);
     }
@@ -152,7 +152,7 @@ public flow project_edit_plan(input: Input, value: Delegation) -> Result<string,
 }
 
 public flow project_edit_child(input: Input, value: Contribution) -> Result<Proposal, string> {
-    let invalid = edit_input_error(input, EditStage.Child);
+    let invalid = edit_input_error(input, EditStage::Child);
     if invalid != "" {
         return Err(invalid);
     }
@@ -160,7 +160,7 @@ public flow project_edit_child(input: Input, value: Contribution) -> Result<Prop
 }
 
 public flow project_edit_aggregate(input: Input, value: Answer) -> Result<string, string> {
-    let invalid = edit_input_error(input, EditStage.Aggregate);
+    let invalid = edit_input_error(input, EditStage::Aggregate);
     if invalid != "" {
         return Err(invalid);
     }

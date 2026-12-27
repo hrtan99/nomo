@@ -1,5 +1,6 @@
 module nomo.adapters.tui.runtime.workers;
 
+import std.memory.{MemoryConflict, StorageError};
 import nomo.adapters.tui.runtime.ports.ApplicationHandlers;
 import nomo.adapters.tui.runtime.ports.ApplicationRunner;
 import nomo.adapters.tui.runtime.ports.ApplicationTask;
@@ -55,9 +56,9 @@ import nomo.adapters.tui.core.session.with_titles;
 
 public flow frame_limit(event: std.terminal.TerminalEvent, scrolling: bool, previous: usize) -> usize {
     return match event {
-        std.terminal.TerminalEvent.Mouse(mouse) => match mouse.kind {
-            std.terminal.MouseKind.Drag => if scrolling { 16 } else { 1 },
-            std.terminal.MouseKind.Scroll { columns, rows } => if scrolling { 32 } else { 1 },
+        std.terminal.TerminalEvent::Mouse(mouse) => match mouse.kind {
+            std.terminal.MouseKind::Drag => if scrolling { 16 } else { 1 },
+            std.terminal.MouseKind::Scroll { columns, rows } => if scrolling { 32 } else { 1 },
             _ => previous,
         },
         _ => previous,
@@ -79,16 +80,16 @@ public flow input_reader(ui: Signal) -> InputReader {
 }
 
 impl InputReader {
-    public flow demand_signal(self) -> Signal { return self.demand; }
-    public flow stop_signal(self) -> Signal { return self.stop; }
+    public flow demand_signal(self) -> Signal = self.demand;
+    public flow stop_signal(self) -> Signal = self.stop;
     public flow next(var self, block: bool) -> (InputSlot, bool) {
-        match self.take() { Some(event) => { return (InputSlot.Ready(event), false); }, None() => () }
-        if self.reading { return (InputSlot.Pending, false); }
-        if !block { return (InputSlot.Idle, false); }
+        match self.take() { Some(event) => { return (InputSlot::Ready(event), false); }, None() => () }
+        if self.reading { return (InputSlot::Pending, false); }
+        if !block { return (InputSlot::Idle, false); }
         self.reading = true;
-        return (InputSlot.Pending, true);
+        return (InputSlot::Pending, true);
     }
-    public flow finished(self) -> bool { return self.stopped; }
+    public flow finished(self) -> bool = self.stopped;
     public flow settle(var self) -> unit { self.stopped = true; }
     public flow deliver(var self, event: Option<TerminalEvent>) -> unit {
         self.event = event;
@@ -108,7 +109,7 @@ public flow request_input(reader: InputReader, block: bool) -> InputSlot {
 }
 
 public flow read_input(reader: InputReader, terminal: TerminalSession, ui: Signal) -> unit {
-    let result = std.task.race<Result<unit, std.terminal.TerminalError>, std.terminal.TerminalError>([
+    let result = handle std.task.race([
         () => {
             let demand = reader.demand_signal();
             while true {
@@ -121,10 +122,12 @@ public flow read_input(reader: InputReader, terminal: TerminalSession, ui: Signa
             return Ok(());
         },
         () => { reader.stop_signal().wait(); return Ok(()); },
-    ]);
+    ]) with {
+        Error<std.task.TaskError>::raise(_) => finish Err(std.terminal.TerminalError::Io("Could not schedule terminal input."));
+    };
     reader.settle();
     ui.notify();
-    match result { Err(reason) => perform Error<std.terminal.TerminalError>.raise(reason), Ok(_) => () }
+    match result { Err(reason) => perform Error<std.terminal.TerminalError>::raise(reason), Ok(_) => () }
 }
 
 public flow stop_reader(reader: InputReader, ui: Signal) -> unit {
@@ -142,11 +145,11 @@ public flow work<B ~ SessionWorker>(body: B, destination: SessionStart, channel:
     Agentic,
     Memory,
     Console,
-    Fs.read<ProjectRoot>,
-    Fs.list<ProjectRoot>,
-    Fs.stat<ProjectRoot>,
-    Fs.atomic_replace<ProjectRoot>,
-    Fs.atomic_replace<LaunchRoot>,
+    Fs::read<ProjectRoot>,
+    Fs::list<ProjectRoot>,
+    Fs::stat<ProjectRoot>,
+    Fs::atomic_replace<ProjectRoot>,
+    Fs::atomic_replace<LaunchRoot>,
     Error<StorageError>,
     Error<MemoryConflict>,
     Error<std.fs.IOError>,
@@ -157,8 +160,8 @@ public flow work<B ~ SessionWorker>(body: B, destination: SessionStart, channel:
 ] {
     let code = body.run(destination, channel);
     match destination {
-        SessionStart.Turn(_, _, control) => channel.finish_turn(control.number()),
-        SessionStart.Title(_, _, _) => channel.title_finished(),
+        SessionStart::Turn(_, _, control) => channel.finish_turn(control.number()),
+        SessionStart::Title(_, _, _) => channel.title_finished(),
         _ => channel.worker_returned(code),
     }
     signal_work(channel);
@@ -207,36 +210,34 @@ impl SessionWorkers {
         self.endpoints = self.endpoints.insert(id, channel);
         return id;
     }
-    public flow lookup(self, id: usize) -> Mailbox {
-        return self.endpoints.get(id).unwrap();
-    }
+    public flow lookup(self, id: usize) -> Mailbox = self.endpoints.get(id).unwrap();
 }
 public flow session_bindings(workers: SessionWorkers) -> ![nomo.adapters.tui.runtime.ports.SessionEndpoints => []] {
     return handler {
-        nomo.adapters.tui.runtime.ports.SessionEndpoints.register(channel) => workers.register(channel);
-        nomo.adapters.tui.runtime.ports.SessionEndpoints.lookup(id) => workers.lookup(id);
+        nomo.adapters.tui.runtime.ports.SessionEndpoints::register(channel) => workers.register(channel);
+        nomo.adapters.tui.runtime.ports.SessionEndpoints::lookup(id) => workers.lookup(id);
     };
 }
-public flow workbench_bindings(launch: WorkerTask<unit>, workers: SessionWorkers) -> ![WorkbenchOperations => Async, Clock, Console, Error<std.io.IOError>, Error<std.runtime.time.TimeError>, Error<std.command.PtyError>, Error<std.resource.ResourceError>, Command, Agentic, Memory, Fs.read<ProjectRoot>, Fs.list<ProjectRoot>, Fs.stat<ProjectRoot>, Fs.atomic_replace<ProjectRoot>, Fs.atomic_replace<LaunchRoot>, Error<StorageError>, Error<MemoryConflict>, Error<std.fs.IOError>, Error<std.fs.ReadLimitError>, Error<IndexError>, Error<BudgetExceeded>] {
+public flow workbench_bindings(launch: WorkerTask<unit>, workers: SessionWorkers) -> ![WorkbenchOperations => Async, Clock, Console, Error<std.io.IOError>, Error<std.runtime.time.TimeError>, Error<std.command.PtyError>, Error<std.resource.ResourceError>, Command, Agentic, Memory, Fs::read<ProjectRoot>, Fs::list<ProjectRoot>, Fs::stat<ProjectRoot>, Fs::atomic_replace<ProjectRoot>, Fs::atomic_replace<LaunchRoot>, Error<StorageError>, Error<MemoryConflict>, Error<std.fs.IOError>, Error<std.fs.ReadLimitError>, Error<IndexError>, Error<BudgetExceeded>] {
     return handler {
-        WorkbenchOperations.answer(id, text) => nomo.adapters.tui.runtime.mailbox.answer(workers.lookup(id), text);
-        WorkbenchOperations.renamed(id, session, title) => publish(workers.lookup(id), Event.Renamed(session, title));
-        WorkbenchOperations.submit(id, session, model, title, request) => {
+        WorkbenchOperations::answer(id, text) => nomo.adapters.tui.runtime.mailbox.answer(workers.lookup(id), text);
+        WorkbenchOperations::renamed(id, session, title) => publish(workers.lookup(id), Event::Renamed(session, title));
+        WorkbenchOperations::submit(id, session, model, title, request) => {
             let channel = workers.lookup(id);
-            std.io.eprintln(if request == Request.Quit { "NOMO_TUI_QUIT" } else { "NOMO_TUI_REQUEST" });
+            std.io.eprintln(if request == Request::Quit { "NOMO_TUI_QUIT" } else { "NOMO_TUI_REQUEST" });
             match request {
-                Request.Ask(text) => {
+                Request::Ask(text) => {
                     let control = nomo.application.conversation.ports.new_control(channel.turn_control().peers(), model, true);
                     channel.track(control);
-                    launch(SessionStart.Turn(session, text, control), channel);
-                    if title && channel.claim_title() { launch(SessionStart.Title(session, text, model), channel); }
+                    launch(SessionStart::Turn(session, text, control), channel);
+                    if title && channel.claim_title() { launch(SessionStart::Title(session, text, model), channel); }
                 },
                 _ => {
                     channel.turn_control().select_model(model);
                     channel.turn_control().set(false);
                     channel.turn_control().clear_activity();
                     submit_request(channel, request);
-                    match channel.dispatch_pending() { Some(session) => launch(SessionStart.Existing(session), channel), None() => () }
+                    match channel.dispatch_pending() { Some(session) => launch(SessionStart::Existing(session), channel), None() => () }
                 },
             }
         };
@@ -264,11 +265,11 @@ impl SessionRuntime<R ~ ConversationCatalog + ConversationReader + ConversationW
     Agentic,
     Memory,
     Console,
-    Fs.read<ProjectRoot>,
-    Fs.list<ProjectRoot>,
-    Fs.stat<ProjectRoot>,
-    Fs.atomic_replace<ProjectRoot>,
-    Fs.atomic_replace<LaunchRoot>,
+    Fs::read<ProjectRoot>,
+    Fs::list<ProjectRoot>,
+    Fs::stat<ProjectRoot>,
+    Fs::atomic_replace<ProjectRoot>,
+    Fs::atomic_replace<LaunchRoot>,
     Error<StorageError>,
     Error<MemoryConflict>,
     Error<std.fs.IOError>,
@@ -291,15 +292,15 @@ impl SessionRuntime<R ~ ConversationCatalog + ConversationReader + ConversationW
     let trace_ui = config.trace_ui;
 
         match start {
-            SessionStart.Title(id, request, model) => {
+            SessionStart::Title(id, request, model) => {
                 let title = handle nomo.application.conversation.session.name_conversation(
                     title_model, history, id, request, model
                 ) with {
-                    Error<StorageError>.raise(_) => finish None();
-                    Error<MemoryConflict>.raise(_) => finish None();
+                    Error<StorageError>::raise(_) => finish None();
+                    Error<MemoryConflict>::raise(_) => finish None();
                 };
                 match title {
-                    Some(value) => nomo.adapters.tui.runtime.mailbox.publish(channel, nomo.adapters.tui.core.ports.Event.Titled(id, value)),
+                    Some(value) => nomo.adapters.tui.runtime.mailbox.publish(channel, nomo.adapters.tui.core.ports.Event::Titled(id, value)),
                     None() => (),
                 }
                 return 0;
@@ -308,20 +309,20 @@ impl SessionRuntime<R ~ ConversationCatalog + ConversationReader + ConversationW
         }
         let base = ["--workspace", workspace];
         let argv = match start {
-            SessionStart.Initial => arguments,
-            SessionStart.Turn(id, text, _) => base.extend(["--id", id, "--once", text]),
-            SessionStart.Existing(id) => base.extend(["--id", id]),
-            SessionStart.New(title) => if title == "" { base.push("--new") } else { base.extend(["--new", "--title", title]) },
-            SessionStart.Title(_, _, _) => base,
+            SessionStart::Initial => arguments,
+            SessionStart::Turn(id, text, _) => base.extend(["--id", id, "--once", text]),
+            SessionStart::Existing(id) => base.extend(["--id", id]),
+            SessionStart::New(title) => if title == "" { base.push("--new") } else { base.extend(["--new", "--title", title]) },
+            SessionStart::Title(_, _, _) => base,
         };
         let options = match (start, check) {
-            (SessionStart.Initial, _) => argv,
+            (SessionStart::Initial, _) => argv,
             (_, Some(command)) => argv.push("--check").extend(command),
             _ => argv,
         };
-        let control = match start { SessionStart.Turn(_, _, turn) => turn, _ => channel.turn_control() };
+        let control = match start { SessionStart::Turn(_, _, turn) => turn, _ => channel.turn_control() };
         let application: ApplicationTask = () => application_entry.run(options, control,
-            match start { SessionStart.Turn(_, _, _) => true, _ => false })
+            match start { SessionStart::Turn(_, _, _) => true, _ => false })
             with nomo.adapters.tui.runtime.mailbox.terminal_bindings(channel);
         let interrupted: (string) -> unit ![Memory, Error<StorageError>, Error<MemoryConflict>, Error<BudgetExceeded>] = (session: string) => {
             let id = control.current_attempt();
@@ -332,9 +333,9 @@ impl SessionRuntime<R ~ ConversationCatalog + ConversationReader + ConversationW
             }
         };
         match start {
-            SessionStart.Turn(id, _, _) => {
+            SessionStart::Turn(id, _, _) => {
                 let stop = control.peers().listen(control.number());
-                let done = std.task.race<bool, std.runtime.time.TimeError>([
+                let done = handle std.task.race([
                     () => {
                         let ticket = if trace_ui { " turn=" + std.text.from_usize(control.number()) } else { "" };
                         if trace_ui { diagnostics.timing("turn.admission", id, ticket); }
@@ -343,9 +344,9 @@ impl SessionRuntime<R ~ ConversationCatalog + ConversationReader + ConversationW
                         let lane = control.number();
                         let bindings: ApplicationHandlers = bridge.handlers(channel, interrupted, true);
                         handle ((((application() with bindings.output) with bindings.input) with bindings.console) with bindings.interaction) with {
-                            std.effects.ModelText.delta(request, text) => if channel.stream(lane, request, text) {
+                            std.effects.ModelText::delta(request, text) => if channel.stream(lane, request, text) {
                                 channel.display_signal().notify();
-                                perform std.task.Async.yield()
+                                perform std.task.Async::yield()
                             } else { () };
                         };
                         if trace_ui { diagnostics.timing("turn.return", id, ticket); }
@@ -358,7 +359,12 @@ impl SessionRuntime<R ~ ConversationCatalog + ConversationReader + ConversationW
                         }
                         return false;
                     },
-                ]);
+                ]) with {
+                    Error<std.task.TaskError>::raise(_) => {
+                        publish(channel, Event::Output("[ERROR  ] Could not schedule this turn."));
+                        finish false;
+                    };
+                };
                 if !done { acquire_turn(control); interrupted(id); }
                 nomo.application.conversation.ports.release_turn(control);
                 control.peers().unlisten(control.number());
@@ -380,11 +386,11 @@ public flow start_pending(channel: Mailbox, launch: WorkerTask<unit>) -> unit ![
     Agentic,
     Memory,
     Console,
-    Fs.read<ProjectRoot>,
-    Fs.list<ProjectRoot>,
-    Fs.stat<ProjectRoot>,
-    Fs.atomic_replace<ProjectRoot>,
-    Fs.atomic_replace<LaunchRoot>,
+    Fs::read<ProjectRoot>,
+    Fs::list<ProjectRoot>,
+    Fs::stat<ProjectRoot>,
+    Fs::atomic_replace<ProjectRoot>,
+    Fs::atomic_replace<LaunchRoot>,
     Error<StorageError>,
     Error<MemoryConflict>,
     Error<std.fs.IOError>,
@@ -394,7 +400,7 @@ public flow start_pending(channel: Mailbox, launch: WorkerTask<unit>) -> unit ![
     Error<BudgetExceeded>
 ] {
     match channel.dispatch_pending() {
-        Some(session) => launch(SessionStart.Existing(session), channel),
+        Some(session) => launch(SessionStart::Existing(session), channel),
         None() => (),
     }
 }
@@ -403,13 +409,13 @@ public flow stop_latest(state: Session) -> Session {
     let turn = endpoint(state).latest();
     turn.set(true);
     turn.peers().stop_requested(turn.number());
-    return state { sendable = 0, progress = nomo.adapters.tui.core.ports.Progress.Stopping,
+    return state { sendable = 0, progress = nomo.adapters.tui.core.ports.Progress::Stopping,
         desk = state.desk { queue_paused = true } };
 }
 
 public flow observe_delivery(channel: Mailbox, state: Session, incoming: Array<Event>) -> Session {
     let selected = incoming.iter().filter_map(event => match event {
-        Event.Workspace(frame) => Some(frame.session),
+        Event::Workspace(frame) => Some(frame.session),
         _ => None(),
     }).last().unwrap_or(state.desk.session);
     return state { execution = channel.snapshot(selected) };
@@ -417,20 +423,20 @@ public flow observe_delivery(channel: Mailbox, state: Session, incoming: Array<E
 
 public flow deliver_events(state: Session, incoming: Array<Event>, titles: Map<string, string>) -> Session {
     if incoming.is_empty() { return state; }
-    let at = if incoming.iter().any(event => event == Event.Ready) { Some(std.runtime.time.monotonic()) } else { None() };
+    let at = if incoming.iter().any(event => event == Event::Ready) { Some(std.runtime.time.monotonic()) } else { None() };
     let opening_stream = incoming.iter().any(event => match event {
-        Event.StreamText(lane, request, _) => !state.receiving.iter().any(reply => reply.lane == lane && reply.stream == Some(request)),
+        Event::StreamText(lane, request, _) => !state.receiving.iter().any(reply => reply.lane == lane && reply.stream == Some(request)),
         _ => false,
     });
     let wall_time = if opening_stream { std.runtime.time.now()?.ok().map(value => value.unix_millis) } else { None() };
     for event in incoming {
-        match event { Event.ModelTiming(line) => std.io.eprintln(line), _ => () }
+        match event { Event::ModelTiming(line) => std.io.eprintln(line), _ => () }
     }
     return with_titles(events(state, incoming, at, wall_time), titles);
 }
 
 public flow idle_session(session: Session) -> bool {
-    return session.input == InputMode.Prompt && session.loading_before == None() && !session.loading_tools
+    return session.input == InputMode::Prompt && session.loading_before == None() && !session.loading_tools
         && endpoint(session).idle();
 }
 
@@ -445,11 +451,11 @@ public flow collect<S ~ MessageOutbox>(workers: SessionWorkers, deck: SessionDec
     Agentic,
     Memory,
     Console,
-    Fs.read<ProjectRoot>,
-    Fs.list<ProjectRoot>,
-    Fs.stat<ProjectRoot>,
-    Fs.atomic_replace<ProjectRoot>,
-    Fs.atomic_replace<LaunchRoot>,
+    Fs::read<ProjectRoot>,
+    Fs::list<ProjectRoot>,
+    Fs::stat<ProjectRoot>,
+    Fs::atomic_replace<ProjectRoot>,
+    Fs::atomic_replace<LaunchRoot>,
     Error<StorageError>,
     Error<MemoryConflict>,
     Error<std.fs.IOError>,
@@ -463,7 +469,7 @@ public flow collect<S ~ MessageOutbox>(workers: SessionWorkers, deck: SessionDec
     var watching: Array<Session> = [];
     for other in deck.background {
         let channel = workers.lookup(other.endpoint);
-        if other.sendable == 0 && other.input == InputMode.Prompt && other.loading_before == None() && !other.loading_tools && channel.idle() {
+        if other.sendable == 0 && other.input == InputMode::Prompt && other.loading_before == None() && !other.loading_tools && channel.idle() {
             let retained = batch.deck.retain(other);
             for old in batch.deck.recent {
                 if !retained.recent.iter().any(item => item.endpoint == old.endpoint) { workers.release(old.endpoint); }
@@ -477,16 +483,16 @@ public flow collect<S ~ MessageOutbox>(workers: SessionWorkers, deck: SessionDec
         if batch.titles != titles { batch = batch { titles, deck = batch.deck { current = with_titles(batch.deck.current, titles) }, changed = true }; }
         let observed = observe_delivery(channel, other, updates);
         var updated = deliver_events(observed, updates, titles);
-        if updated.sendable > 0 && updated.input == InputMode.Prompt && updated.desk.models.iter().any(model => model == updated.desk.model) && updated.desk.unresolved.is_empty() {
+        if updated.sendable > 0 && updated.input == InputMode::Prompt && updated.desk.models.iter().any(model => model == updated.desk.model) && updated.desk.unresolved.is_empty() {
             let (sent, request) = dequeue(updated);
             updated = sent;
             store.save_queue(updated.desk.session, updated.desk.queued);
             match request { Some(value) => submit(updated, value), None() => () }
         }
-        if state.desk.session != "" && updates.iter().any(event => match event { Event.Workspace(frame) => frame.reset, _ => false }) {
+        if state.desk.session != "" && updates.iter().any(event => match event { Event::Workspace(frame) => frame.reset, _ => false }) {
             batch = batch { refresh_selection = true };
         }
-        if batch.focus == None() && (channel.needs_terminal() || updated.input == InputMode.Reply) { batch = batch { focus = Some(watching.len()) }; }
+        if batch.focus == None() && (channel.needs_terminal() || updated.input == InputMode::Reply) { batch = batch { focus = Some(watching.len()) }; }
         watching = watching.push(updated);
     }
     return batch { deck = batch.deck { background = watching } };
@@ -519,7 +525,7 @@ public agent ScopedPresentationJobs = {
 };
 
 impl ScopedPresentationJobs {
-    public flow signal(self) -> Signal { return self.ready; }
+    public flow signal(self) -> Signal = self.ready;
     public flow enqueue(var self, job: PresentationJob) -> unit {
         self.pending = self.pending.push(job);
     }
@@ -531,14 +537,14 @@ impl ScopedPresentationJobs {
 }
 
 impl ScopedPresentationJobs ~ PresentationJobs {
-    flow claim(self, key: GraphKey) -> bool { return self.scenes.claim(key); }
-    flow lookup(self, key: GraphKey) -> Option<Scene> { return self.scenes.lookup(key); }
+    flow claim(self, key: GraphKey) -> bool = self.scenes.claim(key);
+    flow lookup(self, key: GraphKey) -> Option<Scene> = self.scenes.lookup(key);
     flow layout(self, job: LayoutJob, session: string) -> unit {
-        self.enqueue(PresentationJob.Layout(job, session));
+        self.enqueue(PresentationJob::Layout(job, session));
         self.signal().notify();
     }
     flow graph(self, job: GraphRender) -> unit {
-        self.enqueue(PresentationJob.Graph(job));
+        self.enqueue(PresentationJob::Graph(job));
         self.signal().notify();
     }
 }

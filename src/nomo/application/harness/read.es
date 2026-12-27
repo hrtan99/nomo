@@ -157,17 +157,11 @@ flow charged(state: Session, tokens: usize, tool_scan: usize) -> Session {
 }
 
 impl BoundedChild ~ ChildLoopPolicy {
-    flow allowed_error(self, allowed: Array<string>) -> string {
-        return candidate_error(allowed);
-    }
+    flow allowed_error(self, allowed: Array<string>) -> string = candidate_error(allowed);
 
-    flow shape(self) -> Shape ![] {
-        return single_shape(message_bytes());
-    }
+    flow shape(self) -> Shape ![] = single_shape(message_bytes());
 
-    flow request_error(self, request: string) -> string {
-        return request_error(request, self.work);
-    }
+    flow request_error(self, request: string) -> string = request_error(request, self.work);
 
     flow validate_context(self, context: Context) -> string {
         return if self.chat {
@@ -181,27 +175,17 @@ impl BoundedChild ~ ChildLoopPolicy {
         return reserve(state, self.limits, false);
     }
 
-    flow reserve_tool(self, state: Session) -> Result<Session, string> {
-        return reserve(state, self.limits, true);
-    }
+    flow reserve_tool(self, state: Session) -> Result<Session, string> = reserve(state, self.limits, true);
 }
 
 impl ExpandedChild ~ ChildLoopPolicy {
-    flow allowed_error(self, allowed: Array<string>) -> string {
-        return candidate_error(allowed);
-    }
+    flow allowed_error(self, allowed: Array<string>) -> string = candidate_error(allowed);
 
-    flow shape(self) -> Shape ![] {
-        return single_shape(message_bytes());
-    }
+    flow shape(self) -> Shape ![] = single_shape(message_bytes());
 
-    flow request_error(self, request: string) -> string {
-        return request_error(request, true);
-    }
+    flow request_error(self, request: string) -> string = request_error(request, true);
 
-    flow validate_context(self, context: Context) -> string {
-        return context_error(context);
-    }
+    flow validate_context(self, context: Context) -> string = context_error(context);
 
     flow reserve_model(self, state: Session, final_only: bool) -> Result<Session, string> {
         let unit: usize = if self.high_input {
@@ -229,9 +213,7 @@ impl ExpandedChild ~ ChildLoopPolicy {
 }
 
 impl MultiChild ~ ChildLoopPolicy {
-    flow allowed_error(self, allowed: Array<string>) -> string {
-        return candidate_error(allowed);
-    }
+    flow allowed_error(self, allowed: Array<string>) -> string = candidate_error(allowed);
 
     flow shape(self) -> Shape ![] {
         return Shape {
@@ -259,9 +241,7 @@ impl MultiChild ~ ChildLoopPolicy {
         };
     }
 
-    flow validate_context(self, context: Context) -> string ![] {
-        return "";
-    }
+    flow validate_context(self, context: Context) -> string ![] = "";
 
     flow reserve_model(self, state: Session, final_only: bool) -> Result<Session, string> ![] {
         return Ok(
@@ -281,9 +261,7 @@ impl MultiChild ~ ChildLoopPolicy {
         );
     }
 
-    flow reserve_tool(self, state: Session) -> Result<Session, string> ![] {
-        return Ok(charged(state, 0, 4194560));
-    }
+    flow reserve_tool(self, state: Session) -> Result<Session, string> ![] = Ok(charged(state, 0, 4194560));
 }
 
 impl LegacyChild ~ ChildLoopPolicy {
@@ -305,25 +283,17 @@ impl LegacyChild ~ ChildLoopPolicy {
         };
     }
 
-    flow allowed_error(self, allowed: Array<string>) -> string {
-        return allowed_error(allowed);
-    }
+    flow allowed_error(self, allowed: Array<string>) -> string = allowed_error(allowed);
 
-    flow request_error(self, request: string) -> string {
-        return question_error(request);
-    }
+    flow request_error(self, request: string) -> string = question_error(request);
 
-    flow validate_context(self, context: Context) -> string {
-        return context_error(context);
-    }
+    flow validate_context(self, context: Context) -> string = context_error(context);
 
     flow reserve_model(self, state: Session, final_only: bool) -> Result<Session, string> {
         return reserve(state, self.limits, false);
     }
 
-    flow reserve_tool(self, state: Session) -> Result<Session, string> {
-        return reserve(state, self.limits, true);
-    }
+    flow reserve_tool(self, state: Session) -> Result<Session, string> = reserve(state, self.limits, true);
 }
 
 flow reserve(state: Session, limits: Limits, tool: bool) -> Result<Session, string> {
@@ -357,12 +327,12 @@ public flow capacity(session: Session, slots: usize, characters: usize) -> strin
 public flow bounded_model_context(input: Context, maximum: usize) -> Result<Context, string> {
     var policies: Array<EventPolicy> = [];
     @limits([Iterations(32)]) for event in input.history {
-        var policy = EventPolicy.Required;
-        if event.role == TraceRole.Model && event.kind == TraceKind.Text {
-            policy = EventPolicy.Optional;
+        var policy = EventPolicy::Required;
+        if event.role == TraceRole::Model && event.kind == TraceKind::Text {
+            policy = EventPolicy::Optional;
         }
-        if event.role == TraceRole.User && event.kind == TraceKind.Input {
-            policy = EventPolicy.Task;
+        if event.role == TraceRole::User && event.kind == TraceKind::Input {
+            policy = EventPolicy::Task;
         }
         policies = policies.push(policy);
     }
@@ -370,11 +340,11 @@ public flow bounded_model_context(input: Context, maximum: usize) -> Result<Cont
         Ok(value) => value,
         Err(error) => {
             let message = match error {
-                SelectionRefusal.InvalidPolicy => "invalid model context event policy",
-                SelectionRefusal.InvalidContext => "invalid bounded model context",
-                SelectionRefusal.InvalidLimit => "invalid model context byte limit",
-                SelectionRefusal.Encoding => "model context encoding refused",
-                SelectionRefusal.RequiredTooLarge => if maximum == 2048 {
+                SelectionRefusal::InvalidPolicy => "invalid model context event policy",
+                SelectionRefusal::InvalidContext => "invalid bounded model context",
+                SelectionRefusal::InvalidLimit => "invalid model context byte limit",
+                SelectionRefusal::Encoding => "model context encoding refused",
+                SelectionRefusal::RequiredTooLarge => if maximum == 2048 {
                     "required model context exceeds 2048 encoded UTF-8 bytes"
                 } else {
                     "required model context exceeds 33554432 encoded UTF-8 bytes"
@@ -384,7 +354,7 @@ public flow bounded_model_context(input: Context, maximum: usize) -> Result<Cont
         },
     };
     if selected.omitted_count > 0 {
-        perform DiagnosticOutput.write(
+        perform DiagnosticOutput::write(
             "CONTEXT omitted " + from_usize(selected.omitted_count)
                 + " optional history events; required facts retained."
         );
@@ -414,13 +384,13 @@ flow tool_failure(result: Outcome) -> string {
     if contains(result.text, "file exceeds remaining scan allowance") {
         return "scan allowance";
     }
-    if result.status == WorkspaceOutcomeStatus.Truncated {
+    if result.status == WorkspaceOutcomeStatus::Truncated {
         return "match limit";
     }
-    return if result.status == WorkspaceOutcomeStatus.Unsupported {
+    return if result.status == WorkspaceOutcomeStatus::Unsupported {
         "unsupported output"
     } else {
-        if result.status == WorkspaceOutcomeStatus.Refused {
+        if result.status == WorkspaceOutcomeStatus::Refused {
             "refused input or limit"
         } else {
             "invalid tool outcome"
@@ -456,7 +426,7 @@ flow run_policy<P ~ ChildLoopPolicy, D ~ ToolActionDecoder>(
     if paths != "" {
         return read_tool_controller_failed(previous, paths, 2);
     }
-    var session = history(previous, emit(previous.history, TraceRole.User, TraceKind.Input, "", raw));
+    var session = history(previous, emit(previous.history, TraceRole::User, TraceKind::Input, "", raw));
     var calls: usize = 0;
     var tools: usize = 0;
     @limits([Iterations(4)]) while calls < shape.calls {
@@ -486,21 +456,21 @@ flow run_policy<P ~ ChildLoopPolicy, D ~ ToolActionDecoder>(
                 return read_tool_controller_failed(session, error, 4);
             }
         };
-        session = history(session, emit(session.history, TraceRole.Model, TraceKind.Text, "qwen", ""));
+        session = history(session, emit(session.history, TraceRole::Model, TraceKind::Text, "qwen", ""));
         calls = calls + 1;
         let phase = if final_only {
             "read-child-final"
         } else {
             "read-child-action"
         };
-        perform HarnessProgress.write(if final_only && shape.named_final {
+        perform HarnessProgress::write(if final_only && shape.named_final {
             "CHILD STAGE model-final"
         } else {
             "CHILD STAGE model-action"
         });
-        let response = perform LegacyChildModel.infer(context);
+        let response = perform LegacyChildModel::infer(context);
         if inspect_all {
-            perform DiagnosticOutput.write(
+            perform DiagnosticOutput::write(
                 response_text(
                     response,
                     phase,
@@ -518,24 +488,24 @@ flow run_policy<P ~ ChildLoopPolicy, D ~ ToolActionDecoder>(
             Err(error) => {
                 let diagnostic = decoder.diagnostic(response, error, final_only);
                 if diagnostic != "" {
-                    perform DiagnosticOutput.write("CHILD MODEL REFUSAL " + diagnostic);
+                    perform DiagnosticOutput::write("CHILD MODEL REFUSAL " + diagnostic);
                 }
                 return read_tool_controller_failed(session, error, 3);
             }
         };
         let action = match decoded_action {
-            Action.Final(text) => {
+            Action::Final(text) => {
                 return LoopTurn {
                     state = history(
                         session,
-                        emit(session.history, TraceRole.Assistant, TraceKind.Final, "", text)
+                        emit(session.history, TraceRole::Assistant, TraceKind::Final, "", text)
                     ),
                     status = 0
                 };
             },
-            Action.Tool(selected) => selected
+            Action::Tool(selected) => selected
         };
-        if action.operation() == ReadOperation.Search && action.files()[0] == "*" && !shape.whole_scope {
+        if action.operation() == ReadOperation::Search && action.files()[0] == "*" && !shape.whole_scope {
             return read_tool_controller_failed(
                 session,
                 "whole-scope search requires a multi-step reservation",
@@ -552,8 +522,8 @@ flow run_policy<P ~ ChildLoopPolicy, D ~ ToolActionDecoder>(
             session,
             emit(
                 session.history,
-                TraceRole.Model,
-                TraceKind.Request,
+                TraceRole::Model,
+                TraceKind::Request,
                 action.operation().wire(),
                 decoder.record(response)
             )
@@ -565,40 +535,40 @@ flow run_policy<P ~ ChildLoopPolicy, D ~ ToolActionDecoder>(
             }
         };
         tools = tools + 1;
-        perform HarnessProgress.write("CHILD STAGE tool");
+        perform HarnessProgress::write("CHILD STAGE tool");
         var files = action.files();
-        if action.operation() == ReadOperation.Search && files[0] == "*" {
+        if action.operation() == ReadOperation::Search && files[0] == "*" {
             files = files.extend(allowed);
         }
         var result = match action {
-            ReadAction.Read(path) => read_display_display(perform ReadTools.read(path)),
-            ReadAction.Search(literal, _) => read_display_display(perform ReadTools.search(files, literal))
+            ReadAction::Read(path) => read_display_display(perform ReadTools::read(path)),
+            ReadAction::Search(literal, _) => read_display_display(perform ReadTools::search(files, literal))
         };
         if shape.legacy_text {
             if char_count(result.text) > outcome_bytes() {
                 result = outcome(
-                    WorkspaceOutcomeStatus.Refused,
+                    WorkspaceOutcomeStatus::Refused,
                     "tool result exceeds 2097176 display characters",
                     result.scanned
                 );
             }
         } else if !safe(result.text, shape.result_characters) {
             result = outcome(
-                WorkspaceOutcomeStatus.Refused,
+                WorkspaceOutcomeStatus::Refused,
                 "tool result exceeds large-context display bound",
                 result.scanned
             );
         }
-        if result.status == WorkspaceOutcomeStatus.Incomplete {
-            perform DiagnosticOutput.write("Search incomplete: results are partial; some candidates were skipped or the match limit was reached.");
+        if result.status == WorkspaceOutcomeStatus::Incomplete {
+            perform DiagnosticOutput::write("Search incomplete: results are partial; some candidates were skipped or the match limit was reached.");
         }
-        let complete = result.status == WorkspaceOutcomeStatus.Complete || (
-            shape.partial_search && action.operation() == ReadOperation.Search
-                && result.status == WorkspaceOutcomeStatus.Incomplete
+        let complete = result.status == WorkspaceOutcomeStatus::Complete || (
+            shape.partial_search && action.operation() == ReadOperation::Search
+                && result.status == WorkspaceOutcomeStatus::Incomplete
         );
         if !complete {
             if shape.partial_search {
-                perform DiagnosticOutput.write(
+                perform DiagnosticOutput::write(
                     "CHILD TOOL FAILURE operation=" + action.operation().wire()
                         + " category=" + tool_failure(result)
                 );
@@ -608,8 +578,8 @@ flow run_policy<P ~ ChildLoopPolicy, D ~ ToolActionDecoder>(
                     session,
                     emit(
                         session.history,
-                        TraceRole.Tool,
-                        TraceKind.Error,
+                        TraceRole::Tool,
+                        TraceKind::Error,
                         action.operation().wire(),
                         result.status.wire() + ": " + result.text
                     )
@@ -621,8 +591,8 @@ flow run_policy<P ~ ChildLoopPolicy, D ~ ToolActionDecoder>(
             session,
             emit(
                 session.history,
-                TraceRole.Tool,
-                TraceKind.Complete,
+                TraceRole::Tool,
+                TraceKind::Complete,
                 action.operation().wire(),
                 result.status.wire() + ": " + result.text
             )
@@ -649,9 +619,9 @@ public flow run_output<
     inspect_all: bool
 ) -> LoopTurn {
     return run_policy(policy, decoder, raw, allowed, previous, inspect_all) with {
-        ConversationOutput.publish(event) => sink.publish(event);
-        HarnessProgress.write(line) => progress.write(line);
-        DiagnosticOutput.write(line) => diagnostics.write(line);
+        ConversationOutput::publish(event) => sink.publish(event);
+        HarnessProgress::write(line) => progress.write(line);
+        DiagnosticOutput::write(line) => diagnostics.write(line);
     };
 }
 
@@ -687,7 +657,7 @@ public flow run_context_policy<
         return read_controller_failed(state, invalid_allowed, true);
     }
     let plan = ReadContext {
-        phase = ReadStage.Plan,
+        phase = ReadStage::Plan,
         request,
         task = "",
         result = "",
@@ -705,22 +675,22 @@ public flow run_context_policy<
             return read_controller_failed(state, error, true);
         }
     };
-    @limits([Iterations(2)]) for line in policy.progress(ReservationStage.Plan, state, prefix) {
-        perform HarnessProgress.write(line);
+    @limits([Iterations(2)]) for line in policy.progress(ReservationStage::Plan, state, prefix) {
+        perform HarnessProgress::write(line);
     }
-    let raw = perform LegacyStringStages.main(plan);
+    let raw = perform LegacyStringStages::main(plan);
     if inspect_plan {
-        perform HarnessProgress.write(returned_text(raw, "lab-qwen-"));
+        perform HarnessProgress::write(returned_text(raw, "lab-qwen-"));
     }
     else if inspect_all {
-        perform HarnessProgress.write(response_text(raw, "read-plan", "lab-qwen-", 384));
+        perform HarnessProgress::write(response_text(raw, "read-plan", "lab-qwen-", 384));
     }
     let task = match policy.decode(raw) {
         Ok(value) => value,
         Err(error) => {
             let rejected = policy.rejection(raw, error);
             if rejected != "" {
-                perform HarnessProgress.write(rejected);
+                perform HarnessProgress::write(rejected);
             }
             return read_controller_failed(state, error, true);
         }
@@ -738,21 +708,21 @@ public flow run_context_policy<
             return read_controller_failed(state, error, true);
         }
     };
-    perform HarnessProgress.write("EVENT main -> child-1 request child-1: " + task);
+    perform HarnessProgress::write("EVENT main -> child-1 request child-1: " + task);
     let empty = fresh_loop();
     let selected = add(
         empty.history,
         TraceEvent {
-            role = TraceRole.User,
-            kind = TraceKind.Context,
+            role = TraceRole::User,
+            kind = TraceKind::Context,
             name = "original",
             text = request
         }
     );
-    @limits([Iterations(2)]) for line in policy.progress(ReservationStage.Child, state, prefix) {
-        perform HarnessProgress.write(line);
+    @limits([Iterations(2)]) for line in policy.progress(ReservationStage::Child, state, prefix) {
+        perform HarnessProgress::write(line);
     }
-    let child = perform LegacyStringStages.child(task, allowed, selected);
+    let child = perform LegacyStringStages::child(task, allowed, selected);
     let observed = match policy.observe_child(child, request, task, allowed) {
         Ok(value) => value,
         Err(error) => {
@@ -766,7 +736,7 @@ public flow run_context_policy<
         }
     };
     let allowance = policy.allowance();
-    perform HarnessProgress.write(
+    perform HarnessProgress::write(
         "SETTLED child-1 " + numbers(state) + " released_steps=" + from_i32(5 - state.steps)
             + " released_calls=" + from_i32(3 - state.calls) + " released_tokens="
             + from_i32(allowance.tokens - state.tokens) + " released_tools=" + from_i32(1 - state.tools)
@@ -782,22 +752,22 @@ public flow run_context_policy<
     if result_error != "" {
         return read_controller_failed(state, result_error, true);
     }
-    perform HarnessProgress.write("EVENT child-1 -> main result child-1: " + observed.result);
+    perform HarnessProgress::write("EVENT child-1 -> main result child-1: " + observed.result);
     state = match policy.reserve(state, false) {
         Ok(value) => value,
         Err(error) => {
             return read_controller_failed(state, error, true);
         }
     };
-    perform HarnessProgress.write("EVENT main -> main consume child-1: " + observed.result);
+    perform HarnessProgress::write("EVENT main -> main consume child-1: " + observed.result);
     if observed.tool != None() {
-        perform HarnessProgress.write(
+        perform HarnessProgress::write(
             "EVENT main -> main tool " + tool_name(observed.tool) + ": "
                 + observed.outcome
         );
     }
     let aggregate = ReadContext {
-        phase = ReadStage.Aggregate,
+        phase = ReadStage::Aggregate,
         request,
         task,
         result = observed.result,
@@ -815,12 +785,12 @@ public flow run_context_policy<
             return read_controller_failed(state, error, true);
         }
     };
-    @limits([Iterations(2)]) for line in policy.progress(ReservationStage.Aggregate, state, prefix) {
-        perform HarnessProgress.write(line);
+    @limits([Iterations(2)]) for line in policy.progress(ReservationStage::Aggregate, state, prefix) {
+        perform HarnessProgress::write(line);
     }
-    let answer = perform LegacyStringStages.main(aggregate);
+    let answer = perform LegacyStringStages::main(aggregate);
     if inspect_all {
-        perform HarnessProgress.write(response_text(answer, "read-aggregate", "lab-qwen-", 512));
+        perform HarnessProgress::write(response_text(answer, "read-aggregate", "lab-qwen-", 512));
     }
     let invalid_answer = policy.answer_error(answer);
     if invalid_answer != "" {
@@ -850,16 +820,16 @@ public flow stage(
     scan: i32
 ) -> Array<string> {
     let steps: i32 = match phase {
-        ReservationStage.Plan => 6,
-        ReservationStage.Child => 5,
-        ReservationStage.Aggregate => 0
+        ReservationStage::Plan => 6,
+        ReservationStage::Child => 5,
+        ReservationStage::Aggregate => 0
     };
-    let calls = if phase == ReservationStage.Aggregate {
+    let calls = if phase == ReservationStage::Aggregate {
         0
     } else {
         3
     };
-    let tools = if phase == ReservationStage.Aggregate {
+    let tools = if phase == ReservationStage::Aggregate {
         0
     } else {
         1
@@ -868,13 +838,13 @@ public flow stage(
         "STAGE " + prefix + phase.wire() + " child-1 " + numbers(state) + " reserved_steps=" + from_i32(steps)
             + " reserved_calls=" + from_i32(calls) + " reserved_tokens=" + from_i32(
             if high_input
-                && phase != ReservationStage.Aggregate {
+                && phase != ReservationStage::Aggregate {
                 393216
             } else {
-                if wide && phase != ReservationStage.Aggregate {
+                if wide && phase != ReservationStage::Aggregate {
                     139264
                 } else {
-                    if expanded && phase != ReservationStage.Aggregate {
+                    if expanded && phase != ReservationStage::Aggregate {
                         10240
                     } else {
                         calls * 2048
@@ -883,7 +853,7 @@ public flow stage(
             }
         ) + " reserved_tools=" + from_i32(tools) + " reserved_scan=" + from_i32(tools * scan)
     ];
-    if phase == ReservationStage.Child {
+    if phase == ReservationStage::Child {
         lines = lines.push(if high_input {
             "RESERVATION child-1 steps=3 calls=2 tokens=262144 tools=1 scan=" + from_i32(scan_i32())
                 + " tail_steps=2 tail_calls=1 tail_tokens=131072 unresolved=true"
@@ -913,13 +883,9 @@ public type UnicodeContext = {
 };
 
 impl UnicodeContext ~ ReadContextValidation {
-    flow request_error(self, value: string) -> string {
-        return read_question_error(value);
-    }
+    flow request_error(self, value: string) -> string = read_question_error(value);
 
-    flow validate_context(self, value: ReadContext) -> string {
-        return read_validation_context_error(value);
-    }
+    flow validate_context(self, value: ReadContext) -> string = read_validation_context_error(value);
 
     flow decode(self, value: string) -> Result<string, string> ![Error<IndexError>, Error<BudgetExceeded>] {
         return if self.require_tool {
@@ -1044,13 +1010,9 @@ public type AsciiContext = {
 };
 
 impl AsciiContext ~ ReadContextValidation {
-    flow request_error(self, value: string) -> string {
-        return question_error(value);
-    }
+    flow request_error(self, value: string) -> string = question_error(value);
 
-    flow validate_context(self, value: ReadContext) -> string {
-        return read_context_error(value);
-    }
+    flow validate_context(self, value: ReadContext) -> string = read_context_error(value);
 
     flow decode(self, value: string) -> Result<string, string> ![Error<IndexError>, Error<BudgetExceeded>] {
         return if self.compatible {
@@ -1060,9 +1022,7 @@ impl AsciiContext ~ ReadContextValidation {
         };
     }
 
-    flow rejection(self, raw: string, error: string) -> string ![] {
-        return "";
-    }
+    flow rejection(self, raw: string, error: string) -> string ![] = "";
 
     flow observe_child(self, child: LoopTurn, request: string, task: string, allowed: Array<string>) -> Result<
         Observed,
@@ -1093,9 +1053,7 @@ impl AsciiContext ~ ReadContextValidation {
 }
 
 impl AsciiContext ~ ReadContextBudget {
-    flow reserve(self, value: ReadLedger, call: bool) -> Result<ReadLedger, string> ![] {
-        return bump(value, call);
-    }
+    flow reserve(self, value: ReadLedger, call: bool) -> Result<ReadLedger, string> ![] = bump(value, call);
 
     flow settle_child(self, value: ReadLedger, child: Session) -> Result<ReadLedger, string> ![] {
         return settle(value, child);

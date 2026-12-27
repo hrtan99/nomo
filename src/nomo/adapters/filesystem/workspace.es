@@ -44,9 +44,9 @@ import std.io.{IOError as io_IOError, println};
 import std.text.{TextBuilder, char_count, contains, count, from_usize, split, split_iter, starts_with};
 
 public flow replace_project_file(target: WorkspacePath<ProjectRoot>, text: string) -> bool
-![Fs.atomic_replace<ProjectRoot>, Error<IOError>] {
+![Fs::atomic_replace<ProjectRoot>, Error<IOError>] {
     return handle { atomic_replace(target, utf8_encode(text)); true } with {
-        Error<IOError>.raise(IOError.PermissionDenied) => finish false;
+        Error<IOError>::raise(IOError::PermissionDenied) => finish false;
     };
 }
 
@@ -61,7 +61,7 @@ impl ProjectArchives ~ ArchiveWorkspace {
     }
 
     flow read(self, pathname: string) -> string ![
-        Fs.read<ProjectRoot>,
+        Fs::read<ProjectRoot>,
         Error<IOError>,
         Error<ReadLimitError>
     ] {
@@ -76,7 +76,7 @@ impl ProjectArchives ~ ArchiveWorkspace {
     }
 
     flow replace(self, target: WorkspacePath<ProjectRoot>, text: string) -> bool ![
-        Fs.atomic_replace<ProjectRoot>,
+        Fs::atomic_replace<ProjectRoot>,
         Error<IOError>
     ] {
         return replace_project_file(target, text);
@@ -87,8 +87,8 @@ public type ProjectConfigurationFile = {};
 
 impl ProjectConfigurationFile ~ ConfigurationFile {
     flow read(self) -> Option<string> ![
-        Fs.read<ProjectRoot>,
-        Fs.list<ProjectRoot>,
+        Fs::read<ProjectRoot>,
+        Fs::list<ProjectRoot>,
         Error<IOError>,
         Error<ReadLimitError>
     ] {
@@ -127,7 +127,7 @@ impl ProjectInstructionFiles ~ InstructionFileSource {
         return relative_name(selected);
     }
 
-    flow entries(self, scope: string) -> Array<string> ![Fs.list<ProjectRoot>, Error<IOError>] {
+    flow entries(self, scope: string) -> Array<string> ![Fs::list<ProjectRoot>, Error<IOError>] {
         let selected = match fs_path<ProjectRoot>(scope) {
             Ok(value) => value,
             Err(_) => abort("invalid project instruction path"),
@@ -136,7 +136,7 @@ impl ProjectInstructionFiles ~ InstructionFileSource {
     }
 
     flow text(self, pathname: string) -> string ![
-        Fs.read<ProjectRoot>,
+        Fs::read<ProjectRoot>,
         Error<IOError>,
         Error<ReadLimitError>
     ] {
@@ -146,15 +146,15 @@ impl ProjectInstructionFiles ~ InstructionFileSource {
 
 impl ProjectInstructionFiles ~ InstructionReader {
     flow read(self, pathname: string) -> Array<ProjectInstruction> ![
-        Fs.read<ProjectRoot>,
-        Fs.list<ProjectRoot>,
+        Fs::read<ProjectRoot>,
+        Fs::list<ProjectRoot>,
         Error<IOError>,
         Error<ReadLimitError>
     ] {
         return load(pathname) with {
-            InstructionFiles.normalize(name) => self.normalize(name);
-            InstructionFiles.entries(scope) => self.entries(scope);
-            InstructionFiles.text(name) => self.text(name);
+            InstructionFiles::normalize(name) => self.normalize(name);
+            InstructionFiles::entries(scope) => self.entries(scope);
+            InstructionFiles::text(name) => self.text(name);
         };
     }
 }
@@ -162,7 +162,7 @@ impl ProjectInstructionFiles ~ InstructionReader {
 public type NativeProjectLaunch = {};
 
 impl NativeProjectLaunch ~ ProjectLaunchControl {
-    flow publish(self, request: LaunchRequest) -> unit ![Fs.atomic_replace<LaunchRoot>, Error<IOError>] {
+    flow publish(self, request: LaunchRequest) -> unit ![Fs::atomic_replace<LaunchRoot>, Error<IOError>] {
         let target = match fs_path<LaunchRoot>("next-project") {
             Ok(value) => value,
             Err(_) => abort("native launch control is unavailable"),
@@ -182,23 +182,15 @@ public type WideFiles = {};
 public type MultiFiles = {};
 
 impl StandardFiles ~ FileReader<ReadOnlyRoot> {
-    flow maximum_bytes(self) -> usize ![] {
-        return 16384;
-    }
+    flow maximum_bytes(self) -> usize ![] = 16384;
 
-    flow read(self, name: string) -> Outcome {
-        return read_bounded(name, self.maximum_bytes());
-    }
+    flow read(self, name: string) -> Outcome = read_bounded(name, self.maximum_bytes());
 }
 
 impl WideFiles ~ FileReader<ReadOnlyRoot> {
-    flow maximum_bytes(self) -> usize ![] {
-        return file_bytes();
-    }
+    flow maximum_bytes(self) -> usize ![] = file_bytes();
 
-    flow read(self, name: string) -> Outcome {
-        return read_bounded(name, self.maximum_bytes());
-    }
+    flow read(self, name: string) -> Outcome = read_bounded(name, self.maximum_bytes());
 }
 
 impl StandardFiles ~ LiteralSearcher<ReadOnlyRoot> {
@@ -211,9 +203,7 @@ impl StandardFiles ~ LiteralSearcher<ReadOnlyRoot> {
         };
     }
 
-    flow search(self, names: Array<string>, literal: string) -> Outcome {
-        return search_files(names, literal);
-    }
+    flow search(self, names: Array<string>, literal: string) -> Outcome = search_files(names, literal);
 }
 
 impl WideFiles ~ LiteralSearcher<ReadOnlyRoot> {
@@ -226,9 +216,7 @@ impl WideFiles ~ LiteralSearcher<ReadOnlyRoot> {
         };
     }
 
-    flow search(self, names: Array<string>, literal: string) -> Outcome {
-        return search_wide(names, literal);
-    }
+    flow search(self, names: Array<string>, literal: string) -> Outcome = search_wide(names, literal);
 }
 
 impl MultiFiles ~ LiteralSearcher<ReadOnlyRoot> {
@@ -273,8 +261,8 @@ flow excluded(name: string) -> bool {
 
 public flow discover(page: usize) -> Result<Discovery, string> ![
     Console,
-    Fs.list<ReadOnlyRoot>,
-    Fs.stat<ReadOnlyRoot>,
+    Fs::list<ReadOnlyRoot>,
+    Fs::stat<ReadOnlyRoot>,
     Error<IOError>,
     Error<io_IOError>,
     Error<IndexError>,
@@ -298,9 +286,9 @@ public flow discover(page: usize) -> Result<Discovery, string> ![
                         unsupported = true;
                     }
                     else {
-                        let projected: Option<Message<DiscoveredFileInfo>> = Message.new(stat(entry)).cast<DiscoveredFileInfo>();
+                        let projected: Option<Message<DiscoveredFileInfo>> = Message::new(stat(entry)).cast<DiscoveredFileInfo>();
                         let info = match projected {
-                            Some(value) => value.body,
+                            Some(value) => value.content,
                             None() => {
                                 return Err("file metadata unavailable");
                             }
@@ -352,7 +340,7 @@ public flow discover(page: usize) -> Result<Discovery, string> ![
             more
         });
     } with {
-        Error<ListLimitError>.raise(_) => finish Err("directory exceeds 1024 entries or 131072 name bytes; select a narrower root");
+        Error<ListLimitError>::raise(_) => finish Err("directory exceeds 1024 entries or 131072 name bytes; select a narrower root");
     };
 }
 
@@ -382,28 +370,28 @@ public flow selection(raw: string) -> Result<Discovery, string> {
 
 // The Host enforces the byte cap while reading; overflow never returns a prefix.
 flow read_bounded(name: string, bound: usize) -> Outcome ![
-    Fs.read<ReadOnlyRoot>,
+    Fs::read<ReadOnlyRoot>,
     Error<IOError>,
     Error<IndexError>,
     Error<BudgetExceeded>
 ] {
     if !valid_path(name) {
-        return outcome(WorkspaceOutcomeStatus.Refused, "invalid relative path", 0);
+        return outcome(WorkspaceOutcomeStatus::Refused, "invalid relative path", 0);
     }
     return handle {
         let bytes = read_bytes_limited(target(name), bound);
         let decoded = utf8_decode(bytes, Strict);
         match decoded {
-            Err(_) => outcome(WorkspaceOutcomeStatus.Unsupported, "file is not UTF-8", 0),
-            Ok(text) => outcome(WorkspaceOutcomeStatus.Complete, text, len(bytes)),
+            Err(_) => outcome(WorkspaceOutcomeStatus::Unsupported, "file is not UTF-8", 0),
+            Ok(text) => outcome(WorkspaceOutcomeStatus::Complete, text, len(bytes)),
         }
     } with {
-        Error<ReadLimitError>.raise(ReadLimitError.LimitExceeded(maximum)) => {
+        Error<ReadLimitError>::raise(ReadLimitError::LimitExceeded(maximum)) => {
             if maximum != bound {
                 abort("unexpected workspace read limit");
             }
             finish outcome(
-                WorkspaceOutcomeStatus.Refused,
+                WorkspaceOutcomeStatus::Refused,
                 if bound == 16384 {
                     "file exceeds 16384 bytes"
                 } else {
@@ -424,7 +412,7 @@ flow read_bounded(name: string, bound: usize) -> Outcome ![
 }
 
 public flow read_file(name: string) -> Outcome ![
-    Fs.read<ReadOnlyRoot>,
+    Fs::read<ReadOnlyRoot>,
     Error<IOError>,
     Error<IndexError>,
     Error<BudgetExceeded>
@@ -433,7 +421,7 @@ public flow read_file(name: string) -> Outcome ![
 }
 
 public flow read_legacy(name: string) -> Outcome ![
-    Fs.read<ReadOnlyRoot>,
+    Fs::read<ReadOnlyRoot>,
     Error<IOError>,
     Error<IndexError>,
     Error<BudgetExceeded>
@@ -445,14 +433,14 @@ public flow read_legacy(name: string) -> Outcome ![
 // Do not invent names or mistake a count for the requested named-entry listing.
 public flow list_directory(name: string) -> Outcome {
     if !valid_path(name) {
-        return outcome(WorkspaceOutcomeStatus.Refused, "invalid relative path", 0);
+        return outcome(WorkspaceOutcomeStatus::Refused, "invalid relative path", 0);
     }
     let entries = list(target(name));
     if entries.len() > 16 {
-        return outcome(WorkspaceOutcomeStatus.Refused, "directory exceeds 16 entries (post-list check)", 0);
+        return outcome(WorkspaceOutcomeStatus::Refused, "directory exceeds 16 entries (post-list check)", 0);
     }
     return outcome(
-        WorkspaceOutcomeStatus.Unsupported,
+        WorkspaceOutcomeStatus::Unsupported,
         "named listing unavailable: opaque WorkspacePath; entries=" + from_usize(entries.len()),
         0
     );
@@ -462,7 +450,7 @@ public flow list_directory(name: string) -> Outcome {
 // message capacity as model answers; a byte-sized file can have at most n+1 lines.
 // A Host overflow check may probe one additional byte, never return a prefix.
 flow search_with(names: Array<string>, literal: string, maximum: usize) -> Outcome ![
-    Fs.read<ReadOnlyRoot>,
+    Fs::read<ReadOnlyRoot>,
     Error<IOError>,
     Error<IndexError>,
     Error<BudgetExceeded>
@@ -472,22 +460,22 @@ flow search_with(names: Array<string>, literal: string, maximum: usize) -> Outco
     } else {
         4
     }) {
-        return outcome(WorkspaceOutcomeStatus.Refused, "search file count exceeds scope", 0);
+        return outcome(WorkspaceOutcomeStatus::Refused, "search file count exceeds scope", 0);
     }
     if !search_literal(literal) {
-        return outcome(WorkspaceOutcomeStatus.Refused, "literal must be 1..65536 safe UTF-8 bytes", 0);
+        return outcome(WorkspaceOutcomeStatus::Refused, "literal must be 1..65536 safe UTF-8 bytes", 0);
     }
     let invalid = candidate_error(names);
     if invalid != "" {
-        return outcome(WorkspaceOutcomeStatus.Refused, invalid, 0);
+        return outcome(WorkspaceOutcomeStatus::Refused, invalid, 0);
     }
-    var output = TextBuilder.new();
+    var output = TextBuilder::new();
     var output_characters: usize = 0;
     var scanned: usize = 0;
     var consumed: usize = 0;
     var matches: usize = 0;
     var skipped: usize = 0;
-    var skipped_names = TextBuilder.new();
+    var skipped_names = TextBuilder::new();
     var skipped_name_characters: usize = 0;
     @limits([Iterations(256)]) for name in names {
         let remaining = maximum - consumed;
@@ -506,7 +494,7 @@ flow search_with(names: Array<string>, literal: string, maximum: usize) -> Outco
             per_file
         };
         let file = read_bounded(name, bound);
-        if file.status != WorkspaceOutcomeStatus.Complete {
+        if file.status != WorkspaceOutcomeStatus::Complete {
             if maximum != 4194304 {
                 return outcome(file.status, name + ": " + file.text, scanned);
             }
@@ -522,7 +510,7 @@ flow search_with(names: Array<string>, literal: string, maximum: usize) -> Outco
             consumed = consumed + file.scanned;
             let line_limit = file_bytes() + 1;
             if count(file.text, "\n") + 1 > line_limit {
-                return outcome(WorkspaceOutcomeStatus.Refused, "file exceeds line limit", scanned);
+                return outcome(WorkspaceOutcomeStatus::Refused, "file exceeds line limit", scanned);
             }
             scanned = scanned + file.scanned;
             @limits([Iterations(1048577)]) for (index, text) in split_iter(file.text, "\n").enumerate() {
@@ -532,9 +520,9 @@ flow search_with(names: Array<string>, literal: string, maximum: usize) -> Outco
                     if matches >= 65536 || output_characters + entry_characters > message_bytes() {
                         return outcome(
                             if maximum == 4194304 {
-                                WorkspaceOutcomeStatus.Incomplete
+                                WorkspaceOutcomeStatus::Incomplete
                             } else {
-                                WorkspaceOutcomeStatus.Truncated
+                                WorkspaceOutcomeStatus::Truncated
                             },
                             if maximum == 4194304 {
                                 "match limit reached; partial results\n" + output.build()
@@ -557,7 +545,7 @@ flow search_with(names: Array<string>, literal: string, maximum: usize) -> Outco
     }
     if skipped > 0 || consumed > maximum {
         return outcome(
-            WorkspaceOutcomeStatus.Incomplete,
+            WorkspaceOutcomeStatus::Incomplete,
             (if consumed > maximum {
                 "scan allowance exhausted; "
             } else {
@@ -568,18 +556,18 @@ flow search_with(names: Array<string>, literal: string, maximum: usize) -> Outco
             scanned
         );
     }
-    return outcome(WorkspaceOutcomeStatus.Complete, output.build(), scanned);
+    return outcome(WorkspaceOutcomeStatus::Complete, output.build(), scanned);
 }
 
 public flow search_files(names: Array<string>, literal: string) -> Outcome ![
-    Fs.read<ReadOnlyRoot>,
+    Fs::read<ReadOnlyRoot>,
     Error<IOError>,
     Error<IndexError>,
     Error<BudgetExceeded>
 ] ~ NomoSearch<ReadOnlyRoot> {
     if names.len() > 0 && names[0] == "*" {
         if names.len() > 257 {
-            return outcome(WorkspaceOutcomeStatus.Refused, "search file count exceeds scope", 0);
+            return outcome(WorkspaceOutcomeStatus::Refused, "search file count exceeds scope", 0);
         }
         var selected: Array<string> = [];
         var i: usize = 1;
@@ -590,7 +578,7 @@ public flow search_files(names: Array<string>, literal: string) -> Outcome ![
 }
 
 public flow search_wide(names: Array<string>, literal: string) -> Outcome ![
-    Fs.read<ReadOnlyRoot>,
+    Fs::read<ReadOnlyRoot>,
     Error<IOError>,
     Error<IndexError>,
     Error<BudgetExceeded>
@@ -599,7 +587,7 @@ public flow search_wide(names: Array<string>, literal: string) -> Outcome ![
 }
 
 public flow search_legacy(names: Array<string>, literal: string) -> Outcome ![
-    Fs.read<ReadOnlyRoot>,
+    Fs::read<ReadOnlyRoot>,
     Error<IOError>,
     Error<IndexError>,
     Error<BudgetExceeded>
@@ -621,9 +609,9 @@ flow location(pathname: string) -> WorkspacePath<ProjectRoot> {
 }
 
 flow info(pathname: WorkspacePath<ProjectRoot>) -> PathInfo {
-    let converted: Option<Message<Metadata>> = Message.new(stat(pathname)).cast<Metadata>();
+    let converted: Option<Message<Metadata>> = Message::new(stat(pathname)).cast<Metadata>();
     let metadata = match converted {
-        Some(value) => value.body,
+        Some(value) => value.content,
         None() => abort("filesystem metadata projection failed"),
     };
     return PathInfo {
@@ -637,20 +625,18 @@ flow info(pathname: WorkspacePath<ProjectRoot>) -> PathInfo {
 public type ProjectFiles = {};
 
 impl ProjectFiles ~ ProjectFileSource {
-    flow text(self, path: string) -> string ![Fs.read<ProjectRoot>, Error<IOError>, Error<ReadLimitError>] {
+    flow text(self, path: string) -> string ![Fs::read<ProjectRoot>, Error<IOError>, Error<ReadLimitError>] {
         return read_text(path);
     }
 
     flow entries(self, path: string) -> Array<PathInfo> ![
-        Fs.list<ProjectRoot>,
-        Fs.stat<ProjectRoot>,
+        Fs::list<ProjectRoot>,
+        Fs::stat<ProjectRoot>,
         Error<IOError>,
         Error<BudgetExceeded>
     ] {
         return list(location(path)).iter().map_collect(item => info(item));
     }
 
-    flow metadata(self, path: string) -> PathInfo ![Fs.stat<ProjectRoot>, Error<IOError>] {
-        return info(location(path));
-    }
+    flow metadata(self, path: string) -> PathInfo ![Fs::stat<ProjectRoot>, Error<IOError>] = info(location(path));
 }

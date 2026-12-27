@@ -34,15 +34,22 @@ flow completed(status: i32, message: string) -> i32 {
 }
 
 flow native_project(args: Array<string>) -> i32 {
-    return completed(nomo.bootstrap.main.main_run(args, EntryMode.Interactive), "Nomo native project stopped");
+    return completed(nomo.bootstrap.main.main_run(args, EntryMode::Interactive), "Nomo native project stopped");
 }
 
-flow native_tui(args: Array<string>) -> i32 {
-    return nomo.bootstrap.tui.run(args);
+flow native_tui(args: Array<string>) -> i32 = nomo.bootstrap.tui.run(args);
+
+flow native_abc_tui(args: Array<string>) -> i32 {
+    if args.get(0) != Some("--gui-catalog") { return nomo.bootstrap.tui.run(args); }
+    let settings = nomo.adapters.tui.entry.provider_catalog();
+    if settings.get(0) == Some("--configure-provider") {
+        return nomo.adapters.tui.entry.configure_provider(settings);
+    }
+    return nomo.bootstrap.tui.run(args.iter().skip(1).collect().extend(settings));
 }
 
 flow native_attach(args: Array<string>) -> i32 {
-    return completed(nomo.bootstrap.main.main_run(args, EntryMode.Attach), "Nomo native startup selection stopped");
+    return completed(nomo.bootstrap.main.main_run(args, EntryMode::Attach), "Nomo native startup selection stopped");
 }
 
 flow native_state_migrate(args: Array<string>) -> i32 {
@@ -250,9 +257,7 @@ flow harness(args: Array<string>) -> i32 {
     return completed(nomo.adapters.cli.harness.harness_entry_run(args), "Nomo harness request refused; see REFUSED output");
 }
 
-flow model_tools(args: Array<string>) -> i32 {
-    return nomo.adapters.cli.model.run_model_tools(args);
-}
+flow model_tools(args: Array<string>) -> i32 = nomo.adapters.cli.model.run_model_tools(args);
 
 // Convert the opt-in handler's typed refusal into a failing CLI process.
 // The Etas CLI itself does not map a returned i32 to an OS exit status.
@@ -260,9 +265,7 @@ flow session(args: Array<string>) -> i32 {
     return completed(nomo.adapters.cli.state.demo(args), "Nomo session demo refused; see REFUSED output");
 }
 
-flow tools(args: Array<string>) -> i32 {
-    return nomo.adapters.cli.model.run_tools(args);
-}
+flow tools(args: Array<string>) -> i32 = nomo.adapters.cli.model.run_tools(args);
 
 flow foundation_help() -> unit {
     println("Nomo foundation: --model stub --steps 1..16 --budget 1..16 [--once TEXT]");
@@ -279,9 +282,7 @@ flow foundation_help() -> unit {
     println("Opt-in model entry: --flow model --profile gateway-qwen --args --model qwen.");
 }
 
-flow model(args: Array<string>) -> i32 {
-    return nomo.adapters.cli.model.run_model(args);
-}
+flow model(args: Array<string>) -> i32 = nomo.adapters.cli.model.run_model(args);
 
 flow main(args: Array<string>) -> i32 {
     let config = nomo.adapters.cli.input.load(args);

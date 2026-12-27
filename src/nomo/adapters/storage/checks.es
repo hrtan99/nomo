@@ -17,7 +17,7 @@ import nomo.application.sessions.persistence.commit_once;
 import nomo.application.sessions.ports.{CasRows, CheckAccess, HistoricalWorkTicket, HistoryCheckRows, Submission, Target};
 import nomo.domain.sessions.event_codec.{Policy, encode_prefix, event_text_codec_decode};
 import nomo.domain.sessions.work.{CapturedCheckAttempt, CheckAttempt, WorkAttempt, invalid_values};
-import std.memory.{MemoryEntry, MemoryVersion, Missing, WriteCondition};
+import std.memory.{MemoryEntry, MemoryRegion, MemoryVersion, Missing, StorageError, Store, WriteCondition};
 
 public flow check_store_invalid(value: CapturedCheckAttempt, policy: Policy, binding: string) -> string {
     if value.format != 1 || value.policy_binding != binding || value.work_history == ""
@@ -78,8 +78,8 @@ public flow load_rows<A ~ CheckAccess>(
                 || saved.path != work.path || saved.work_history != work.history_version {
                 return Err("check and work bindings differ");
             }
-            if saved.check.phase != CheckState.Planned {
-                if work.phase != WorkPhase.Complete {
+            if saved.check.phase != CheckState::Planned {
+                if work.phase != WorkPhase::Complete {
                     return Err("check requires completed work");
                 }
                 let edit = access.completed_edit(saved.check.id, saved.workspace, saved.path);
@@ -114,7 +114,7 @@ public flow write_rows<R ~ CasRows<CapturedCheckAttempt>>(
         return Err("recoverable check changed; no retry");
     }
     let condition: WriteCondition = match expected {
-        Some(item) => WriteCondition.Match(item.version),
+        Some(item) => WriteCondition::Match(item.version),
         None() => Missing
     };
     let previous = match expected {
@@ -142,7 +142,7 @@ public flow plan_rows<R ~ CasRows<CapturedCheckAttempt>>(
     }
     let record = CheckAttempt {
         format = 1,
-        phase = CheckState.Planned,
+        phase = CheckState::Planned,
         id = work.id,
         digest,
     };
@@ -179,7 +179,7 @@ public flow start_rows<R ~ CasRows<CapturedCheckAttempt>, A ~ CheckAccess>(
         }
     };
     let old = before.value;
-    if old.check.id != id || old.check.digest != digest || old.check.phase != CheckState.Planned {
+    if old.check.id != id || old.check.digest != digest || old.check.phase != CheckState::Planned {
         return Err("planned check differs; no retry");
     }
     let work = match access.work() {
@@ -188,7 +188,7 @@ public flow start_rows<R ~ CasRows<CapturedCheckAttempt>, A ~ CheckAccess>(
             return Err("completed work missing");
         }
     };
-    if work.phase != WorkPhase.Complete {
+    if work.phase != WorkPhase::Complete {
         return Err("completed work required");
     }
     let edit = access.completed_edit(id, old.workspace, old.path);
@@ -197,7 +197,7 @@ public flow start_rows<R ~ CasRows<CapturedCheckAttempt>, A ~ CheckAccess>(
     }
     let record = CheckAttempt {
         format = 1,
-        phase = CheckState.Running,
+        phase = CheckState::Running,
         id,
         digest,
     };
@@ -235,7 +235,7 @@ public flow finish_rows<R ~ CasRows<CapturedCheckAttempt>>(
         }
     };
     let old = before.value;
-    if old.check.id != id || old.check.digest != digest || old.check.phase != CheckState.Running {
+    if old.check.id != id || old.check.digest != digest || old.check.phase != CheckState::Running {
         return Err("running check differs; no retry");
     }
     let out = match encode_prefix(stdout, out_truncated, policy) {
@@ -252,7 +252,7 @@ public flow finish_rows<R ~ CasRows<CapturedCheckAttempt>>(
     };
     let record = CheckAttempt {
         format = 1,
-        phase = CheckState.Complete(outcome),
+        phase = CheckState::Complete(outcome),
         id,
         digest
     };
@@ -287,11 +287,11 @@ public flow abandon_rows<R ~ CasRows<CapturedCheckAttempt>>(
         }
     };
     let old = before.value;
-    if old.check.id != id || old.check.phase != CheckState.Running {
+    if old.check.id != id || old.check.phase != CheckState::Running {
         return Err("interrupted check identity or phase differs");
     }
     let record = old.check {
-        phase = CheckState.Abandoned
+        phase = CheckState::Abandoned
     };
     let frame = old {
         check = record
@@ -347,9 +347,7 @@ public flow inspect() -> Result<Option<CheckAttempt>, string> {
 public type FirstCheckRows = {};
 
 impl FirstCheckRows ~ HistoryCheckRows {
-    flow read(self) -> Option<MemoryEntry<string, CheckAttempt>> {
-        return HistoryChecks.Rows.get_entry("check");
-    }
+    flow read(self) -> Option<MemoryEntry<string, CheckAttempt>> = HistoryChecks.Rows.get_entry("check");
 
     flow write(self, row: CheckAttempt, condition: WriteCondition) -> Result<
         MemoryVersion,
@@ -375,7 +373,7 @@ impl FirstCheckRows ~ HistoryCheckRows {
                 return "completed work record required";
             }
         };
-        if work.phase != WorkPhase.Complete || work.id != id {
+        if work.phase != WorkPhase::Complete || work.id != id {
             return "completed work identity required";
         }
         let edit = match edit_operation_store_inspect(work.id, work.workspace, work.path) {
@@ -384,7 +382,7 @@ impl FirstCheckRows ~ HistoryCheckRows {
                 return "completed edit record required";
             }
         };
-        return if edit.phase == LiteralEditPhase.Completed {
+        return if edit.phase == LiteralEditPhase::Completed {
             ""
         } else {
             "completed edit record required"
@@ -398,9 +396,7 @@ impl FirstCheckRows ~ HistoryCheckRows {
         };
     }
 
-    flow allow_abandoned(self) -> bool ![] {
-        return true;
-    }
+    flow allow_abandoned(self) -> bool ![] = true;
 }
 
 public type FirstCheckAdapter = {
@@ -429,9 +425,7 @@ impl FirstCheckAdapter ~ CasRows<CapturedCheckAttempt> {
         return load(self.redaction, self.binding);
     }
 
-    flow same(self, left: CapturedCheckAttempt, right: CapturedCheckAttempt) -> bool ![] {
-        return left == right;
-    }
+    flow same(self, left: CapturedCheckAttempt, right: CapturedCheckAttempt) -> bool ![] = left == right;
 }
 
 impl FirstCheckAdapter ~ CheckAccess {
@@ -450,7 +444,7 @@ impl FirstCheckAdapter ~ CheckAccess {
                 return "completed edit required";
             }
         };
-        return if edit.phase == LiteralEditPhase.Completed {
+        return if edit.phase == LiteralEditPhase::Completed {
             ""
         } else {
             "completed edit required"

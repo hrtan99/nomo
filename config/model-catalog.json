@@ -1,4 +1,8 @@
 {
+  "https://api.minimax.cn/v1": [
+    "MiniMax-M3.1-Flash",
+    "MiniMax-M3"
+  ],
   "https://ark.cn-beijing.volces.com/api/coding/v3": [
     "ark-code-latest",
     "doubao-seed-evolving",
@@ -35,5 +39,19 @@
     "deepseek-v4-1-flash-economy-261017",
     "deepseek-v4-pro-ga-260813",
     "deepseek-v4-flash-ga-260731"
+  ],
+  "https://api.deepseek.com": [
+    "deepseek-flash",
+    "deepseek-v4-pro"
+  ],
+  "https://api.moonshot.cn/v1": [
+    "kimi-k3.1-pro"
+  ],
+  "https://api.moonshot.ai/v1": [
+    "kimi-k3.1-pro"
+  ],
+  "https://api.minimax.io/v1": [
+    "MiniMax-M3.1-Flash",
+    "MiniMax-M3"
   ]
 }

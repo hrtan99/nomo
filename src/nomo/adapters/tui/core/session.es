@@ -13,6 +13,7 @@ import nomo.adapters.tui.core.ports.Node;
 import nomo.adapters.tui.core.ports.NodeKind;
 import nomo.adapters.tui.core.ports.Pane;
 import nomo.adapters.tui.core.ports.Picker;
+import nomo.adapters.tui.core.ports.Provider;
 import nomo.adapters.tui.core.ports.Progress;
 import nomo.adapters.tui.core.ports.ReceivingReply;
 import nomo.adapters.tui.core.ports.ScheduledQueue;
@@ -27,8 +28,8 @@ import std.text.replace;
 public flow command_failure(text: string) -> string {
     if !std.text.starts_with(text, "{") { return text; }
     match std.json.parse(text) {
-        Ok(std.json.JsonValue.Object(fields)) => match (fields.get("exit_code"), fields.get("stderr"), fields.get("stdout")) {
-            (Some(std.json.JsonValue.Number(code)), Some(std.json.JsonValue.String(reason)), Some(std.json.JsonValue.String(output))) =>
+        Ok(std.json.JsonValue::Object(fields)) => match (fields.get("exit_code"), fields.get("stderr"), fields.get("stdout")) {
+            (Some(std.json.JsonValue::Number(code)), Some(std.json.JsonValue::String(reason)), Some(std.json.JsonValue::String(output))) =>
                 if code == 126.0 && reason == nomo.domain.commands.PermissionNotGranted && output == "" {
                     return "The Host did not authorize this command. The command did not run.";
                 } else { () },
@@ -62,9 +63,7 @@ public flow zone_minutes(value: string) -> i128 {
     return offset / 100 * 60 + offset % 100;
 }
 
-public flow two(value: i128) -> string {
-    return std.text.pad_start(std.text.from_i128(value), 2, '0');
-}
+public flow two(value: i128) -> string = std.text.pad_start(std.text.from_i128(value), 2, '0');
 
 public flow timestamp(millis: i128, offset: i128) -> string {
     let seconds = millis / 1000 + offset * 60;
@@ -87,8 +86,8 @@ public flow timestamp(millis: i128, offset: i128) -> string {
 public flow empty() -> Desk {
     return Desk {
         earlier = 0, session = "", title = "", projects = [], sessions = [], running = [], unresolved = [], turns = [], queued = [], queue_paused = false, pending = "", pending_at = None(), utc_offset = 0,
-        pane = Pane.Chat, graph_node = "nomo", tool_before = -1, picker = Picker.Closed, cursor = 0, path = "",
-        directory = ".", file_error = "", files = [], model = "demo model", service = "Offline demo", models = ["demo model"]
+        pane = Pane::Chat, graph_node = "nomo", tool_before = -1, picker = Picker::Closed, cursor = 0, path = "",
+        directory = ".", file_error = "", files = [], model = "demo model", service = "Offline demo", models = ["demo model"], providers = [], browsing_service = "", bound_catalog = false, manage_providers = false
     };
 }
 
@@ -113,18 +112,16 @@ public flow receive(desk: Desk, frame: Snapshot) -> Desk {
         sessions = frame.sessions,
         unresolved = frame.unresolved,
         pending = if keep_pending { desk.pending } else { "" }, pending_at = if keep_pending { desk.pending_at } else { None() },
-        pane = if frame.reset { Pane.Chat } else { desk.pane },
+        pane = if frame.reset { Pane::Chat } else { desk.pane },
         turns = turns.extend(frame.messages)
     };
 }
 
-public flow single_line(value: string) -> bool {
-    return !contains(value, "\n") && !contains(value, "\r");
-}
+public flow single_line(value: string) -> bool = !contains(value, "\n") && !contains(value, "\r");
 
 public flow update(state: Dashboard, event: DashboardEvent) -> Dashboard {
     return match event {
-        DashboardEvent.NodeChanged(agent) => {
+        DashboardEvent::NodeChanged(agent) => {
             let found = state.nodes.iter().any(item => item.id == agent.id);
             let nodes = if found {
                 state.nodes.iter().map(item => if item.id == agent.id {
@@ -139,36 +136,68 @@ public flow update(state: Dashboard, event: DashboardEvent) -> Dashboard {
                 nodes
             }
         },
-        DashboardEvent.LinksChanged(links) => state {
+        DashboardEvent::LinksChanged(links) => state {
             links
         },
-        DashboardEvent.ActivityAdded(item) => state {
+        DashboardEvent::ActivityAdded(item) => state {
             activity = state.activity.push(item)
         },
     };
 }
 
-public flow connect(state: Dashboard, sources: Array<string>, node: Node) -> Dashboard {
+public flow team_id(kind: NodeKind) -> Option<usize> {
+    return match kind {
+        NodeKind::Team(call) => Some(call),
+        NodeKind::Member(call) => Some(call),
+        _ => None(),
+    };
+}
+
+// A page can start with a result. Keep the team and its members together in
+// execution order, newest calls first, regardless of which page arrived first.
+flow insert_call(nodes: Array<Node>, call: usize, node: Node) -> Array<Node> {
+    let at = nodes.iter().position(other => match other.kind {
+        NodeKind::Tool(id) => id < call,
+        NodeKind::Team(id) => id < call,
+        NodeKind::Member(id) => id <= call,
+        NodeKind::Agent => false,
+    }).unwrap_or(nodes.len());
+    let tail: Array<Node> = nodes.iter().skip(at).collect();
+    let head: Array<Node> = nodes.iter().take(at).collect();
+    if node.kind == NodeKind::Member(call) {
+        let count = tail.iter().position(item => item.kind != node.kind).unwrap_or(tail.len());
+        let members: Array<Node> = tail.iter().take(count).collect();
+        return head.extend(std.collections.sort_by_key(members.push(node), item => item.id))
+            .extend(tail.iter().skip(members.len()).collect());
+    }
+    return head.push(node).extend(tail);
+}
+
+flow connect(state: Dashboard, call: usize, sources: Array<string>, node: Node) -> Dashboard {
     let added = sources.retain(id => !state.links.iter().any(link => link.source == id && link.target == node.id))
         .iter().map(id => Link { source = id, target = node.id }).collect();
-    let next = update(state, DashboardEvent.NodeChanged(node));
-    return next { links = next.links.extend(added) };
+    let nodes = match state.nodes.iter().position(old => old.id == node.id) {
+        Some(index) => state.nodes.set(index, node),
+        None() => insert_call(state.nodes, call, node),
+    };
+    return state { nodes, links = state.links.extend(added) };
 }
 
 public flow delegation(state: Dashboard, entry: nomo.application.conversation.ports.TranscriptMessage, history: bool) -> Dashboard {
     let item = entry.message;
-    let working = if history { Status.Waiting } else { Status.Working };
+    let working = if history { Status::Waiting } else { Status::Working };
     if item.role == "agent" {
+        let call = match entry.reply_to { Some(index) => index, None() => { return state; } };
         let event = match nomo.application.conversation.collaboration.event(item.text) {
             Some(value) => value, None() => { return state; },
         };
         let old = state.nodes.iter().find(node => node.id == event.id);
         // Loading older pages must not move a completed node back to running.
         if event.phase == "running" && old != None() { return state; }
-        let node = Node { kind = NodeKind.Agent, id = event.id, label = event.role, model = event.model,
-            status = match event.phase { "complete" => Status.Complete, "failed" => Status.Failed, "blocked" => Status.Blocked, _ => working },
+        let node = Node { kind = NodeKind::Member(call), id = event.id, label = event.role, model = event.model,
+            status = match event.phase { "complete" => Status::Complete, "failed" => Status::Failed, "blocked" => Status::Blocked, _ => working },
             task = event.brief, branch = event.mode, context_percent = None(), output = if event.detail == "" { [] } else { [event.detail] } };
-        return connect(state, event.parents, node);
+        return connect(state, call, event.parents, node);
     }
     let start = item.role == "team";
     let call = match (if start { std.text.parse_usize(item.id).ok() } else { entry.reply_to }) {
@@ -177,11 +206,11 @@ public flow delegation(state: Dashboard, entry: nomo.application.conversation.po
     let id = "team-" + std.text.from_usize(call);
     let old = state.nodes.iter().find(node => node.id == id);
     let status = if start { old.map(node => node.status).unwrap_or(working) }
-        else if item.text == "complete" { Status.Complete } else if item.text == "stopped" { Status.Blocked } else { Status.Failed };
-    let node = Node { kind = NodeKind.Tool(call), id, label = item.name, model = "Delegation", status,
+        else if item.text == "complete" { Status::Complete } else if item.text == "stopped" { Status::Blocked } else { Status::Failed };
+    let node = Node { kind = NodeKind::Team(call), id, label = item.name, model = "Team", status,
         task = if start { item.text } else { old.map(node => node.task).unwrap_or(item.name) },
         branch = "", context_percent = None(), output = [] };
-    return connect(state, [state.nodes.get(0).unwrap().id], node);
+    return connect(state, call, [state.nodes.get(0).unwrap().id], node);
 }
 
 // A return carries the durable request index, including across transcript pages.
@@ -201,8 +230,8 @@ public flow tool_nodes(dashboard: Dashboard, messages: Array<nomo.application.co
         };
         let id = "tool-" + std.text.from_usize(call);
         let found = state.nodes.iter().position(node => node.id == id);
-        let status = if request { if history { Status.Waiting } else { Status.Working } }
-            else if failure { Status.Failed } else { Status.Complete };
+        let status = if request { if history { Status::Waiting } else { Status::Working } }
+            else if failure { Status::Failed } else { Status::Complete };
         match found {
             Some(index) => {
                 let old = state.nodes.get(index).unwrap();
@@ -210,15 +239,10 @@ public flow tool_nodes(dashboard: Dashboard, messages: Array<nomo.application.co
                 state = state { nodes = state.nodes.set(index, node) };
             },
             None() => {
-                let node = Node { kind = NodeKind.Tool(call), id, label = item.name, model = "Tool call",
+                let node = Node { kind = NodeKind::Tool(call), id, label = item.name, model = "Tool call",
                     status, task = if request { item.text } else { item.name }, branch = "", context_percent = None(),
                     output = if request { [] } else { [item.text] } };
-                // Keep most recent calls closest to the agent, also when loading older pages.
-                let at = state.nodes.iter().position(other => match other.kind {
-                    NodeKind.Tool(n) => n < call, NodeKind.Agent => false,
-                }).unwrap_or(state.nodes.len());
-                let nodes = state.nodes.iter().take(at).collect().push(node).extend(state.nodes.iter().skip(at).collect());
-                state = state { nodes, links = state.links.push(Link { source = owner, target = id }) };
+                state = state { nodes = insert_call(state.nodes, call, node), links = state.links.push(Link { source = owner, target = id }) };
             },
         }
     }
@@ -226,17 +250,17 @@ public flow tool_nodes(dashboard: Dashboard, messages: Array<nomo.application.co
 }
 
 public flow is_working(status: Status) -> bool {
-    return match status { Status.Working => true, Status.UsingTool(_) => true, _ => false };
+    return match status { Status::Working => true, Status::UsingTool(_) => true, _ => false };
 }
 
 public flow status_text(value: Status) -> string {
     return match value {
-        Status.Waiting => "waiting",
-        Status.Working => "working",
-        Status.UsingTool(label) => "Tool · " + label,
-        Status.Complete => "complete",
-        Status.Blocked => "blocked",
-        Status.Failed => "failed",
+        Status::Waiting => "waiting",
+        Status::Working => "working",
+        Status::UsingTool(label) => "Tool · " + label,
+        Status::Complete => "complete",
+        Status::Blocked => "blocked",
+        Status::Failed => "failed",
     };
 }
 
@@ -247,6 +271,15 @@ public flow option(args: Array<string>, name: string, fallback: string) -> strin
     };
 }
 
+// The host publishes available model IDs. Credentials never enter the desk.
+public flow providers(args: Array<string>) -> Array<Provider> {
+    let catalog = option(args, "--gui-providers", "");
+    if catalog == "" { return []; }
+    let value = std.json.parse(catalog).unwrap();
+    let decoded: Option<std.agent.message.Message<Array<Provider>>> = std.agent.message.Message::new(value).cast<Array<Provider>>();
+    return decoded.unwrap().content;
+}
+
 // The launcher appends its own settings after the application argv.
 
 public flow initial(project: string, args: Array<string>, draft: Draft, endpoint: usize) -> Session {
@@ -254,7 +287,7 @@ public flow initial(project: string, args: Array<string>, draft: Draft, endpoint
     let model = option(args, "--gui-model", "MiniMax-M3.1-Flash");
     let service = option(args, "--gui-service", "https://api.minimax.cn/v1");
     return Session {
-        execution = nomo.adapters.tui.core.ports.ExecutionSnapshot { lanes = std.collections.Set.new(), tools = None(), context = None() },
+        execution = nomo.adapters.tui.core.ports.ExecutionSnapshot { lanes = std.collections.Set::new(), tools = None(), context = None() },
         saved_context = None(),
         dashboard = Dashboard {
             project,
@@ -262,10 +295,10 @@ public flow initial(project: string, args: Array<string>, draft: Draft, endpoint
             demo = false,
             nodes = [
                 Node {
-                    kind = NodeKind.Agent, id = "nomo",
+                    kind = NodeKind::Agent, id = "nomo",
                     label = "Nomo",
                     model,
-                    status = Status.Working,
+                    status = Status::Working,
                     task = "Opening conversation",
                     branch = "",
                     context_percent = None(),
@@ -278,25 +311,27 @@ public flow initial(project: string, args: Array<string>, draft: Draft, endpoint
         lines = [],
         partial = "",
         draft, saved_draft = Draft { left = "", right = "" }, message_draft = None(), recall = None(), completion = 0,
-        input = InputMode.Starting,
+        input = InputMode::Starting,
         exit = None(),
         scroll = 0,
         desk = desk {
+            providers = providers(args), browsing_service = "", bound_catalog = args.iter().any(value => value == "--gui-bound-catalog"),
+            manage_providers = args.iter().any(value => value == "--gui-providers"),
             model, service, utc_offset = nomo.adapters.tui.core.session.zone_minutes(option(args, "--gui-utc-offset", "+0000")),
             models = std.collections.unique([model].extend(std.text.split(option(args, "--gui-models", ""), ",").retain(name => name != ""))),
         },
         restart = None(), sendable = 0, visit = None(), endpoint, other_busy = false, host_model = model, preview_start = 0,
-        progress = Progress.Idle, tool_progress = ToolProgress.Preparing, receiving = [], presented = None(), loading_before = None(), loading_tools = false, earlier_page = None(),
+        progress = Progress::Idle, tool_progress = ToolProgress::Preparing, receiving = [], presented = None(), loading_before = None(), loading_tools = false, earlier_page = None(),
     };
 }
 
 public flow label(input: InputMode) -> string {
     return match input {
-        InputMode.Starting => "OPENING SESSION",
-        InputMode.Prompt => "READY",
-        InputMode.Reply => "INPUT REQUESTED",
-        InputMode.Running => "WORKING",
-        InputMode.Ended => "SESSION ENDED",
+        InputMode::Starting => "OPENING SESSION",
+        InputMode::Prompt => "READY",
+        InputMode::Reply => "INPUT REQUESTED",
+        InputMode::Running => "WORKING",
+        InputMode::Ended => "SESSION ENDED",
     };
 }
 
@@ -335,68 +370,73 @@ public flow context_summary(state: Session, detail: bool) -> string {
 }
 
 public flow turn_phase(state: Session) -> string {
-    if state.input != InputMode.Running { return ""; }
+    if state.input != InputMode::Running { return ""; }
     match state.progress {
-        Progress.Stopping => { return "Stopping request…"; },
-        Progress.Thinking(_) => (),
+        Progress::Stopping => { return "Stopping request…"; },
+        Progress::Thinking(_) => (),
         _ => { return ""; },
     }
     let turns = state.execution.lanes.len();
     let prefix = if turns > 1 { "Latest of " + std.text.from_usize(turns) + " turns  ·  " } else { "" };
     return prefix + match state.tool_progress {
-        ToolProgress.Preparing => "Preparing request…",
-        ToolProgress.ReadingHistory => "Loading conversation context…",
-        ToolProgress.EncodingContext => "Encoding conversation context…",
-        ToolProgress.Reserving => "Recording model request…",
-        ToolProgress.Compacting => "Summarizing conversation…",
-        ToolProgress.AwaitingModel => "Waiting for model reply…",
-        ToolProgress.Requested(label) => "Using tool  ·  " + label,
-        ToolProgress.ProcessingReply => "Processing model reply…",
+        ToolProgress::Preparing => "Preparing request…",
+        ToolProgress::ReadingHistory => "Loading conversation context…",
+        ToolProgress::EncodingContext => "Encoding conversation context…",
+        ToolProgress::Reserving => "Recording model request…",
+        ToolProgress::Compacting => "Summarizing conversation…",
+        ToolProgress::AwaitingModel => "Waiting for model reply…",
+        ToolProgress::RetryingModel(reason) => "Retrying model in 1s  ·  " + reason,
+        ToolProgress::Requested(label) => "Using tool  ·  " + label,
+        ToolProgress::ProcessingReply => "Processing model reply…",
     };
 }
 
 public flow status(state: Session, tick: usize, frame_time: Instant) -> string {
-    if state.restart != None() { return "Starting " + state.restart.unwrap().model + "…"; }
-    if state.input == InputMode.Prompt && state.sendable > 0 && !state.desk.models.iter().any(model => model == state.desk.model) {
+    match state.restart {
+        Some(nomo.adapters.tui.core.ports.Outcome::Restart(route)) => { return "Starting " + route.model + "…"; },
+        Some(nomo.adapters.tui.core.ports.Outcome::Configure(_, _)) => { return "Opening provider settings…"; },
+        _ => (),
+    }
+    if state.input == InputMode::Prompt && state.sendable > 0 && !state.desk.models.iter().any(model => model == state.desk.model) {
         return "Queued for " + state.desk.model + (if state.other_busy { " · waiting for " + state.host_model } else { "" });
     }
-    if state.input == InputMode.Running {
-        if match state.progress { Progress.Opening(_, _) => true, _ => false } { return "Opening conversation…"; }
+    if state.input == InputMode::Running {
+        if match state.progress { Progress::Opening(_, _) => true, _ => false } { return "Opening conversation…"; }
         let frames = ["◐", "◓", "◑", "◒"];
         let text = match state.progress {
-            Progress.Thinking(start) => (if state.execution.lanes.len() > 1 { std.text.from_usize(state.execution.lanes.len()) + " turns · " } else { "" }) + (match state.tool_progress {
-                ToolProgress.Requested(_) => "Working…",
-                ToolProgress.ProcessingReply => "Working…",
+            Progress::Thinking(start) => (if state.execution.lanes.len() > 1 { std.text.from_usize(state.execution.lanes.len()) + " turns · " } else { "" }) + (match state.tool_progress {
+                ToolProgress::Requested(_) => "Working…",
+                ToolProgress::ProcessingReply => "Working…",
                 _ => "Thinking…",
             })
-                + "  ·  " + nomo.adapters.tui.core.session.duration_text(frame_time.since(start).unwrap_or(Duration.from_millis(0))),
-            Progress.Stopping => "Stopping…",
-            Progress.Working(start) => "Working…  ·  " + nomo.adapters.tui.core.session.duration_text(frame_time.since(start).unwrap_or(Duration.from_millis(0))),
+                + "  ·  " + nomo.adapters.tui.core.session.duration_text(frame_time.since(start).unwrap_or(Duration::from_millis(0))),
+            Progress::Stopping => "Stopping…",
+            Progress::Working(start) => "Working…  ·  " + nomo.adapters.tui.core.session.duration_text(frame_time.since(start).unwrap_or(Duration::from_millis(0))),
             _ => label(state.input),
         };
         return frames.get(tick % frames.len()).unwrap() + " " + text;
     }
-    if state.input == InputMode.Reply {
+    if state.input == InputMode::Reply {
         let question = std.text.trim(state.partial);
         return if question == "" { "INPUT REQUESTED" } else { "INPUT REQUESTED  ·  " + question };
     }
     return label(state.input) + match state.progress {
-        Progress.Complete(value) => "  ·  Completed in " + nomo.adapters.tui.core.session.duration_text(value),
+        Progress::Complete(value) => "  ·  Completed in " + nomo.adapters.tui.core.session.duration_text(value),
         _ => "",
     };
 }
 
 public flow finished(state: Session, at: Instant) -> Session {
     let started = match state.progress {
-        Progress.Thinking(start) => Some(start),
-        Progress.Working(start) => Some(start),
-        Progress.Opening(_, start) => Some(start),
+        Progress::Thinking(start) => Some(start),
+        Progress::Working(start) => Some(start),
+        Progress::Opening(_, start) => Some(start),
         _ => None(),
     };
     return match started {
         Some(start) => match at.since(start) {
-            Ok(duration) => state { progress = Progress.Complete(duration) },
-            Err(reason) => perform Error<std.runtime.time.TimeError>.raise(reason),
+            Ok(duration) => state { progress = Progress::Complete(duration) },
+            Err(reason) => perform Error<std.runtime.time.TimeError>::raise(reason),
         },
         None() => state,
     };
@@ -405,14 +445,14 @@ public flow finished(state: Session, at: Instant) -> Session {
 public flow observed(state: Session, mode: InputMode) -> Session {
     let agent = state.dashboard.nodes.get(0).unwrap();
     let status = match mode {
-        InputMode.Starting => Status.Working,
-        InputMode.Running => Status.Working,
-        InputMode.Reply => Status.Waiting,
-        InputMode.Prompt => Status.Waiting,
-        InputMode.Ended => if state.exit == Some(0) {
-            Status.Complete
+        InputMode::Starting => Status::Working,
+        InputMode::Running => Status::Working,
+        InputMode::Reply => Status::Waiting,
+        InputMode::Prompt => Status::Waiting,
+        InputMode::Ended => if state.exit == Some(0) {
+            Status::Complete
         } else {
-            Status.Failed
+            Status::Failed
         },
     };
     let changed = agent {
@@ -420,7 +460,7 @@ public flow observed(state: Session, mode: InputMode) -> Session {
     };
     return state {
         input = mode,
-        dashboard = nomo.adapters.tui.core.session.update(state.dashboard, nomo.adapters.tui.core.ports.DashboardEvent.NodeChanged(changed)),
+        dashboard = nomo.adapters.tui.core.session.update(state.dashboard, nomo.adapters.tui.core.ports.DashboardEvent::NodeChanged(changed)),
     };
 }
 
@@ -450,22 +490,22 @@ public flow events(state: Session, incoming: Array<Event>, received_at: Option<I
     var next = state;
     for event in incoming {
         match event {
-            Event.Agents(dashboard) => { next = next { dashboard }; },
-            Event.StreamText(lane, request, chunk) => {
+            Event::Agents(dashboard) => { next = next { dashboard }; },
+            Event::StreamText(lane, request, chunk) => {
                 let previous = next.receiving.iter().find(item => item.lane == lane && item.stream == Some(request));
                 let partial = match previous {
                     Some(item) => item.turn { text = item.turn.text + chunk },
-                    None() => Turn { id = usize.maximum() / 2 + lane, role = "streaming", text = chunk,
+                    None() => Turn { id = usize::maximum() / 2 + lane, role = "streaming", text = chunk,
                         reply_to = None(), sent_at = wall_time, elapsed = None() },
                 };
                 let others = next.receiving.retain(item => item.lane != lane);
                 next = present_replies(next, others.push(ReceivingReply { lane, stream = Some(request), turn = partial }));
             },
-            Event.StreamClosed(lane) => {
+            Event::StreamClosed(lane) => {
                 let remaining = next.receiving.retain(item => item.lane != lane || item.stream == None());
                 if remaining.length != next.receiving.length { next = present_replies(next, remaining); }
             },
-            Event.Receiving(session, lane, message) => {
+            Event::Receiving(session, lane, message) => {
                 let item = turn(message);
                 if next.desk.session == session {
                     let others = next.receiving.retain(reply => reply.lane != lane);
@@ -474,7 +514,7 @@ public flow events(state: Session, incoming: Array<Event>, received_at: Option<I
                     next = present_replies(next, replies);
                 }
             },
-            Event.Workspace(frame) => {
+            Event::Workspace(frame) => {
                 let desk = receive(next.desk, nomo.adapters.tui.core.ports.Snapshot {
                     session = frame.session, title = frame.title, projects = frame.projects,
                     sessions = frame.sessions.iter().map(item => nomo.adapters.tui.core.ports.Choice { id = item.id, title = item.title }).collect(),
@@ -484,14 +524,15 @@ public flow events(state: Session, incoming: Array<Event>, received_at: Option<I
                 });
                 let changed_session = frame.reset && (next.desk.session != frame.session || next.desk.tool_before < 0);
                 let graph = if changed_session && !next.dashboard.demo {
-                    next.dashboard { nodes = [next.dashboard.nodes.get(0).unwrap()], links = [] }
+                    let root = next.dashboard.nodes.get(0).unwrap();
+                    next.dashboard { nodes = [root { task = frame.title, model = desk.model }], links = [] }
                 } else { next.dashboard };
                 let failed = !frame.reset && frame.messages.iter().last().map(item => item.message.role == "error").unwrap_or(false);
                 next = next { saved_context = Some((frame.session, frame.context_bytes)), earlier_page = if frame.reset { None() } else { next.earlier_page },
                     loading_tools = if changed_session { false } else { next.loading_tools },
-                    loading_before = if frame.reset { None() } else { next.loading_before }, sendable = if failed { 0 } else { next.sendable }, desk = if failed { desk { pane = Pane.Chat, queue_paused = true } } else if changed_session && !next.dashboard.demo { desk { graph_node = "nomo" } } else { desk },
+                    loading_before = if frame.reset { None() } else { next.loading_before }, sendable = if failed { 0 } else { next.sendable }, desk = if failed { desk { pane = Pane::Chat, queue_paused = true } } else if changed_session && !next.dashboard.demo { desk { graph_node = "nomo" } } else { desk },
                     scroll = if frame.reset || failed { 0 } else { next.scroll },
-                    progress = if failed { Progress.Idle } else { next.progress },
+                    progress = if failed { Progress::Idle } else { next.progress },
                     dashboard = nomo.adapters.tui.core.session.tool_nodes(graph { title = frame.title }, frame.messages, frame.reset) };
                 if !next.receiving.is_empty() {
                     let remaining = next.receiving.retain(item => next.execution.lanes.contains(item.lane) && !changed_session
@@ -499,7 +540,7 @@ public flow events(state: Session, incoming: Array<Event>, received_at: Option<I
                     next = present_replies(next, remaining);
                 }
             },
-            Event.ToolHistory(session, end, result) => {
+            Event::ToolHistory(session, end, result) => {
                 if next.desk.session == session { next = next { loading_tools = false }; }
                 if next.desk.session == session && next.desk.tool_before == end {
                     match result {
@@ -511,7 +552,7 @@ public flow events(state: Session, incoming: Array<Event>, received_at: Option<I
                     }
                 }
             },
-            Event.Earlier(session, end, page) => {
+            Event::Earlier(session, end, page) => {
                 if next.desk.session == session && next.loading_before == Some(end) && next.desk.earlier == end {
                     next = next { earlier_page = page, loading_before = None(), dashboard = match page {
                         Some(older) => if next.desk.tool_before > older.earlier {
@@ -530,30 +571,30 @@ public flow events(state: Session, incoming: Array<Event>, received_at: Option<I
                     if page == None() { next = notice(next, "Could not load earlier messages. Return to the conversation to try again."); }
                 }
             },
-            Event.Output(text) => { next = append_output(next, text); },
-            Event.ModelTiming(_) => (),
-            Event.Renamed(id, title) => {
+            Event::Output(text) => { next = append_output(next, text); },
+            Event::ModelTiming(_) => (),
+            Event::Renamed(id, title) => {
                 next = next { desk = nomo.adapters.tui.core.session.renamed(next.desk, id, title),
                     dashboard = if next.desk.session == id { next.dashboard { title } } else { next.dashboard } };
             },
-            Event.Titled(id, title) => {
+            Event::Titled(id, title) => {
                 next = next { desk = nomo.adapters.tui.core.session.renamed(next.desk, id, title),
                     dashboard = if next.desk.session == id { next.dashboard { title } } else { next.dashboard } };
             },
-            Event.Ready => {
+            Event::Ready => {
                 if next.execution.lanes.len() == 0 {
-                    next = observed(finished(next { desk = next.desk { pending = "", pending_at = None() } }, received_at.unwrap()), InputMode.Prompt);
+                    next = observed(finished(next { desk = next.desk { pending = "", pending_at = None() } }, received_at.unwrap()), InputMode::Prompt);
                 }
                 else {
-                    let progress = match next.progress { Progress.Thinking(start) => Progress.Thinking(start), _ => Progress.Thinking(received_at.unwrap()) };
-                    next = observed(next { progress }, InputMode.Running);
+                    let progress = match next.progress { Progress::Thinking(start) => Progress::Thinking(start), _ => Progress::Thinking(received_at.unwrap()) };
+                    next = observed(next { progress }, InputMode::Running);
                 }
             },
-            Event.Reply => {
+            Event::Reply => {
                 next = observed(next { message_draft = Some(next.draft), draft = Draft { left = "", right = "" },
-                    recall = None(), completion = 0, scroll = 0 }, InputMode.Reply);
+                    recall = None(), completion = 0, scroll = 0 }, InputMode::Reply);
             },
-            Event.Completed(code) => { next = observed(next { exit = Some(code) }, InputMode.Ended); },
+            Event::Completed(code) => { next = observed(next { exit = Some(code) }, InputMode::Ended); },
         }
     }
     return next;
@@ -568,8 +609,8 @@ public flow updated_titles(titles: Map<string, string>, incoming: Array<Event>) 
     var result = titles;
     for event in incoming {
         match event {
-            Event.Renamed(id, title) => { result = result.insert(id, title); },
-            Event.Titled(id, title) => { if !result.contains_key(id) { result = result.insert(id, title); } },
+            Event::Renamed(id, title) => { result = result.insert(id, title); },
+            Event::Titled(id, title) => { if !result.contains_key(id) { result = result.insert(id, title); } },
             _ => (),
         }
     }
@@ -584,8 +625,8 @@ public flow with_titles(state: Session, titles: Map<string, string>) -> Session 
 }
 
 public flow browsing_allowed(state: Session) -> bool {
-    return state.input == InputMode.Running && match state.progress {
-        Progress.Thinking(_) => true, _ => false,
+    return state.input == InputMode::Running && match state.progress {
+        Progress::Thinking(_) => true, _ => false,
     };
 }
 
@@ -596,7 +637,7 @@ public flow enqueue(state: Session, text: string) -> Session {
     let prefix: Array<string> = queued.iter().take(state.sendable).collect();
     let messages = prefix.push(text).extend(queued.iter().skip(state.sendable).collect());
     return state { sendable = state.sendable + 1, draft = Draft { left = "", right = "" },
-        desk = state.desk { queued = messages, queue_paused = false, pane = Pane.Chat } };
+        desk = state.desk { queued = messages, queue_paused = false, pane = Pane::Chat } };
 }
 
 public flow scheduled(state: Session) -> Option<ScheduledQueue> {
@@ -633,7 +674,7 @@ public flow latest_reply(desk: Desk) -> Option<string> {
 }
 
 public flow notice(state: Session, message: string) -> Session {
-    return state { lines = state.lines.push(message), desk = state.desk { pane = Pane.Activity, picker = Picker.Closed } };
+    return state { lines = state.lines.push(message), desk = state.desk { pane = Pane::Activity, picker = Picker::Closed } };
 }
 
 // A file reference inserts a path; the agent reads it through the usual tools.

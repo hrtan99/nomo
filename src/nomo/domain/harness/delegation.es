@@ -14,15 +14,15 @@ public enum DelegationStatus {
 impl DelegationStatus {
     public flow wire(self) -> string ![] {
         return match self {
-            DelegationStatus.Completed => "completed",
-            DelegationStatus.Refused => "refused"
+            DelegationStatus::Completed => "completed",
+            DelegationStatus::Refused => "refused"
         };
     }
 
     public flow parse(raw: string) -> DelegationStatus ![] {
         return match raw {
-            "completed" => DelegationStatus.Completed,
-            "refused" => DelegationStatus.Refused,
+            "completed" => DelegationStatus::Completed,
+            "refused" => DelegationStatus::Refused,
             _ => abort("invalid DelegationStatus spelling: " + raw)
         };
     }
@@ -38,19 +38,19 @@ public enum ExchangeKind {
 impl ExchangeKind {
     public flow wire(self) -> string ![] {
         return match self {
-            ExchangeKind.Request => "request",
-            ExchangeKind.Result => "result",
-            ExchangeKind.Error => "error",
-            ExchangeKind.Consume => "consume"
+            ExchangeKind::Request => "request",
+            ExchangeKind::Result => "result",
+            ExchangeKind::Error => "error",
+            ExchangeKind::Consume => "consume"
         };
     }
 
     public flow parse(raw: string) -> ExchangeKind ![] {
         return match raw {
-            "request" => ExchangeKind.Request,
-            "result" => ExchangeKind.Result,
-            "error" => ExchangeKind.Error,
-            "consume" => ExchangeKind.Consume,
+            "request" => ExchangeKind::Request,
+            "result" => ExchangeKind::Result,
+            "error" => ExchangeKind::Error,
+            "consume" => ExchangeKind::Consume,
             _ => abort("invalid ExchangeKind spelling: " + raw)
         };
     }
@@ -88,42 +88,42 @@ public flow admit(job: ProcessJob) -> Result<Reservation, string> {
 }
 
 flow aggregate(reservation: Reservation, result: ChildResult) -> Outcome {
-    var status = DelegationStatus.Refused;
+    var status = DelegationStatus::Refused;
     var body = "invalid child result";
     var used: i32 = 3;
     if result.id == "child-1"
         && result.used >= 1 && result.used <= 3 && safe_text(result.text, 1152)
-        && (result.status == DelegationStatus.Completed || fixed_refusal(result.text)) {
+        && (result.status == DelegationStatus::Completed || fixed_refusal(result.text)) {
         status = result.status;
         body = result.text;
         used = result.used;
     }
-    var kind = ExchangeKind.Error;
+    var kind = ExchangeKind::Error;
     var final = "child refused: " + body;
-    if status == DelegationStatus.Completed {
-        kind = ExchangeKind.Result;
+    if status == DelegationStatus::Completed {
+        kind = ExchangeKind::Result;
         final = "child result: " + body;
     }
     // Task<=256, child body<=1152, final<=1167: three messages total<=2575.
     let messages = [
         Exchange {
-            sender = Participant.Main,
-            recipient = Participant.Child("child-1"),
-            kind = ExchangeKind.Request,
+            sender = Participant::Main,
+            recipient = Participant::Child("child-1"),
+            kind = ExchangeKind::Request,
             child_id = "child-1",
             text = reservation.child.task
         },
         Exchange {
-            sender = Participant.Child("child-1"),
-            recipient = Participant.Main,
+            sender = Participant::Child("child-1"),
+            recipient = Participant::Main,
             kind,
             child_id = "child-1",
             text = body
         },
         Exchange {
-            sender = Participant.Main,
-            recipient = Participant.Main,
-            kind = ExchangeKind.Consume,
+            sender = Participant::Main,
+            recipient = Participant::Main,
+            kind = ExchangeKind::Consume,
             child_id = "child-1",
             text = final
         },
@@ -248,35 +248,35 @@ public flow safe_text(text: string, maximum: usize) -> bool {
 // The only adapter in this slice: deterministic data in, deterministic data out.
 public flow next(request: string, history: Array<TraceEvent>, has_result: bool, result: string) -> Reply {
     if has_result {
-        return Reply.Final("stub received: " + result);
+        return Reply::Final("stub received: " + result);
     }
     if request == "recall" || request == "recall:user" {
         let remembered = match history.iter().take(32).filter(
             event =>
-            (request == "recall" && event.role == TraceRole.Tool && event.kind == TraceKind.Complete)
-                || (request == "recall:user" && event.role == TraceRole.User)
+            (request == "recall" && event.role == TraceRole::Tool && event.kind == TraceKind::Complete)
+                || (request == "recall:user" && event.role == TraceRole::User)
         ).last() {
             Some(event) => event.text,
             None() => "",
         };
         if remembered == "" {
-            return Reply.Error("no prior completed context");
+            return Reply::Error("no prior completed context");
         }
-        return Reply.Final("remembered: " + remembered);
+        return Reply::Final("remembered: " + remembered);
     }
     if request == "stub:fail" {
-        return Reply.Error("stub failure");
+        return Reply::Error("stub failure");
     }
     if starts_with(request, "tool:") {
         let parts = split(request, ":");
         if parts.len() != 3 || parts[1] == "" || parts[2] == "" {
-            return Reply.Error("expected tool:NAME:TEXT (no extra colons)");
+            return Reply::Error("expected tool:NAME:TEXT (no extra colons)");
         }
-        return Reply.Tool(ToolName {
+        return Reply::Tool(ToolName {
             name = parts[1]
         }, parts[2]);
     }
-    return Reply.Final("stub: " + request);
+    return Reply::Final("stub: " + request);
 }
 
 public flow dispatch(name: ToolName, input: string) -> ToolResult {
@@ -319,8 +319,8 @@ public enum Participant {
 impl Participant {
     public flow wire(self) -> string ![] {
         return match self {
-            Participant.Main => "main",
-            Participant.Child(id) => id
+            Participant::Main => "main",
+            Participant::Child(id) => id
         };
     }
 }

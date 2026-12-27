@@ -17,9 +17,7 @@ flow nibble<I ~ Index>(value: I) -> string {
     };
 }
 
-flow byte_hex(value: u8) -> string {
-    return nibble(value / 16) + nibble(value % 16);
-}
+flow byte_hex(value: u8) -> string = nibble(value / 16) + nibble(value % 16);
 
 flow unit_hex(value: u32) -> string {
     return from_char('\\') + "u" + nibble(value / 4096) + nibble(value / 256 % 16)
@@ -85,7 +83,7 @@ flow quoted(value: string) -> Result<string, string> {
         }
         return Ok(encoded);
     }
-    var output = TextBuilder.new();
+    var output = TextBuilder::new();
     var size: usize = 1;
     @limits([Iterations(1048578)]) for codepoint in std.text.chars(value) {
         let escaped = scalar(codepoint, true);
@@ -169,9 +167,9 @@ public flow digest(text: string) -> Result<string, string> {
 
 // Keep the concrete input type and the caller's fixed refusal diagnostics.
 public flow encode<T>(value: T, conversion_error: string, encoding_error: string) -> Result<string, string> ![] {
-    let converted: Option<Message<JsonValue>> = Message.new(value).cast<JsonValue>();
+    let converted: Option<Message<JsonValue>> = Message::new(value).cast<JsonValue>();
     let json = match converted {
-        Some(item) => item.body,
+        Some(item) => item.content,
         None() => {
             return Err(conversion_error);
         }
@@ -192,13 +190,13 @@ public flow decode_fields(raw: string) -> Result<Array<string>, FieldError> ![] 
     let value = match parse(raw) {
         Ok(item) => item,
         Err(_) => {
-            return Err(FieldError.Json);
+            return Err(FieldError::Json);
         }
     };
-    let converted: Option<Message<Array<string>>> = Message.new(value).cast<Array<string>>();
+    let converted: Option<Message<Array<string>>> = Message::new(value).cast<Array<string>>();
     return match converted {
-        Some(item) => Ok(item.body),
-        None() => Err(FieldError.Shape)
+        Some(item) => Ok(item.content),
+        None() => Err(FieldError::Shape)
     };
 }
 
@@ -208,15 +206,13 @@ public flow string_fields(raw: string, json_error: string, shape_error: string) 
 > ![] {
     return match decode_fields(raw) {
         Ok(value) => Ok(value),
-        Err(FieldError.Json) => Err(json_error),
-        Err(FieldError.Shape) => Err(shape_error)
+        Err(FieldError::Json) => Err(json_error),
+        Err(FieldError::Shape) => Err(shape_error)
     };
 }
 
 // Already-encoded printable ASCII, including quote/backslash, stays unchanged.
-public flow escaped(character: char) -> string {
-    return scalar(character, false);
-}
+public flow escaped(character: char) -> string = scalar(character, false);
 
 public flow ascii_json(json: string, maximum: usize, encoded_error: string, display_error: string) -> Result<
     string,
@@ -248,7 +244,7 @@ public flow ascii_json_with(
         }
         return Ok(json);
     }
-    var output = TextBuilder.new();
+    var output = TextBuilder::new();
     var size: usize = 0;
     // The largest caller accepts 16 Mi scalar inputs; keep its established
     // iteration envelope even when smaller callers select tighter byte bounds.
@@ -264,20 +260,20 @@ public flow ascii_json_with(
 }
 
 public flow value<T>(input: T) -> JsonValue ![] {
-    let converted: Option<Message<JsonValue>> = Message.new(input).cast<JsonValue>();
+    let converted: Option<Message<JsonValue>> = Message::new(input).cast<JsonValue>();
     return match converted {
-        Some(value) => value.body,
+        Some(value) => value.content,
         None() => abort("wire projection failed")
     };
 }
 
 public flow fields(input: JsonValue, updates: Array<(string, JsonValue)>) -> JsonValue ![] {
     var object: Map<string, JsonValue> = match input {
-        JsonValue.Object(value) => value,
+        JsonValue::Object(value) => value,
         _ => abort("wire projection requires an object")
     };
     for (name, value) in updates {
         object = object.insert(name, value);
     }
-    return JsonValue.Object(object);
+    return JsonValue::Object(object);
 }

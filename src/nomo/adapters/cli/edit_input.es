@@ -253,13 +253,9 @@ flow parse_with(args: Array<string>, unicode: bool) -> Result<Work, string> {
     });
 }
 
-public flow harness_work_args_parse(args: Array<string>) -> Result<Work, string> {
-    return parse_with(args, false);
-}
+public flow harness_work_args_parse(args: Array<string>) -> Result<Work, string> = parse_with(args, false);
 
-public flow parse_unicode(args: Array<string>) -> Result<Work, string> {
-    return parse_with(args, true);
-}
+public flow parse_unicode(args: Array<string>) -> Result<Work, string> = parse_with(args, true);
 
 public flow application(value: Work) -> WorkRequest {
     return WorkRequest {

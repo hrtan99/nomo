@@ -18,67 +18,57 @@ import std.text.{starts_with, strip_prefix};
 agent StandardDecision = {};
 
 impl StandardDecision {
-    public flow run(self, input: Prompt) -> Decision {
-        return perform infer<Decision>(input);
-    }
+    public flow run(self, input: Prompt) -> Decision = perform infer<Decision>(input);
 }
 
 @limits([Tokens(4096), ContextTokens(65536)])
 agent WideDecision = {};
 
 impl WideDecision {
-    public flow run(self, input: Prompt) -> Decision {
-        return perform infer<Decision>(input);
-    }
+    public flow run(self, input: Prompt) -> Decision = perform infer<Decision>(input);
 }
 
 @limits([Tokens(8192), ContextTokens(3786432)])
 agent HighInputDecision = {};
 
 impl HighInputDecision {
-    public flow run(self, input: Prompt) -> Decision {
-        return perform infer<Decision>(input);
-    }
+    public flow run(self, input: Prompt) -> Decision = perform infer<Decision>(input);
 }
 
 @limits([Tokens(131072), ContextTokens(3786432)])
 agent LargeDecision = {};
 
 impl LargeDecision {
-    public flow run(self, input: Prompt) -> Decision {
-        return perform infer<Decision>(input);
-    }
+    public flow run(self, input: Prompt) -> Decision = perform infer<Decision>(input);
 }
 
 @limits([Tokens(131072), ContextTokens(6291456)])
 agent FullDecision = {};
 
 impl FullDecision {
-    public flow run(self, input: Prompt) -> Decision {
-        return perform infer<Decision>(input);
-    }
+    public flow run(self, input: Prompt) -> Decision = perform infer<Decision>(input);
 }
 
 public flow decide(mode: MainMode, prompt: Prompt) -> string {
     let value = match mode {
-        MainMode.Standard => (StandardDecision {}).run(prompt),
-        MainMode.Wide => (WideDecision {}).run(prompt),
-        MainMode.HighInput => (HighInputDecision {}).run(prompt),
-        MainMode.Large => (LargeDecision {}).run(prompt),
-        MainMode.Full => (FullDecision {}).run(prompt)
+        MainMode::Standard => (StandardDecision {}).run(prompt),
+        MainMode::Wide => (WideDecision {}).run(prompt),
+        MainMode::HighInput => (HighInputDecision {}).run(prompt),
+        MainMode::Large => (LargeDecision {}).run(prompt),
+        MainMode::Full => (FullDecision {}).run(prompt)
     };
     return render_decision(decode_decision(value));
 }
 
 flow decode_decision(raw: Decision) -> ContinuationAction ![] {
     return match raw.action {
-        "ANSWER" => ContinuationAction.Answer(raw.answer),
-        "NEXT_PAGE" => ContinuationAction.NextPage,
-        "CHECK" => ContinuationAction.Check(raw.command),
-        "EDIT" => ContinuationAction.Edit(raw.path),
-        "EDIT_CHECK" => ContinuationAction.Edit(raw.path),
-        "EDIT_MORE" => ContinuationAction.EditMore(raw.path),
-        "EDIT_MORE_CHECK" => ContinuationAction.EditMore(raw.path),
+        "ANSWER" => ContinuationAction::Answer(raw.answer),
+        "NEXT_PAGE" => ContinuationAction::NextPage,
+        "CHECK" => ContinuationAction::Check(raw.command),
+        "EDIT" => ContinuationAction::Edit(raw.path),
+        "EDIT_CHECK" => ContinuationAction::Edit(raw.path),
+        "EDIT_MORE" => ContinuationAction::EditMore(raw.path),
+        "EDIT_MORE_CHECK" => ContinuationAction::EditMore(raw.path),
         _ => abort("unknown natural work action")
     };
 }
@@ -86,16 +76,16 @@ flow decode_decision(raw: Decision) -> ContinuationAction ![] {
 // External launcher protocol: preserve its existing spellings at this boundary.
 flow render_decision(action: ContinuationAction) -> string ![] {
     return match action {
-        ContinuationAction.Answer(text) => text,
-        ContinuationAction.NextPage => "NEXT_PAGE",
-        ContinuationAction.Check(command) => "CHECK_JSON "
+        ContinuationAction::Answer(text) => text,
+        ContinuationAction::NextPage => "NEXT_PAGE",
+        ContinuationAction::Check(command) => "CHECK_JSON "
             + match encode(command, "check command conversion failed", "check command encoding failed") {
             Ok(value) => value,
             Err(error) => abort(error)
         },
-        ContinuationAction.Edit(path) => "EDIT_CHECK "
+        ContinuationAction::Edit(path) => "EDIT_CHECK "
             + path,
-        ContinuationAction.EditMore(path) => "EDIT_MORE_CHECK " + path
+        ContinuationAction::EditMore(path) => "EDIT_MORE_CHECK " + path
     };
 }
 
@@ -212,7 +202,7 @@ impl Input {
                 ("current", self.current.wire()),
                 ("work", json_value(self.work.map(item => wire_work_fact(item)))),
                 ("followup", json_value(self.followup.map(item => wire_work_fact(item)))),
-                ("additional", JsonValue.Array(self.additional.iter().map(item => wire_work_fact(item)).collect()))
+                ("additional", JsonValue::Array(self.additional.iter().map(item => wire_work_fact(item)).collect()))
             ]
         );
     }
@@ -255,7 +245,7 @@ impl FollowupReadInput {
                 ("current", self.current.wire()),
                 ("work", wire_work_fact(self.work)),
                 ("followup", wire_work_fact(self.followup)),
-                ("additional", JsonValue.Array(self.additional.iter().map(item => wire_work_fact(item)).collect()))
+                ("additional", JsonValue::Array(self.additional.iter().map(item => wire_work_fact(item)).collect()))
             ]
         );
     }

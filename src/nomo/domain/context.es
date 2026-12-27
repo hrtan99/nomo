@@ -32,16 +32,16 @@ flow encoded_measure(json: JsonValue, maximum_bytes: usize) -> Result<Measuremen
     let encoded = match stringify(json) {
         Ok(text) => text,
         Err(_) => {
-            return Err(Refusal.Encoding);
+            return Err(Refusal::Encoding);
         },
     };
     // Preserve scalar admission, then measure exact UTF-8 bytes without an encoded copy.
     if char_count(encoded) > maximum_bytes {
-        return Err(Refusal.TooLarge);
+        return Err(Refusal::TooLarge);
     }
     let size = len(encoded);
     if size > maximum_bytes {
-        return Err(Refusal.TooLarge);
+        return Err(Refusal::TooLarge);
     }
     return Ok(Measurement {
         encoded,
@@ -54,17 +54,17 @@ flow encoded_measure(json: JsonValue, maximum_bytes: usize) -> Result<Measuremen
 // confirmation and the existing stage budget/admission guards remain required.
 public flow measure_context(context: Context, maximum_bytes: usize) -> Result<Measurement, Refusal> {
     if maximum_bytes > context_bytes() {
-        return Err(Refusal.InvalidLimit);
+        return Err(Refusal::InvalidLimit);
     }
     if bounded_context_error(context) != "" {
-        return Err(Refusal.InvalidContext);
+        return Err(Refusal::InvalidContext);
     }
-    let message = Message.new(context);
+    let message = Message::new(context);
     let conversion: Option<Message<JsonValue>> = message.cast<JsonValue>();
     let json = match conversion {
-        Some(converted) => converted.body,
+        Some(converted) => converted.content,
         None() => {
-            return Err(Refusal.Encoding);
+            return Err(Refusal::Encoding);
         },
     };
     return encoded_measure(json, maximum_bytes);
@@ -74,17 +74,17 @@ public flow measure_context(context: Context, maximum_bytes: usize) -> Result<Me
 // estimate of encoded size or Provider tokens; escaping/UTF-8 are measured below.
 public flow measure_text(text: string, maximum_bytes: usize) -> Result<Measurement, Refusal> {
     if maximum_bytes > context_bytes() {
-        return Err(Refusal.InvalidLimit);
+        return Err(Refusal::InvalidLimit);
     }
     if char_count(text) > message_bytes() {
-        return Err(Refusal.InvalidText);
+        return Err(Refusal::InvalidText);
     }
-    let message = Message.new(text);
+    let message = Message::new(text);
     let conversion: Option<Message<JsonValue>> = message.cast<JsonValue>();
     let json = match conversion {
-        Some(converted) => converted.body,
+        Some(converted) => converted.content,
         None() => {
-            return Err(Refusal.Encoding);
+            return Err(Refusal::Encoding);
         },
     };
     return encoded_measure(json, maximum_bytes);
@@ -151,22 +151,22 @@ public type Selection = {
 
 flow optional(policy: EventPolicy) -> bool {
     return match policy {
-        EventPolicy.Optional => true,
-        EventPolicy.Task => false,
-        EventPolicy.ConfirmedParent => false,
-        EventPolicy.ToolOutcome => false,
-        EventPolicy.EditOriginal => false,
-        EventPolicy.EditBinding => false,
-        EventPolicy.ConfirmedOutcome => false,
-        EventPolicy.Required => false,
+        EventPolicy::Optional => true,
+        EventPolicy::Task => false,
+        EventPolicy::ConfirmedParent => false,
+        EventPolicy::ToolOutcome => false,
+        EventPolicy::EditOriginal => false,
+        EventPolicy::EditBinding => false,
+        EventPolicy::ConfirmedOutcome => false,
+        EventPolicy::Required => false,
     };
 }
 
 flow protected(event: TraceEvent) -> bool {
-    return event.role == TraceRole.Tool || (event.role == TraceRole.User && (
-        event.kind == TraceKind.Context
-            || event.kind == TraceKind.Input
-    )) || (event.role == TraceRole.Assistant && event.kind == TraceKind.Final);
+    return event.role == TraceRole::Tool || (event.role == TraceRole::User && (
+        event.kind == TraceKind::Context
+            || event.kind == TraceKind::Input
+    )) || (event.role == TraceRole::Assistant && event.kind == TraceKind::Final);
 }
 
 // Reproject from the original history so optional trials cannot reorder events.
@@ -188,11 +188,11 @@ flow selection_project(context: Context, indices: Set<usize>) -> Context {
 
 flow failure(error: Refusal) -> SelectionRefusal {
     return match error {
-        Refusal.InvalidLimit => SelectionRefusal.InvalidLimit,
-        Refusal.InvalidContext => SelectionRefusal.InvalidContext,
-        Refusal.InvalidText => SelectionRefusal.InvalidContext,
-        Refusal.Encoding => SelectionRefusal.Encoding,
-        Refusal.TooLarge => SelectionRefusal.RequiredTooLarge,
+        Refusal::InvalidLimit => SelectionRefusal::InvalidLimit,
+        Refusal::InvalidContext => SelectionRefusal::InvalidContext,
+        Refusal::InvalidText => SelectionRefusal::InvalidContext,
+        Refusal::Encoding => SelectionRefusal::Encoding,
+        Refusal::TooLarge => SelectionRefusal::RequiredTooLarge,
     };
 }
 
@@ -203,25 +203,25 @@ public flow select(context: Context, policies: Array<EventPolicy>, maximum_bytes
     SelectionRefusal
 > {
     if maximum_bytes > context_bytes() {
-        return Err(SelectionRefusal.InvalidLimit);
+        return Err(SelectionRefusal::InvalidLimit);
     }
     if context.history.len() == 0 || context.history.len() > 32 || policies.len() != context.history.len() {
-        return Err(SelectionRefusal.InvalidPolicy);
+        return Err(SelectionRefusal::InvalidPolicy);
     }
     if bounded_context_error(context) != "" {
-        return Err(SelectionRefusal.InvalidContext);
+        return Err(SelectionRefusal::InvalidContext);
     }
-    var indices: Set<usize> = Set.new();
+    var indices: Set<usize> = Set::new();
     var task = false;
     var index: usize = 0;
     @limits([Iterations(32)]) for event in context.history {
         let policy = policies[index];
-        if policy == EventPolicy.Task {
+        if policy == EventPolicy::Task {
             task = true;
         }
         if optional(policy) {
             if protected(event) {
-                return Err(SelectionRefusal.InvalidPolicy);
+                return Err(SelectionRefusal::InvalidPolicy);
             }
         } else {
             indices = indices.insert(index);
@@ -229,7 +229,7 @@ public flow select(context: Context, policies: Array<EventPolicy>, maximum_bytes
         index = index + 1;
     }
     if !task {
-        return Err(SelectionRefusal.InvalidPolicy);
+        return Err(SelectionRefusal::InvalidPolicy);
     }
     var measurement = match measure_context(selection_project(context, indices), maximum_bytes) {
         Ok(value) => value,
@@ -247,18 +247,18 @@ public flow select(context: Context, policies: Array<EventPolicy>, maximum_bytes
                     measurement = value;
                 },
                 Err(error) => match error {
-                    Refusal.TooLarge => (),
-                    Refusal.InvalidLimit => {
-                        return Err(SelectionRefusal.InvalidLimit);
+                    Refusal::TooLarge => (),
+                    Refusal::InvalidLimit => {
+                        return Err(SelectionRefusal::InvalidLimit);
                     },
-                    Refusal.InvalidContext => {
-                        return Err(SelectionRefusal.InvalidContext);
+                    Refusal::InvalidContext => {
+                        return Err(SelectionRefusal::InvalidContext);
                     },
-                    Refusal.InvalidText => {
-                        return Err(SelectionRefusal.InvalidContext);
+                    Refusal::InvalidText => {
+                        return Err(SelectionRefusal::InvalidContext);
                     },
-                    Refusal.Encoding => {
-                        return Err(SelectionRefusal.Encoding);
+                    Refusal::Encoding => {
+                        return Err(SelectionRefusal::Encoding);
                     },
                 },
             }

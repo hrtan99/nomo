@@ -1,5 +1,7 @@
 module nomo.application.conversation.interactive;
 
+import std.host.sandbox.DefaultCommandSandbox;
+import std.memory.{MemoryConflict, StorageError};
 import nomo.domain.archives.{CopyKind, CopyPhase};
 import nomo.application.conversation.ports.{
     ConversationCatalog,
@@ -44,25 +46,25 @@ public enum State {
 
 public flow fresh(continuing: bool) -> State {
     return if continuing {
-        State.Second
+        State::Second
     } else {
-        State.First
+        State::First
     };
 }
 
 public flow turn(state: State) -> i32 {
     return match state {
-        State.First => 1,
-        State.Second => 2,
-        State.Stopped(last) => last
+        State::First => 1,
+        State::Second => 2,
+        State::Stopped(last) => last
     };
 }
 
 public flow work_error(state: State) -> string {
     return match state {
-        State.First => "",
-        State.Second => "",
-        State.Stopped(_) => "terminal session stopped; no retry or third turn",
+        State::First => "",
+        State::Second => "",
+        State::Stopped(_) => "terminal session stopped; no retry or third turn",
     };
 }
 
@@ -70,71 +72,71 @@ public flow work_error(state: State) -> string {
 // Help/show/EOF never call this transition; --once always ends the invocation.
 public flow after_turn(state: State, confirmed: bool, once: bool) -> Result<State, string> {
     return match state {
-        State.First => Ok(if confirmed && !once {
-            State.Second
+        State::First => Ok(if confirmed && !once {
+            State::Second
         } else {
-            State.Stopped(1)
+            State::Stopped(1)
         }),
-        State.Second => Ok(State.Stopped(2)),
-        State.Stopped(_) => Err("terminal session stopped; no retry or third turn"),
+        State::Second => Ok(State::Stopped(2)),
+        State::Stopped(_) => Err("terminal session stopped; no retry or third turn"),
     };
 }
 
 flow show_git(session: string, request: GitRequest) -> unit {
     let output = handle git_execute(request) with {
-        SessionContext.current() => session;
+        SessionContext::current() => session;
     };
-    perform ApplicationEvents.show(ApplicationEvent.Git(output));
+    perform ApplicationEvents::show(ApplicationEvent::Git(output));
 }
 
 flow process_command(session: string, request: ProcessRequest) -> unit {
     handle match request {
-        ProcessRequest.Jobs => {
-            for value in perform ProcessOperations.list(session) {
-                perform ApplicationEvents.show(ApplicationEvent.ProcessJob(value));
+        ProcessRequest::Jobs => {
+            for value in perform ProcessOperations::list(session) {
+                perform ApplicationEvents::show(ApplicationEvent::ProcessJob(value));
             }
-            for value in perform ProcessOperations.archived_jobs(session) {
-                perform ApplicationEvents.show(ApplicationEvent.ArchivedProcessJob(value));
+            for value in perform ProcessOperations::archived_jobs(session) {
+                perform ApplicationEvents::show(ApplicationEvent::ArchivedProcessJob(value));
             }
         }
-        ProcessRequest.Exec(argv) => perform ApplicationEvents.show(
-            ApplicationEvent.CommandResult(commands_requests_execute(argv.program, argv.arguments))
+        ProcessRequest::Exec(argv) => perform ApplicationEvents::show(
+            ApplicationEvent::CommandResult(commands_requests_execute(argv.program, argv.arguments))
         ),
-        ProcessRequest.Spawn(argv) => perform ApplicationEvents.show(
-            ApplicationEvent.ProcessJob(perform ProcessOperations.start(session, argv.program, argv.arguments))
+        ProcessRequest::Spawn(argv) => perform ApplicationEvents::show(
+            ApplicationEvent::ProcessJob(perform ProcessOperations::start(session, argv.program, argv.arguments))
         ),
-        ProcessRequest.Poll(job, bytes) => perform ApplicationEvents.show(
-            ApplicationEvent.JobRead(perform ProcessOperations.read(session, job, bytes))
+        ProcessRequest::Poll(job, bytes) => perform ApplicationEvents::show(
+            ApplicationEvent::JobRead(perform ProcessOperations::read(session, job, bytes))
         ),
-        ProcessRequest.Send(job, input) => perform ApplicationEvents.show(
-            ApplicationEvent.JobInput(perform ProcessOperations.write(session, job, input))
+        ProcessRequest::Send(job, input) => perform ApplicationEvents::show(
+            ApplicationEvent::JobInput(perform ProcessOperations::write(session, job, input))
         ),
-        ProcessRequest.CloseInput(job) => perform ApplicationEvents.show(
-            ApplicationEvent.JobInput(perform ProcessOperations.close_input(session, job))
+        ProcessRequest::CloseInput(job) => perform ApplicationEvents::show(
+            ApplicationEvent::JobInput(perform ProcessOperations::close_input(session, job))
         ),
-        ProcessRequest.Stop(job) => perform ApplicationEvents.show(
-            ApplicationEvent.JobRead(perform ProcessOperations.stop(session, job))
+        ProcessRequest::Stop(job) => perform ApplicationEvents::show(
+            ApplicationEvent::JobRead(perform ProcessOperations::stop(session, job))
         ),
-        ProcessRequest.Output(job) => perform ApplicationEvents.show(
-            ApplicationEvent.JobOutput(perform ProcessOperations.output(session, job))
+        ProcessRequest::Output(job) => perform ApplicationEvents::show(
+            ApplicationEvent::JobOutput(perform ProcessOperations::output(session, job))
         ),
-        ProcessRequest.ArchivedOutput(job, part) => perform ApplicationEvents.show(
-            ApplicationEvent.ArchivedOutput(perform ProcessOperations.archived_output(session, job, part))
+        ProcessRequest::ArchivedOutput(job, part) => perform ApplicationEvents::show(
+            ApplicationEvent::ArchivedOutput(perform ProcessOperations::archived_output(session, job, part))
         ),
     } with {
-        SessionContext.current() => session;
+        SessionContext::current() => session;
     };
 }
 
 flow generation_supported<W ~ ConversationWriter>(writer: W, session: string, settings: Settings) -> bool {
     return supported(writer, session, -1, settings) with {
-        ConversationOutput.write(line) => perform ApplicationEvents.show(ApplicationEvent.Message(line));
+        ConversationOutput::write(line) => perform ApplicationEvents::show(ApplicationEvent::Message(line));
     };
 }
 
 flow ready_for_turn<A ~ AttemptRepository>(attempts: A, session: string) -> bool {
     return ready(attempts, session) with {
-        ConversationOutput.write(line) => perform ApplicationEvents.show(ApplicationEvent.Message(line));
+        ConversationOutput::write(line) => perform ApplicationEvents::show(ApplicationEvent::Message(line));
     };
 }
 
@@ -151,27 +153,27 @@ flow navigation_command<C ~ ConversationService>(
         "glob" => find_files(".", argument, 0),
         _ => search_project(".", argument, true)
     } with {
-        SessionContext.current() => session;
-        SettingsContext.current() => settings;
+        SessionContext::current() => session;
+        SettingsContext::current() => settings;
     };
-    perform ApplicationEvents.show(ApplicationEvent.Discovery(result));
+    perform ApplicationEvents::show(ApplicationEvent::Discovery(result));
 }
 
 flow show<A ~ AttemptRepository>(attempts: A, value: SavedSession) -> unit {
-    perform ApplicationEvents.show(ApplicationEvent.SessionHeader(value));
-    match perform TransferOperations.status(value.id) {
+    perform ApplicationEvents::show(ApplicationEvent::SessionHeader(value));
+    match perform TransferOperations::status(value.id) {
         Some(job) => {
-            if job.phase != CopyPhase.Ready {
-                perform ApplicationEvents.show(ApplicationEvent.CopyState(job));
+            if job.phase != CopyPhase::Ready {
+                perform ApplicationEvents::show(ApplicationEvent::CopyState(job));
             }
         },
         None() => (),
     }
     if value.pending != "" {
-        perform ApplicationEvents.show(ApplicationEvent.Pending(value.pending));
+        perform ApplicationEvents::show(ApplicationEvent::Pending(value.pending));
     }
     for attempt in attempts.list(value.id, true) {
-        perform ApplicationEvents.show(ApplicationEvent.UnresolvedAttempt(attempt));
+        perform ApplicationEvents::show(ApplicationEvent::UnresolvedAttempt(attempt));
     }
 }
 
@@ -182,34 +184,34 @@ flow show_history<R ~ ConversationReader>(archive: R, session: string, query: st
     @limits([Iterations(2147483647)]) while index < selected.next_event && (count < 0 || shown < count) {
         let item = archive.message(session, index);
         if query == "" || contains(item.text, query) || contains(item.name, query) {
-            perform ApplicationEvents.show(ApplicationEvent.History(item));
+            perform ApplicationEvents::show(ApplicationEvent::History(item));
             shown = shown + 1;
         }
         index = index + 1;
     }
     if index < selected.next_event {
-        perform ApplicationEvents.show(ApplicationEvent.MoreHistory(index));
+        perform ApplicationEvents::show(ApplicationEvent::MoreHistory(index));
     }
 }
 
 flow edit_command(session: string, operation: string, id: string) -> unit {
     handle if operation == "read" {
-        perform ApplicationEvents.show(ApplicationEvent.File(perform WorkspaceObservations.read(session, id)));
+        perform ApplicationEvents::show(ApplicationEvent::File(perform WorkspaceObservations::read(session, id)));
     }
     else if operation == "list" {
-        for item in perform ChangeOperations.list(session) {
-            perform ApplicationEvents.show(ApplicationEvent.Edit(item));
+        for item in perform ChangeOperations::list(session) {
+            perform ApplicationEvents::show(ApplicationEvent::Edit(item));
         }
     }
     else {
         let result = match operation {
-            "undo" => perform ChangeOperations.undo(session, id),
-            "reconcile" => perform ChangeOperations.reconcile(session, id),
-            _ => perform ChangeOperations.rollback(session, id)
+            "undo" => perform ChangeOperations::undo(session, id),
+            "reconcile" => perform ChangeOperations::reconcile(session, id),
+            _ => perform ChangeOperations::rollback(session, id)
         };
-        perform ApplicationEvents.show(ApplicationEvent.EditResult(result));
+        perform ApplicationEvents::show(ApplicationEvent::EditResult(result));
     } with {
-        SessionContext.current() => session;
+        SessionContext::current() => session;
     };
 }
 
@@ -243,27 +245,26 @@ impl Application<
         WorkspaceObservations,
         ChangeOperations,
         ProcessOperations,
-        TerminalOperations.start,
-        TerminalOperations.read,
-        TerminalOperations.write,
-        TerminalOperations.resize,
-        TerminalOperations.stop,
-        TerminalOperations.list,
+        TerminalOperations::start,
+        TerminalOperations::read,
+        TerminalOperations::write,
+        TerminalOperations::resize,
+        TerminalOperations::stop,
+        TerminalOperations::list,
         TransferOperations,
         ProjectOperations,
         Memory,
         Console,
-        Command.run<DefaultCommandSandbox>,
-        Command.start<DefaultCommandSandbox>,
-        Command.reconnect<DefaultCommandSandbox>,
-        Command.read<DefaultCommandSandbox>,
-        Command.write<DefaultCommandSandbox>,
-        Command.stop<DefaultCommandSandbox>,
-        Fs.read<ProjectRoot>,
-        Fs.list<ProjectRoot>,
-        Fs.stat<ProjectRoot>,
-        Fs.atomic_replace<ProjectRoot>,
-        Fs.atomic_replace<LaunchRoot>,
+        Command::run<DefaultCommandSandbox>,
+        Command::start<DefaultCommandSandbox>,
+        Command::read<DefaultCommandSandbox>,
+        Command::write<DefaultCommandSandbox>,
+        Command::stop<DefaultCommandSandbox>,
+        Fs::read<ProjectRoot>,
+        Fs::list<ProjectRoot>,
+        Fs::stat<ProjectRoot>,
+        Fs::atomic_replace<ProjectRoot>,
+        Fs::atomic_replace<LaunchRoot>,
         Error<StorageError>,
         Error<MemoryConflict>,
         Error<IOError>,
@@ -275,16 +276,16 @@ impl Application<
         let history = self.history;
         let attempts = self.attempts;
         let picker = self.picker;
-        if mode == EntryMode.Workbench {
+        if mode == EntryMode::Workbench {
             match (options.selection, options.once) {
-                (SessionSelection.Exact(id), Some(text)) => {
+                (SessionSelection::Exact(id), Some(text)) => {
                     if history.load(id).workspace != options.workspace { return 4; }
                     return if self.conversation.ask(id, text, options.check) { 0 } else { 4 };
                 },
                 _ => (),
             }
         }
-        if mode == EntryMode.Attach {
+        if mode == EntryMode::Attach {
             match options.once {
                 Some(_) => abort("one-shot requests use a separate native invocation"),
                 None() => (),
@@ -295,12 +296,12 @@ impl Application<
             }
         }
         if options.projects {
-            perform ProjectOperations.show();
+            perform ProjectOperations::show();
             return 0;
         }
         match options.open_project {
             Some(pathname) => {
-                perform ProjectOperations.open(
+                perform ProjectOperations::open(
                     pathname,
                     options.workspace,
                     forwarded(options, options.selection)
@@ -316,16 +317,16 @@ impl Application<
                 history.sessions(options.workspace)
             };
             for item in items {
-                perform ApplicationEvents.show(ApplicationEvent.Project(item.workspace));
+                perform ApplicationEvents::show(ApplicationEvent::Project(item.workspace));
                 show(attempts, item);
             }
             return 0;
         }
-        let resume_from = if mode == EntryMode.Workbench { control.workbench_cursor() } else { None() };
+        let resume_from = if mode == EntryMode::Workbench { control.workbench_cursor() } else { None() };
         var selected = match resume_from {
             Some((session, _)) => history.load(session),
             None() => match options.import_path {
-                Some(pathname) => perform TransferOperations.load(options.workspace, pathname),
+                Some(pathname) => perform TransferOperations::load(options.workspace, pathname),
                 None() => match select(
                     history,
                     history,
@@ -344,15 +345,15 @@ impl Application<
         };
         if resume_from == None() {
             if selected.workspace != options.workspace && !options.status && !options.history {
-                perform ProjectOperations.launch(
+                perform ProjectOperations::launch(
                     LaunchRequest {
                         workspace = selected.workspace,
-                        arguments = forwarded(options, SessionSelection.Exact(selected.id))
+                        arguments = forwarded(options, SessionSelection::Exact(selected.id))
                     }
                 );
                 return 0;
             }
-            perform ProjectOperations.remember(selected.workspace);
+            perform ProjectOperations::remember(selected.workspace);
             match options.title {
                 Some(title) => {
                     history.rename(selected.id, title);
@@ -361,7 +362,7 @@ impl Application<
                 None() => (),
             }
             if options.status {
-                perform ApplicationEvents.show(ApplicationEvent.Status(selected));
+                perform ApplicationEvents::show(ApplicationEvent::Status(selected));
                 return 0;
             }
             if options.history {
@@ -370,19 +371,19 @@ impl Application<
             }
             match options.export_path {
                 Some(pathname) => {
-                    perform TransferOperations.save(selected.id, pathname);
+                    perform TransferOperations::save(selected.id, pathname);
                     return 0;
                 }
                 None() => (),
             }
             show(attempts, selected);
-            if mode == EntryMode.Attach {
-                perform ApplicationEvents.show(ApplicationEvent.Message("[SESSION] The next terminal command uses this conversation. Any in-flight operation keeps its original session; no terminal input or approval answer is injected."));
+            if mode == EntryMode::Attach {
+                perform ApplicationEvents::show(ApplicationEvent::Message("[SESSION] The next terminal command uses this conversation. Any in-flight operation keeps its original session; no terminal input or approval answer is injected."));
                 return 0;
             }
-            for job in perform TransferOperations.copies(options.workspace) {
-                if job.phase == CopyPhase.Staging || job.phase == CopyPhase.Copying {
-                    perform ApplicationEvents.show(ApplicationEvent.UnfinishedCopy(job));
+            for job in perform TransferOperations::copies(options.workspace) {
+                if job.phase == CopyPhase::Staging || job.phase == CopyPhase::Copying {
+                    perform ApplicationEvents::show(ApplicationEvent::UnfinishedCopy(job));
                 }
             }
             match options.once {
@@ -395,7 +396,7 @@ impl Application<
                 }
                 None() => (),
             }
-            perform ApplicationEvents.show(ApplicationEvent.Welcome);
+            perform ApplicationEvents::show(ApplicationEvent::Welcome);
         }
         var displayed = selected.id;
         var cursor: i64 = 0;
@@ -405,11 +406,11 @@ impl Application<
             None() => { displayed = ""; },
         }
         @limits([Iterations(2147483647)]) while true {
-            if mode == EntryMode.Workbench && publish_frame {
+            if mode == EntryMode::Workbench && publish_frame {
                 let current = history.load(selected.id);
                 let reset = displayed != current.id;
                 let first = if reset { 0 } else { cursor };
-                let projects = perform ProjectOperations.recent();
+                let projects = perform ProjectOperations::recent();
                 let frame = std.task.run((scheduler: std.task.scheduler.SchedulerHandle) => {
                     let transcript = std.task.start(() => history.transcript(current.id, first, current.next_event,
                         if reset { Some(2) } else { None() }));
@@ -429,10 +430,10 @@ impl Application<
                     frame.messages.iter().last().map(item => std.text.parse_i64(item.message.id).unwrap() + 1).unwrap_or(cursor)
                 };
                 control.displayed(current.id, cursor);
-                perform ApplicationEvents.show(ApplicationEvent.Workbench(frame));
+                perform ApplicationEvents::show(ApplicationEvent::Workbench(frame));
             }
             publish_frame = true;
-            let request = match perform ApplicationRequests.next() {
+            let request = match perform ApplicationRequests::next() {
                 Some(value) => value,
                 None() => {
                     return 0;
@@ -440,7 +441,7 @@ impl Application<
             };
             // CLI attachments may change the selection between commands. Each
             // workbench worker owns its session even when another gains focus.
-            if mode != EntryMode.Workbench {
+            if mode != EntryMode::Workbench {
                 match history.selected(options.workspace) {
                     Some(id) => {
                         if id != selected.id {
@@ -451,86 +452,105 @@ impl Application<
                     None() => (),
                 }
             }
+            // Slash commands can reach a process without starting a model turn.
+            let needs_policy = match request {
+                commands_Command::Read(_) => true,
+                commands_Command::Git(_) => true,
+                commands_Command::Process(_) => true,
+                commands_Command::Terminal(_) => true,
+                commands_Command::Undo(_) => true,
+                commands_Command::Rollback(_) => true,
+                commands_Command::Recover(_) => true,
+                commands_Command::Permissions(_) => true,
+                _ => false,
+            };
+            if needs_policy { self.conversation.settings(selected.id, options.check); }
             match request {
-                commands_Command.Empty => (),
-                commands_Command.Quit => {
+                commands_Command::Empty => (),
+                commands_Command::Quit => {
                     return 0;
                 }
-                commands_Command.Help => perform ApplicationEvents.show(ApplicationEvent.Help),
-                commands_Command.Projects => perform ProjectOperations.show(),
-                commands_Command.Open(value) => {
-                    if perform ProjectOperations.open(value, options.workspace, []) {
+                commands_Command::Help => perform ApplicationEvents::show(ApplicationEvent::Help),
+                commands_Command::Projects => perform ProjectOperations::show(),
+                commands_Command::Open(value) => {
+                    if perform ProjectOperations::open(value, options.workspace, []) {
                         return 0;
                     }
                 }
-                commands_Command.Git(value) => show_git(selected.id, value),
-                commands_Command.Process(value) => process_command(selected.id, value),
-                commands_Command.Terminal(value) => terminal_command(selected.id, value),
-                commands_Command.Tree(value) => navigation_command(
+                commands_Command::Git(value) => show_git(selected.id, value),
+                commands_Command::Process(value) => process_command(selected.id, value),
+                commands_Command::Terminal(value) => terminal_command(selected.id, value),
+                commands_Command::Tree(value) => navigation_command(
                     self.conversation,
                     selected.id,
                     "tree",
                     value,
                     options.check
                 ),
-                commands_Command.Glob(value) => navigation_command(
+                commands_Command::Glob(value) => navigation_command(
                     self.conversation,
                     selected.id,
                     "glob",
                     value,
                     options.check
                 ),
-                commands_Command.Search(value) => navigation_command(
+                commands_Command::Search(value) => navigation_command(
                     self.conversation,
                     selected.id,
                     "search",
                     value,
                     options.check
                 ),
-                commands_Command.History(query, first, count) => show_history(
+                commands_Command::History(query, first, count) => show_history(
                     history,
                     selected.id,
                     query,
                     first,
                     count
                 ),
-                commands_Command.Fork(index) => {
+                commands_Command::Fork(index) => {
                     let through = match index {
                         Some(value) => value,
                         None() => history.load(selected.id).next_event - 1
                     };
-                    selected = perform TransferOperations.fork(selected.id, through);
+                    selected = perform TransferOperations::fork(selected.id, through);
                     show(attempts, selected);
                 }
-                commands_Command.Read(value) => edit_command(selected.id, "read", value),
-                commands_Command.Edits => edit_command(selected.id, "list", ""),
-                commands_Command.Undo(value) => edit_command(selected.id, "undo", value),
-                commands_Command.Rollback(value) => edit_command(selected.id, "rollback", value),
-                commands_Command.Recover(value) => edit_command(selected.id, "reconcile", value),
-                commands_Command.Sessions(all) => {
+                commands_Command::Read(value) => {
+                    if perform CommandOperations::review("read_file", "Read " + value) {
+                        edit_command(selected.id, "read", value);
+                    } else {
+                        perform ApplicationEvents::show(ApplicationEvent::Message("Read not authorized. See /permissions."));
+                    }
+                },
+                commands_Command::Edits => edit_command(selected.id, "list", ""),
+                commands_Command::Undo(value) => edit_command(selected.id, "undo", value),
+                commands_Command::Rollback(value) => edit_command(selected.id, "rollback", value),
+                commands_Command::Recover(value) => edit_command(selected.id, "reconcile", value),
+                commands_Command::Sessions(all) => {
                     let items = if all {
                         history.all_sessions()
                     } else {
                         history.sessions(options.workspace)
                     };
                     for item in items {
-                        perform ApplicationEvents.show(ApplicationEvent.Project(item.workspace));
+                        perform ApplicationEvents::show(ApplicationEvent::Project(item.workspace));
                         show(attempts, item);
                     }
                 }
-                commands_Command.New(title) => {
+                commands_Command::New(title) => {
                     selected = history.create(options.workspace, title);
                     show(attempts, selected);
                 }
-                commands_Command.Resume(id) => {
+                commands_Command::Resume(id) => {
                     let selection = match id {
-                        Some(value) => SessionSelection.Exact(value),
-                        None() => SessionSelection.Choose
+                        Some(value) => SessionSelection::Exact(value),
+                        None() => SessionSelection::Choose
                     };
                     match select(history, history, picker, options.workspace, selection, true, true) {
                         Some(value) => {
                             if value.workspace != options.workspace {
-                                perform ProjectOperations.launch(
+                                perform ProjectOperations::launch(
                                     LaunchRequest {
                                         workspace = value.workspace,
                                         arguments = ["--id", value.id]
@@ -545,81 +565,90 @@ impl Application<
                         None() => (),
                     }
                 }
-                commands_Command.Rename(title) => {
+                commands_Command::Rename(title) => {
                     history.rename(selected.id, title);
                     selected = history.load(selected.id);
                     show(attempts, selected);
                 }
-                commands_Command.Export(pathname) => perform TransferOperations.save(selected.id, pathname),
-                commands_Command.Import(pathname) => {
-                    selected = perform TransferOperations.load(options.workspace, pathname);
+                commands_Command::Export(pathname) => perform TransferOperations::save(selected.id, pathname),
+                commands_Command::Import(pathname) => {
+                    selected = perform TransferOperations::load(options.workspace, pathname);
                     show(attempts, selected);
                 }
-                commands_Command.Copies => {
-                    for job in perform TransferOperations.copies(options.workspace) {
-                        perform ApplicationEvents.show(ApplicationEvent.Copy(job));
+                commands_Command::Copies => {
+                    for job in perform TransferOperations::copies(options.workspace) {
+                        perform ApplicationEvents::show(ApplicationEvent::Copy(job));
                     }
                 }
-                commands_Command.ResumeCopy(id) => {
-                    let job = perform TransferOperations.job(id);
-                    selected = if job.kind == CopyKind.Fork {
-                        perform TransferOperations.resume_fork(options.workspace, job.id)
+                commands_Command::ResumeCopy(id) => {
+                    let job = perform TransferOperations::job(id);
+                    selected = if job.kind == CopyKind::Fork {
+                        perform TransferOperations::resume_fork(options.workspace, job.id)
                     } else {
-                        perform TransferOperations.resume_import(options.workspace, job.id)
+                        perform TransferOperations::resume_import(options.workspace, job.id)
                     };
                     show(attempts, selected);
                 }
-                commands_Command.DiscardCopy(id) => {
-                    perform TransferOperations.discard(options.workspace, id);
-                    perform ApplicationEvents.show(ApplicationEvent.Message("[COPY   ] Unfinished copy discarded; original and retained copied records are preserved."));
+                commands_Command::DiscardCopy(id) => {
+                    perform TransferOperations::discard(options.workspace, id);
+                    perform ApplicationEvents::show(ApplicationEvent::Message("[COPY   ] Unfinished copy discarded; original and retained copied records are preserved."));
                 }
-                commands_Command.Runs => {
+                commands_Command::Runs => {
                     for attempt in attempts.list(selected.id, false) {
-                        perform ApplicationEvents.show(ApplicationEvent.Run(attempt, report_phase(history, attempt)));
+                        perform ApplicationEvents::show(ApplicationEvent::Run(attempt, report_phase(history, attempt)));
                     }
                 }
-                commands_Command.ResolveRun(id, note) => {
+                commands_Command::ResolveRun(id, note) => {
                     let result = resolve(attempts, history, history, history, selected.id, id, note);
-                    perform ApplicationEvents.show(ApplicationEvent.Resolved(result, report_phase(history, result)));
+                    perform ApplicationEvents::show(ApplicationEvent::Resolved(result, report_phase(history, result)));
                 }
-                commands_Command.Compact => {
+                commands_Command::Compact => {
                     if ready_for_turn(attempts, selected.id) {
                         let settings = self.conversation.settings(selected.id, options.check);
                         if generation_supported(history, selected.id, settings) && self.conversation.compact(selected.id, settings) {
-                            perform ApplicationEvents.show(ApplicationEvent.Message("[CONTEXT] Summary saved; full original events retained."));
+                            perform ApplicationEvents::show(ApplicationEvent::Message("[CONTEXT] Summary saved; full original events retained."));
                         }
                     }
                 },
-                commands_Command.Config => {
+                commands_Command::Permissions(value) => {
+                    let message = perform CommandOperations::permissions(value);
+                    perform ApplicationEvents::show(ApplicationEvent::Message(message));
+                },
+                commands_Command::Config => {
                     let value = status(self.conversation.settings(selected.id, options.check));
-                    perform ApplicationEvents.show(ApplicationEvent.Config(value));
-                    perform ApplicationEvents.show(ApplicationEvent.Message("[CONFIG ] Context policy uses text estimates. Runtime token ceilings are static; command_timeout needs retained native jobs and is not active."));
+                    perform ApplicationEvents::show(ApplicationEvent::Config(value));
+                    perform ApplicationEvents::show(ApplicationEvent::Message("[CONFIG ] Context policy uses text estimates. Runtime token ceilings are static; command_timeout needs retained native jobs and is not active."));
                 }
-                commands_Command.Check => {
+                commands_Command::Check => {
                     let settings = self.conversation.settings(selected.id, options.check);
                     let session = selected.id;
                     let value = handle checks_run() with {
-                        SessionContext.current() => session;
-                        SettingsContext.current() => settings;
+                        SessionContext::current() => session;
+                        SettingsContext::current() => settings;
                     };
-                    perform ApplicationEvents.show(ApplicationEvent.Check(value));
+                    perform ApplicationEvents::show(ApplicationEvent::Check(value));
                 }
-                commands_Command.Status => perform ApplicationEvents.show(ApplicationEvent.Status(history.load(selected.id))),
-                commands_Command.Ask(value) => {
-                    if mode == EntryMode.Workbench {
+                commands_Command::Status => perform ApplicationEvents::show(ApplicationEvent::Status(history.load(selected.id))),
+                commands_Command::Ask(value) => {
+                    if mode == EntryMode::Workbench {
                         let session = selected.id;
                         let conversation = self.conversation;
                         let check = options.check;
                         let stop = control.peers().listen(control.number());
-                        let finished = std.task.race<bool, std.runtime.time.TimeError>([
+                        let finished = handle std.task.race([
                             () => { conversation.ask(session, value, check); return true; },
                             () => {
                                 while !control.requested() { stop.wait(); }
                                 return false;
                             }
-                        ]);
+                        ]) with {
+                            Error<std.task.TaskError>::raise(_) => {
+                                perform ApplicationEvents::show(ApplicationEvent::Message("[ERROR  ] Could not schedule this turn."));
+                                finish false;
+                            };
+                        };
                         control.peers().unlisten(control.number());
-                        if !finished { perform ApplicationEvents.show(ApplicationEvent.TurnInterrupted(session)); }
+                        if !finished { perform ApplicationEvents::show(ApplicationEvent::TurnInterrupted(session)); }
                     } else {
                         self.conversation.ask(selected.id, value, options.check);
                     }
@@ -632,28 +661,28 @@ impl Application<
 
 flow terminal_command(session: string, request: TerminalRequest) -> unit {
     match request {
-        TerminalRequest.Start(argv, size) => perform ApplicationEvents.show(
-            ApplicationEvent.ManagedTerminal(
-                perform TerminalOperations.start(session, argv.program, argv.arguments, size)
+        TerminalRequest::Start(argv, size) => perform ApplicationEvents::show(
+            ApplicationEvent::ManagedTerminal(
+                perform TerminalOperations::start(session, argv.program, argv.arguments, size)
             )
         ),
-        TerminalRequest.Read(id, offset, maximum, wait_ms) => perform ApplicationEvents.show(
-            ApplicationEvent.TerminalOutputPage(
-                perform TerminalOperations.read(session, id, offset, maximum, wait_ms)
+        TerminalRequest::Read(id, offset, maximum, wait_ms) => perform ApplicationEvents::show(
+            ApplicationEvent::TerminalOutputPage(
+                perform TerminalOperations::read(session, id, offset, maximum, wait_ms)
             )
         ),
-        TerminalRequest.Write(id, text) => perform ApplicationEvents.show(
-            ApplicationEvent.ManagedTerminal(perform TerminalOperations.write(session, id, text))
+        TerminalRequest::Write(id, text) => perform ApplicationEvents::show(
+            ApplicationEvent::ManagedTerminal(perform TerminalOperations::write(session, id, text))
         ),
-        TerminalRequest.Resize(id, size) => perform ApplicationEvents.show(
-            ApplicationEvent.ManagedTerminal(perform TerminalOperations.resize(session, id, size))
+        TerminalRequest::Resize(id, size) => perform ApplicationEvents::show(
+            ApplicationEvent::ManagedTerminal(perform TerminalOperations::resize(session, id, size))
         ),
-        TerminalRequest.Stop(id) => perform ApplicationEvents.show(
-            ApplicationEvent.ManagedTerminal(perform TerminalOperations.stop(session, id))
+        TerminalRequest::Stop(id) => perform ApplicationEvents::show(
+            ApplicationEvent::ManagedTerminal(perform TerminalOperations::stop(session, id))
         ),
-        TerminalRequest.List => {
-            for value in perform TerminalOperations.list(session) {
-                perform ApplicationEvents.show(ApplicationEvent.ManagedTerminal(value));
+        TerminalRequest::List => {
+            for value in perform TerminalOperations::list(session) {
+                perform ApplicationEvents::show(ApplicationEvent::ManagedTerminal(value));
             }
         }
     }

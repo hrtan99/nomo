@@ -1,5 +1,6 @@
 module nomo.adapters.tui.runtime.ports;
 
+import std.memory.{MemoryConflict, StorageError};
 import nomo.application.conversation.ports.ApplicationEvents;
 import nomo.application.conversation.ports.ApplicationRequests;
 import std.task.Async;
@@ -31,11 +32,11 @@ public alias ApplicationTask = () -> i32 ![
     Agentic,
     Memory,
     Console,
-    Fs.read<ProjectRoot>,
-    Fs.list<ProjectRoot>,
-    Fs.stat<ProjectRoot>,
-    Fs.atomic_replace<ProjectRoot>,
-    Fs.atomic_replace<LaunchRoot>,
+    Fs::read<ProjectRoot>,
+    Fs::list<ProjectRoot>,
+    Fs::stat<ProjectRoot>,
+    Fs::atomic_replace<ProjectRoot>,
+    Fs::atomic_replace<LaunchRoot>,
     Error<StorageError>,
     Error<MemoryConflict>,
     Error<std.fs.IOError>,
@@ -55,11 +56,11 @@ public alias WorkerTask<ResultType> = (SessionStart, Mailbox) -> ResultType ![
     Agentic,
     Memory,
     Console,
-    Fs.read<ProjectRoot>,
-    Fs.list<ProjectRoot>,
-    Fs.stat<ProjectRoot>,
-    Fs.atomic_replace<ProjectRoot>,
-    Fs.atomic_replace<LaunchRoot>,
+    Fs::read<ProjectRoot>,
+    Fs::list<ProjectRoot>,
+    Fs::stat<ProjectRoot>,
+    Fs::atomic_replace<ProjectRoot>,
+    Fs::atomic_replace<LaunchRoot>,
     Error<StorageError>,
     Error<MemoryConflict>,
     Error<std.fs.IOError>,
@@ -80,11 +81,11 @@ public spec SessionWorker {
     Agentic,
     Memory,
     Console,
-    Fs.read<ProjectRoot>,
-    Fs.list<ProjectRoot>,
-    Fs.stat<ProjectRoot>,
-    Fs.atomic_replace<ProjectRoot>,
-    Fs.atomic_replace<LaunchRoot>,
+    Fs::read<ProjectRoot>,
+    Fs::list<ProjectRoot>,
+    Fs::stat<ProjectRoot>,
+    Fs::atomic_replace<ProjectRoot>,
+    Fs::atomic_replace<LaunchRoot>,
     Error<StorageError>,
     Error<MemoryConflict>,
     Error<std.fs.IOError>,
@@ -102,29 +103,29 @@ public effect SessionEndpoints {
     action lookup(id: usize) -> Mailbox;
 }
 public flow endpoint(state: nomo.adapters.tui.core.ports.Session) -> Mailbox {
-    return perform SessionEndpoints.lookup(state.endpoint);
+    return perform SessionEndpoints::lookup(state.endpoint);
 }
-public flow register_endpoint(channel: Mailbox) -> usize { return perform SessionEndpoints.register(channel); }
+public flow register_endpoint(channel: Mailbox) -> usize = perform SessionEndpoints::register(channel);
 
 public spec TerminalDriver {
-    flow open(self, held: bool) -> std.terminal.TerminalSession ![std.effects.Terminal.open, std.effects.Terminal.close, std.effects.Terminal.read_event, std.effects.Terminal.write, std.effects.Terminal.flush, Error<std.terminal.TerminalError>];
-    flow close(self, terminal: std.terminal.TerminalSession) -> unit ![std.effects.Terminal.open, std.effects.Terminal.close, std.effects.Terminal.read_event, std.effects.Terminal.write, std.effects.Terminal.flush, Error<std.terminal.TerminalError>];
-    flow release(self, terminal: std.terminal.TerminalSession) -> bool ![std.effects.Terminal.open, std.effects.Terminal.close, std.effects.Terminal.read_event, std.effects.Terminal.write, std.effects.Terminal.flush, Error<std.terminal.TerminalError>];
-    flow mouse(self, terminal: std.terminal.TerminalSession, enabled: bool) -> unit ![std.effects.Terminal.open, std.effects.Terminal.close, std.effects.Terminal.read_event, std.effects.Terminal.write, std.effects.Terminal.flush, Error<std.terminal.TerminalError>];
+    flow open(self, held: bool) -> std.terminal.TerminalSession ![std.effects.Terminal::open, std.effects.Terminal::close, std.effects.Terminal::read_event, std.effects.Terminal::write, std.effects.Terminal::flush, Error<std.terminal.TerminalError>];
+    flow close(self, terminal: std.terminal.TerminalSession) -> unit ![std.effects.Terminal::open, std.effects.Terminal::close, std.effects.Terminal::read_event, std.effects.Terminal::write, std.effects.Terminal::flush, Error<std.terminal.TerminalError>];
+    flow release(self, terminal: std.terminal.TerminalSession) -> bool ![std.effects.Terminal::open, std.effects.Terminal::close, std.effects.Terminal::read_event, std.effects.Terminal::write, std.effects.Terminal::flush, Error<std.terminal.TerminalError>];
+    flow mouse(self, terminal: std.terminal.TerminalSession, enabled: bool) -> unit ![std.effects.Terminal::open, std.effects.Terminal::close, std.effects.Terminal::read_event, std.effects.Terminal::write, std.effects.Terminal::flush, Error<std.terminal.TerminalError>];
 }
 public spec ClipboardSink {
     flow request(self, text: string) -> unit;
     flow busy(self) -> bool;
-    flow advance(self, terminal: std.terminal.TerminalSession) -> Option<string> ![std.effects.Clipboard.write_text, std.effects.Terminal.write, std.effects.Terminal.flush, Error<std.terminal.TerminalError>];
+    flow advance(self, terminal: std.terminal.TerminalSession) -> Option<string> ![std.effects.Clipboard::write_text, std.effects.Terminal::write, std.effects.Terminal::flush, Error<std.terminal.TerminalError>];
 }
 public spec DiagnosticSink { flow timing(self, stage: string, session: string, details: string = "") -> unit ![Clock, Console, Error<std.io.IOError>]; }
 
 public spec AppearanceSource {
-    flow open(self, terminal: std.terminal.TerminalSession) -> unit ![std.effects.Terminal.open, std.effects.Terminal.close, std.effects.Terminal.read_event, std.effects.Terminal.write, std.effects.Terminal.flush, Error<std.terminal.TerminalError>];
+    flow open(self, terminal: std.terminal.TerminalSession) -> unit ![std.effects.Terminal::open, std.effects.Terminal::close, std.effects.Terminal::read_event, std.effects.Terminal::write, std.effects.Terminal::flush, Error<std.terminal.TerminalError>];
     flow palette(self) -> nomo.adapters.tui.render.theme.Palette;
     flow observe(self, data: bytes) -> bool;
-    flow refresh(self, terminal: std.terminal.TerminalSession) -> unit ![std.effects.Terminal.write, std.effects.Terminal.flush, Error<std.terminal.TerminalError>];
-    flow timeout(self, terminal: std.terminal.TerminalSession) -> unit ![std.effects.Terminal.write, std.effects.Terminal.flush, Error<std.terminal.TerminalError>];
+    flow refresh(self, terminal: std.terminal.TerminalSession) -> unit ![std.effects.Terminal::write, std.effects.Terminal::flush, Error<std.terminal.TerminalError>];
+    flow timeout(self, terminal: std.terminal.TerminalSession) -> unit ![std.effects.Terminal::write, std.effects.Terminal::flush, Error<std.terminal.TerminalError>];
 }
 
 public type SessionLaunch = { workspace: string, arguments: Array<string>, check: Option<Array<string>>, trace_ui: bool };
@@ -141,11 +142,11 @@ public spec ApplicationRunner {
     Agentic,
     Memory,
     Console,
-    Fs.read<ProjectRoot>,
-    Fs.list<ProjectRoot>,
-    Fs.stat<ProjectRoot>,
-    Fs.atomic_replace<ProjectRoot>,
-    Fs.atomic_replace<LaunchRoot>,
+    Fs::read<ProjectRoot>,
+    Fs::list<ProjectRoot>,
+    Fs::stat<ProjectRoot>,
+    Fs::atomic_replace<ProjectRoot>,
+    Fs::atomic_replace<LaunchRoot>,
     Error<StorageError>,
     Error<MemoryConflict>,
     Error<std.fs.IOError>,
@@ -170,7 +171,7 @@ public spec SessionApplication {
 
 public flow wheel(kind: std.terminal.MouseKind) -> Option<i32> {
     return match kind {
-        std.terminal.MouseKind.Scroll { columns, rows } => Some(rows),
+        std.terminal.MouseKind::Scroll { columns, rows } => Some(rows),
         _ => None(),
     };
 }

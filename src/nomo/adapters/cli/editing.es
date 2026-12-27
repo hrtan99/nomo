@@ -1,11 +1,12 @@
 module nomo.adapters.cli.editing;
 
+import std.memory.StorageError;
 import nomo.domain.sessions.work.{StoredWorkPhase};
 import nomo.adapters.cli.console.{display, recorded};
 import nomo.adapters.cli.edit_input.edit_args_parse;
 import nomo.adapters.filesystem.editing.{LegacyWorkEditor, prepare};
 import nomo.adapters.storage.edits.{FirstEditJournal, edit_operation_store_available, edit_operation_store_inspect};
-import nomo.application.editing.ports.{Approval as ports_Approval, CurrentEditConsent, Preview, PreviewPresenter, WorkConfirmation, WorkOutputSink};
+import nomo.application.editing.ports.{CurrentEditConsent, Preview, PreviewPresenter, WorkConfirmation, WorkOutputSink};
 import nomo.application.editing.workflow.{confirm_using, execute_execute};
 import nomo.application.harness.work.historical_ledger_text;
 import nomo.application.resources.EditableRoot;
@@ -13,7 +14,7 @@ import nomo.domain.editing.{Binding, Confirmed, LiteralEditRecord, Prepared, Sel
 import nomo.domain.harness.work.WorkLedger;
 import nomo.domain.sessions.work.{CapturedWork, validate};
 import nomo.domain.wire.object;
-import std.effects.Fs;
+import std.effects.{Approval, Fs};
 import std.fs.IOError as fs_IOError;
 import std.io.{IOError, println, read_line};
 import std.text.{char_count, from_i32, from_usize, lowercase, trim};
@@ -32,11 +33,10 @@ impl TerminalPreview ~ PreviewPresenter {
 }
 
 impl TerminalConsent ~ CurrentEditConsent {
-    flow confirm(self, preview: Preview) -> Result<Binding, string> ![Console, ports_Approval, Error<IOError>] {
+    flow confirm(self, preview: Preview) -> Result<Binding, string> ![Console, Approval, Error<IOError>] {
         let selected = preview.binding;
-        let approved = perform ports_Approval.request(
-            "Nomo edit " + selected.id + " request="
-                + selected.request_digest
+        let approved = std.runtime.approval.approve(
+            "Nomo edit " + selected.id, selected.request_digest, std.runtime.approval.Risk::High
         );
         if !approved {
             return Err("native approval denied; no intent or File write");
@@ -57,7 +57,7 @@ impl TerminalConsent ~ CurrentEditConsent {
 impl TerminalPreview ~ WorkConfirmation {
     flow confirm(self, selector: Selector, prepared: Prepared) -> Result<Binding, string> ![
         Console,
-        ports_Approval,
+        Approval,
         Error<IndexError>,
         Error<IOError>,
         Error<BudgetExceeded>
@@ -68,7 +68,7 @@ impl TerminalPreview ~ WorkConfirmation {
 
 public flow confirm_current(selector: Selector, prepared: Prepared) -> Result<Binding, string> ![
     Console,
-    ports_Approval,
+    Approval,
     Error<IndexError>,
     Error<IOError>,
     Error<BudgetExceeded>
@@ -79,10 +79,10 @@ public flow confirm_current(selector: Selector, prepared: Prepared) -> Result<Bi
 public flow execute(selector: Selector, prepared: Prepared) -> Result<Confirmed, string> ![
     Console,
     Memory,
-    ports_Approval,
-    Fs.stat<EditableRoot>,
-    Fs.read<EditableRoot>,
-    Fs.atomic_replace<EditableRoot>,
+    Approval,
+    Fs::stat<EditableRoot>,
+    Fs::read<EditableRoot>,
+    Fs::atomic_replace<EditableRoot>,
     Error<StorageError>,
     Error<IndexError>,
     Error<IOError>,
@@ -125,10 +125,10 @@ public flow run_help(args: Array<string>) -> i32 {
 public flow run_apply(args: Array<string>) -> i32 ![
     Console,
     Memory,
-    ports_Approval,
-    Fs.stat<EditableRoot>,
-    Fs.read<EditableRoot>,
-    Fs.atomic_replace<EditableRoot>,
+    Approval,
+    Fs::stat<EditableRoot>,
+    Fs::read<EditableRoot>,
+    Fs::atomic_replace<EditableRoot>,
     Error<StorageError>,
     Error<IndexError>,
     Error<IOError>,
@@ -254,7 +254,7 @@ public flow render(row: CapturedWork) -> Result<Array<string>, string> {
     if read.files.len() == 2 {
         selected2 = read.files[1];
     }
-    let remaining = if row.phase == StoredWorkPhase.SummaryConfirmed {
+    let remaining = if row.phase == StoredWorkPhase::SummaryConfirmed {
         ["0", "0", "0", "0"]
     } else {
         ["1", "1", "2048", "65536"]

@@ -36,14 +36,12 @@ import nomo.domain.sessions.work.{
     settled_usage,
     stored_fact
 };
-import std.memory.MemoryEntry;
+import std.memory.{MemoryEntry, StorageError};
 
 public type LegacyWorkFacts = {};
 
 impl LegacyWorkFacts ~ WorkFactsReader {
-    flow snapshot(self) -> Result<Facts, string> {
-        return legacy_work_facts_read_snapshot();
-    }
+    flow snapshot(self) -> Result<Facts, string> = legacy_work_facts_read_snapshot();
 }
 
 flow legacy_work_facts_read_snapshot() -> Result<Facts, string> {
@@ -64,7 +62,7 @@ flow legacy_work_facts_read_snapshot() -> Result<Facts, string> {
             }
         },
         Some(work) => {
-            if work.phase != WorkPhase.Complete {
+            if work.phase != WorkPhase::Complete {
                 return Err("work is not complete; inspect before continuing");
             }
             let edit = match edit_operation_store_inspect(work.id, work.workspace, work.path) {
@@ -73,7 +71,7 @@ flow legacy_work_facts_read_snapshot() -> Result<Facts, string> {
                     return Err("completed edit record required");
                 }
             };
-            if edit.phase != LiteralEditPhase.Completed {
+            if edit.phase != LiteralEditPhase::Completed {
                 return Err("edit outcome unresolved");
             }
             let check = match checks_inspect() {
@@ -82,7 +80,7 @@ flow legacy_work_facts_read_snapshot() -> Result<Facts, string> {
                     return Err(error);
                 }
             };
-            var outcome = CheckSummary.NotRequested;
+            var outcome = CheckSummary::NotRequested;
             var output: Option<CheckOutput> = None();
             match check {
                 Some(value) => {
@@ -92,8 +90,8 @@ flow legacy_work_facts_read_snapshot() -> Result<Facts, string> {
                     if !value.phase.is_complete() {
                         return Err("check outcome unresolved");
                     }
-                    outcome = CheckSummary.recorded(value.phase, None());
-                    let saved = match load(CheckSlot.First, value.id, value.digest) {
+                    outcome = CheckSummary::recorded(value.phase, None());
+                    let saved = match load(CheckSlot::First, value.id, value.digest) {
                         Ok(item) => item,
                         Err(error) => {
                             return Err(error);
@@ -116,7 +114,7 @@ flow legacy_work_facts_read_snapshot() -> Result<Facts, string> {
                 None() => (),
             }
             work_facts = Some(
-                stored_fact(work.id, work.summary, SummarySource.Unknown, outcome.with_output(output))
+                stored_fact(work.id, work.summary, SummarySource::Unknown, outcome.with_output(output))
             );
             let spent = match work.settled {
                 Some(value) => value,
@@ -158,7 +156,7 @@ flow legacy_work_facts_read_snapshot() -> Result<Facts, string> {
             }
         },
         Some(item) => {
-            if item.phase != FollowupPhase.Complete {
+            if item.phase != FollowupPhase::Complete {
                 return Err("followup work is unresolved");
             }
             match work_facts {
@@ -173,18 +171,18 @@ flow legacy_work_facts_read_snapshot() -> Result<Facts, string> {
                     return Err("completed followup edit required");
                 }
             };
-            if edit.phase != LiteralEditPhase.Completed {
+            if edit.phase != LiteralEditPhase::Completed {
                 return Err("followup edit outcome unresolved");
             }
-            var outcome = CheckSummary.NotRequested;
+            var outcome = CheckSummary::NotRequested;
             var output: Option<CheckOutput> = None();
             match following_check {
                 Some(value) => {
                     if value.id != item.id || !value.phase.is_complete() {
                         return Err("followup check outcome unresolved");
                     }
-                    outcome = CheckSummary.recorded(value.phase, None());
-                    let saved = match load(CheckSlot.Followup, value.id, value.digest) {
+                    outcome = CheckSummary::recorded(value.phase, None());
+                    let saved = match load(CheckSlot::Followup, value.id, value.digest) {
                         Ok(found) => found,
                         Err(error) => {
                             return Err(error);
@@ -223,7 +221,7 @@ flow legacy_work_facts_read_snapshot() -> Result<Facts, string> {
             work_calls = first_usage.calls + second_usage.calls;
             work_generation = first_usage.generation + second_usage.generation;
             followup_facts = Some(
-                stored_fact(item.id, item.summary, SummarySource.Unknown, outcome.with_output(output))
+                stored_fact(item.id, item.summary, SummarySource::Unknown, outcome.with_output(output))
             );
         }
     }
@@ -292,12 +290,12 @@ flow recoverable_work_facts_read_snapshot(policy: Policy, binding: string) -> Re
         },
         Some(item) => {
             let work = item.value.work;
-            if work.phase == WorkPhase.Abandoned {
+            if work.phase == WorkPhase::Abandoned {
                 calls = work.reserved.calls;
                 generation = work.reserved.generation;
                 first_facts = Some(abandoned_fact(work.id));
             } else {
-                if work.phase != WorkPhase.Complete {
+                if work.phase != WorkPhase::Complete {
                     return Err("first work unresolved");
                 }
                 let edit = match edit_operation_store_inspect(work.id, work.workspace, work.path) {
@@ -306,7 +304,7 @@ flow recoverable_work_facts_read_snapshot(policy: Policy, binding: string) -> Re
                         return Err("completed first edit required");
                     }
                 };
-                if edit.phase != LiteralEditPhase.Completed {
+                if edit.phase != LiteralEditPhase::Completed {
                     return Err("first edit unresolved");
                 }
                 let spent = match work.settled {
@@ -352,12 +350,12 @@ flow recoverable_work_facts_read_snapshot(policy: Policy, binding: string) -> Re
                 }
             }
             let work = item.value.work;
-            if work.phase == WorkPhase.Abandoned {
+            if work.phase == WorkPhase::Abandoned {
                 calls = calls + work.reserved.calls;
                 generation = generation + work.reserved.generation;
                 second_facts = Some(abandoned_fact(work.id));
             } else {
-                if work.phase != WorkPhase.Complete {
+                if work.phase != WorkPhase::Complete {
                     return Err("followup unresolved");
                 }
                 let edit = match history_followup_edit_store_inspect(work.id, work.workspace, work.path) {
@@ -366,7 +364,7 @@ flow recoverable_work_facts_read_snapshot(policy: Policy, binding: string) -> Re
                         return Err("completed followup edit required");
                     }
                 };
-                if edit.phase != LiteralEditPhase.Completed {
+                if edit.phase != LiteralEditPhase::Completed {
                     return Err("followup edit unresolved");
                 }
                 let spent = match work.settled {
@@ -425,19 +423,19 @@ flow recoverable_work_facts_read_snapshot(policy: Policy, binding: string) -> Re
                     item.result.calls
                 };
                 generation = generation + if item.result.phase.is_abandoned() {
-                    if item.result.phase.profile() == WorkProfile.WideV5
-                        || item.result.phase.profile() == WorkProfile.WideV4 {
+                    if item.result.phase.profile() == WorkProfile::WideV5
+                        || item.result.phase.profile() == WorkProfile::WideV4 {
                         286720
                     } else {
-                        if item.result.phase.profile() == WorkProfile.HighInputV2 {
+                        if item.result.phase.profile() == WorkProfile::HighInputV2 {
                             917504
                         } else {
-                            if item.result.phase.profile() == WorkProfile.WideV3
-                                || item.result.phase.profile() == WorkProfile.HighInputV1 {
+                            if item.result.phase.profile() == WorkProfile::WideV3
+                                || item.result.phase.profile() == WorkProfile::HighInputV1 {
                                 188416
                             } else {
-                                if item.result.phase.profile() == WorkProfile.Wide
-                                    || item.result.phase.profile() == WorkProfile.WideV2 {
+                                if item.result.phase.profile() == WorkProfile::Wide
+                                    || item.result.phase.profile() == WorkProfile::WideV2 {
                                     61440
                                 } else {
                                     51200
@@ -500,9 +498,7 @@ public flow snapshot(policy: Policy, binding: string) -> Result<Facts, string> !
 public type LegacyWorkTimeline = {};
 
 impl LegacyWorkTimeline ~ WorkTimeline {
-    flow enabled(self) -> bool ![] {
-        return false;
-    }
+    flow enabled(self) -> bool ![] = false;
 
     flow capture(self, pending: Pending, confirmed: Confirmed, summary: Summary) -> Result<
         Array<TraceEvent>,
@@ -524,9 +520,7 @@ public type EventWorkTimeline = {
 };
 
 impl EventWorkTimeline ~ WorkTimeline {
-    flow enabled(self) -> bool ![] {
-        return true;
-    }
+    flow enabled(self) -> bool ![] = true;
 
     flow capture(self, pending: Pending, confirmed: Confirmed, summary: Summary) -> Result<
         Array<TraceEvent>,

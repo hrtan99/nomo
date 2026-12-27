@@ -37,17 +37,17 @@ public enum ChatPhase {
 impl ChatPhase {
     public flow wire(self) -> string ![] {
         return match self {
-            ChatPhase.Ready => "ready",
-            ChatPhase.Running => "running",
-            ChatPhase.Complete => "complete"
+            ChatPhase::Ready => "ready",
+            ChatPhase::Running => "running",
+            ChatPhase::Complete => "complete"
         };
     }
 
     public flow parse(raw: string) -> ChatPhase ![] {
         return match raw {
-            "ready" => ChatPhase.Ready,
-            "running" => ChatPhase.Running,
-            "complete" => ChatPhase.Complete,
+            "ready" => ChatPhase::Ready,
+            "running" => ChatPhase::Running,
+            "complete" => ChatPhase::Complete,
             _ => abort("invalid ChatPhase spelling: " + raw)
         };
     }
@@ -71,7 +71,7 @@ public type FormatPolicy = {
 
 impl FormatPolicy ~ ChatFormatPolicy {
     flow pending_reservation(self, phase: ChatPhase) -> Reservation ![] {
-        if phase != ChatPhase.Running {
+        if phase != ChatPhase::Running {
             return Reservation {
                 calls = 0,
                 generation = 0
@@ -135,13 +135,9 @@ impl FormatPolicy ~ ChatFormatPolicy {
         };
     }
 
-    flow continuation_rule(self, admitted: i32) -> bool ![] {
-        return admitted < self.turn_limit();
-    }
+    flow continuation_rule(self, admitted: i32) -> bool ![] = admitted < self.turn_limit();
 
-    flow history_rule(self, admitted: i32, event_format: i32) -> bool ![] {
-        return admitted >= 2 || event_format == 2;
-    }
+    flow history_rule(self, admitted: i32, event_format: i32) -> bool ![] = admitted >= 2 || event_format == 2;
 }
 
 public flow policy(format: i32) -> FormatPolicy {
@@ -154,7 +150,7 @@ public flow fresh() -> ChatSessionState {
     let invocation = fresh_invocation();
     return ChatSessionState {
         format = 12,
-        phase = ChatPhase.Ready,
+        phase = ChatPhase::Ready,
         invocation = invocation {
             maximum = multi_wide_maximum(2)
         },
@@ -167,7 +163,7 @@ public flow fresh_events() -> ChatSessionState {
     let invocation = session_invocation();
     return ChatSessionState {
         format = 16,
-        phase = ChatPhase.Ready,
+        phase = ChatPhase::Ready,
         invocation = invocation {
             maximum = multi_resilient_maximum(48)
         },
@@ -308,14 +304,14 @@ public flow chat_session_contract_invalid(value: ChatSessionState) -> string {
         return "invalid chat session prior data";
     }
     if state.admitted == maximum {
-        if value.phase != ChatPhase.Complete || value.pending != "" {
+        if value.phase != ChatPhase::Complete || value.pending != "" {
             return "finished session cannot run another turn";
         }
     } else {
-        if value.phase == ChatPhase.Complete {
+        if value.phase == ChatPhase::Complete {
             return "unfinished session cannot be complete";
         }
-        if value.phase == ChatPhase.Running {
+        if value.phase == ChatPhase::Running {
             if question_error(value.pending) != "" {
                 return "invalid pending request";
             }
@@ -334,7 +330,7 @@ public flow extend(value: ChatSessionState) -> Result<ChatSessionState, string> 
     if error != "" {
         return Err(error);
     }
-    if value.format != 3 || value.phase != ChatPhase.Complete {
+    if value.format != 3 || value.phase != ChatPhase::Complete {
         return Err("completed event session required");
     }
     let old = value.invocation;
@@ -343,7 +339,7 @@ public flow extend(value: ChatSessionState) -> Result<ChatSessionState, string> 
     };
     let next = value {
         format = 4,
-        phase = ChatPhase.Ready,
+        phase = ChatPhase::Ready,
         invocation,
         pending = ""
     };
@@ -359,7 +355,7 @@ public flow begin(value: ChatSessionState, request: string) -> Result<ChatSessio
     if error != "" {
         return Err(error);
     }
-    if value.phase != ChatPhase.Ready {
+    if value.phase != ChatPhase::Ready {
         return Err("chat session is not ready; no automatic retry");
     }
     if question_error(request) != "" {
@@ -388,7 +384,7 @@ public flow begin(value: ChatSessionState, request: string) -> Result<ChatSessio
     };
     let next = value {
         format,
-        phase = ChatPhase.Running,
+        phase = ChatPhase::Running,
         invocation,
         pending = request
     };
@@ -404,7 +400,7 @@ public flow complete(value: ChatSessionState, result: TurnResult) -> Result<Chat
     if error != "" {
         return Err(error);
     }
-    if value.phase != ChatPhase.Running {
+    if value.phase != ChatPhase::Running {
         return Err("chat session has no running reservation");
     }
     if result.status != 0 || !result.resolved {
@@ -474,9 +470,9 @@ public flow complete(value: ChatSessionState, result: TurnResult) -> Result<Chat
     }
     let session = value {
         phase = if next.admitted == policy(value.format).turn_limit() {
-            ChatPhase.Complete
+            ChatPhase::Complete
         } else {
-            ChatPhase.Ready
+            ChatPhase::Ready
         },
         invocation = next,
         last_request = value.pending,
@@ -802,6 +798,6 @@ public flow wire_chat(input: ChatSessionState) -> JsonValue ![] {
     let invocation = json_fields(json_value(input.invocation), [("prior", input.invocation.prior.wire())]);
     return json_fields(
         json_value(input),
-        [("phase", JsonValue.String(input.phase.wire())), ("invocation", invocation)]
+        [("phase", JsonValue::String(input.phase.wire())), ("invocation", invocation)]
     );
 }

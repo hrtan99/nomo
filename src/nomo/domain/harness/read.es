@@ -46,17 +46,17 @@ public enum TextStage {
 impl TextStage {
     public flow wire(self) -> string ![] {
         return match self {
-            TextStage.Plan => "plan",
-            TextStage.Child => "child",
-            TextStage.Aggregate => "aggregate"
+            TextStage::Plan => "plan",
+            TextStage::Child => "child",
+            TextStage::Aggregate => "aggregate"
         };
     }
 
     public flow parse(raw: string) -> TextStage ![] {
         return match raw {
-            "plan" => TextStage.Plan,
-            "child" => TextStage.Child,
-            "aggregate" => TextStage.Aggregate,
+            "plan" => TextStage::Plan,
+            "child" => TextStage::Child,
+            "aggregate" => TextStage::Aggregate,
             _ => abort("invalid TextStage spelling: " + raw)
         };
     }
@@ -70,15 +70,15 @@ public enum ReadStage {
 impl ReadStage {
     public flow wire(self) -> string ![] {
         return match self {
-            ReadStage.Plan => "plan",
-            ReadStage.Aggregate => "aggregate"
+            ReadStage::Plan => "plan",
+            ReadStage::Aggregate => "aggregate"
         };
     }
 
     public flow parse(raw: string) -> ReadStage ![] {
         return match raw {
-            "plan" => ReadStage.Plan,
-            "aggregate" => ReadStage.Aggregate,
+            "plan" => ReadStage::Plan,
+            "aggregate" => ReadStage::Aggregate,
             _ => abort("invalid ReadStage spelling: " + raw)
         };
     }
@@ -208,7 +208,7 @@ impl AsciiReadPlan {
         }
         let fields = match decode_fields(raw) {
             Ok(value) => value,
-            Err(FieldError.Json) => {
+            Err(FieldError::Json) => {
                 return Err(
                     if self.compatible {
                         read_plan_error(raw, "json")
@@ -217,7 +217,7 @@ impl AsciiReadPlan {
                     }
                 );
             }
-            Err(FieldError.Shape) => {
+            Err(FieldError::Shape) => {
                 return Err(
                     if self.compatible {
                         read_plan_error(raw, "shape")
@@ -287,7 +287,7 @@ public flow read_aggregate_error(raw: string) -> string {
 
 // Check the complete Prompt.data encoding, not just its unescaped field values.
 public flow text_context_error(context: TextContext) -> string {
-    let message = Message.new(context.wire());
+    let message = Message::new(context.wire());
     return context_json_error(
         message.cast<JsonValue>(),
         context_bytes(),
@@ -772,7 +772,7 @@ public flow work_settle(state: ReadLedger, child: Session) -> Result<
 }
 
 public flow read_context_error(context: ReadContext) -> string {
-    let message = Message.new(context.wire());
+    let message = Message::new(context.wire());
     return context_json_error(
         message.cast<JsonValue>(),
         context_bytes(),
@@ -835,9 +835,9 @@ public flow inspect_shared(
         characters = characters + char_count(event.name) + char_count(event.text);
     }
     if characters != child.history.characters
-        || !same(events[0], TraceRole.User, TraceKind.Context, "original", request)
-        || !same(events[1], TraceRole.User, TraceKind.Input, "", task)
-        || !same(events[2], TraceRole.Model, TraceKind.Text, "qwen", "") {
+        || !same(events[0], TraceRole::User, TraceKind::Context, "original", request)
+        || !same(events[1], TraceRole::User, TraceKind::Input, "", task)
+        || !same(events[2], TraceRole::Model, TraceKind::Text, "qwen", "") {
         return Err("child original request or task history changed");
     }
     var tool: Option<ReadOperation> = None();
@@ -847,7 +847,7 @@ public flow inspect_shared(
             return Err("invalid direct child shape");
         }
     } else {
-        if size < 5 || events[3].role != TraceRole.Model || events[3].kind != TraceKind.Request {
+        if size < 5 || events[3].role != TraceRole::Model || events[3].kind != TraceKind::Request {
             return Err("missing selected child tool request");
         }
         let action = match if unicode {
@@ -862,17 +862,17 @@ public flow inspect_shared(
             }
         };
         let selected = match action {
-            Action.Tool(value) => value,
-            Action.Final(_) => {
+            Action::Tool(value) => value,
+            Action::Final(_) => {
                 return Err("child tool identity changed");
             }
         };
         if events[3].name != selected.operation().wire()
-            || events[4].role != TraceRole.Tool || events[4].name != selected.operation().wire() {
+            || events[4].role != TraceRole::Tool || events[4].name != selected.operation().wire() {
             return Err("child tool identity changed");
         }
         if size == 5 {
-            if child.calls != 1 || status != 3 || events[4].kind != TraceKind.Error || !(
+            if child.calls != 1 || status != 3 || events[4].kind != TraceKind::Error || !(
                 if unicode {
                     text_bounded(events[4].text, message_bytes())
                 } else {
@@ -882,7 +882,7 @@ public flow inspect_shared(
                 return Err("invalid failed tool shape");
             }
         } else {
-            if events[4].kind != TraceKind.Complete || !(
+            if events[4].kind != TraceKind::Complete || !(
                 if unicode {
                     text_bounded(events[4].text, outcome_bytes())
                 } else {
@@ -896,7 +896,7 @@ public flow inspect_shared(
                     return Err("invalid child context-refusal shape");
                 }
             } else if child.calls != 2 || (status != 0 && status != 3)
-                || !same(events[5], TraceRole.Model, TraceKind.Text, "qwen", "") {
+                || !same(events[5], TraceRole::Model, TraceKind::Text, "qwen", "") {
                 return Err("invalid second child call shape");
             }
             tool = Some(selected.operation());
@@ -905,7 +905,7 @@ public flow inspect_shared(
     }
     let last = events[size - 1];
     if status == 0 {
-        if last.role != TraceRole.Assistant || last.kind != TraceKind.Final || last.name != ""
+        if last.role != TraceRole::Assistant || last.kind != TraceKind::Final || last.name != ""
             || !(
             if unicode {
                 text_bounded(last.text, child_answer_bytes())
@@ -922,7 +922,7 @@ public flow inspect_shared(
         });
     }
     if size != 5 && (
-        last.role != TraceRole.Error || last.kind != TraceKind.Error || last.name != "" || !(
+        last.role != TraceRole::Error || last.kind != TraceKind::Error || last.name != "" || !(
             if unicode {
                 text_bounded(last.text, message_bytes())
             } else {
@@ -986,9 +986,7 @@ public flow unicode_read_decode_plan(raw: string) -> Result<string, string> {
     return Ok(values[1]);
 }
 
-public flow decode_work_plan(raw: string) -> Result<string, string> {
-    return unicode_read_decode_plan(raw);
-}
+public flow decode_work_plan(raw: string) -> Result<string, string> = unicode_read_decode_plan(raw);
 
 public flow work_plan_rejection(raw: string) -> string {
     let values = match fields(raw, message_frame_bytes()) {
@@ -1055,7 +1053,7 @@ public flow decode_child(raw: string, allowed: Array<string>, final_only: bool) 
                 return Err(error);
             }
         };
-        return Ok(Action.Final(final));
+        return Ok(Action::Final(final));
     }
     if final_only {
         return Err("second response must be final");
@@ -1065,11 +1063,11 @@ public flow decode_child(raw: string, allowed: Array<string>, final_only: bool) 
         return Err("tool action exceeds 8388608 UTF-8 bytes");
     }
     if values[0] == "search" && values.len() == 3 && values[2] == "*" {
-        let selected = read_selection_error(ReadOperation.Search, [allowed[0]], values[1], allowed);
+        let selected = read_selection_error(ReadOperation::Search, [allowed[0]], values[1], allowed);
         if selected != "" {
             return Err(selected);
         }
-        return Ok(Action.Tool(ReadAction.Search(values[1], ["*"])));
+        return Ok(Action::Tool(ReadAction::Search(values[1], ["*"])));
     }
     var files: Array<string> = [];
     var literal = "";
@@ -1091,23 +1089,23 @@ public flow decode_child(raw: string, allowed: Array<string>, final_only: bool) 
     } else {
         return Err("unsupported action or arity");
     }
-    let selected = read_selection_error(ReadOperation.parse(values[0]), files, literal, allowed);
+    let selected = read_selection_error(ReadOperation::parse(values[0]), files, literal, allowed);
     if selected != "" {
         return Err(selected);
     }
     return Ok(
-        Action.Tool(
+        Action::Tool(
             if values[0] == "read" {
-                ReadAction.Read(files[0])
+                ReadAction::Read(files[0])
             } else {
-                ReadAction.Search(literal, files)
+                ReadAction::Search(literal, files)
             }
         )
     );
 }
 
 public flow read_validation_context_error(context: ReadContext) -> string {
-    let message = Message.new(context.wire());
+    let message = Message::new(context.wire());
     return context_json_error(
         message.cast<JsonValue>(),
         context_bytes(),
@@ -1135,14 +1133,14 @@ public flow inspect_work(child: Session, status: i32, request: string, task: str
 
 impl TextContext {
     public flow wire(self) -> JsonValue ![] {
-        return json_fields(json_value(self), [("phase", JsonValue.String(self.phase.wire()))]);
+        return json_fields(json_value(self), [("phase", JsonValue::String(self.phase.wire()))]);
     }
 }
 impl ReadContext {
     public flow wire(self) -> JsonValue ![] {
         return json_fields(
             json_value(self),
-            [("phase", JsonValue.String(self.phase.wire())), ("tool", JsonValue.String(tool_name(self.tool)))]
+            [("phase", JsonValue::String(self.phase.wire())), ("tool", JsonValue::String(tool_name(self.tool)))]
         );
     }
 }

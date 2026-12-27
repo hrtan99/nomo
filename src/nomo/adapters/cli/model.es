@@ -428,7 +428,7 @@ public flow tool_turn(raw: string, maximum: i32, budget: i32, previous: Session)
 
 flow completed_reply(state: TraceState) -> string {
     let event = state.events[state.events.len() - 1];
-    if event.role != TraceRole.Tool || event.kind != TraceKind.Complete {
+    if event.role != TraceRole::Tool || event.kind != TraceKind::Complete {
         abort("scripted Provider requires a completed result");
     }
     return "read-only result: " + event.text;
@@ -437,9 +437,9 @@ flow completed_reply(state: TraceState) -> string {
 // Explicit scripted Provider protocol only. TextModel output never enters here.
 public flow dispatch(request: Request) -> Outcome {
     return match request {
-        Request.Read(path) => read_contract_display(read_legacy(path)),
-        Request.List(path) => read_contract_display(list_directory(path)),
-        Request.Search(files, literal) => read_contract_display(search_legacy(files, literal))
+        Request::Read(path) => read_contract_display(read_legacy(path)),
+        Request::List(path) => read_contract_display(list_directory(path)),
+        Request::Search(files, literal) => read_contract_display(search_legacy(files, literal))
     };
 }
 
@@ -478,26 +478,26 @@ flow perform_turn(raw: string, maximum: i32, budget: i32, previous: TraceState) 
     if full != "" {
         return failure(conversation_stop(previous), full, 4);
     }
-    var state = emit(previous, TraceRole.User, TraceKind.Input, "", raw);
+    var state = emit(previous, TraceRole::User, TraceKind::Input, "", raw);
     if maximum < 1 || state.spent >= budget {
         return failure(state, "invocation step budget exhausted", 4);
     }
     state = charge(state);
-    state = emit(state, TraceRole.Model, TraceKind.Request, operation, raw);
+    state = emit(state, TraceRole::Model, TraceKind::Request, operation, raw);
     if maximum < 2 || state.spent >= budget {
         return failure(state, "invocation step budget exhausted before tool", 4);
     }
     state = charge(state);
     let selected: Option<Request> = if operation == "read" && files.len() == 1 {
-        Some(Request.Read(files[0]))
+        Some(Request::Read(files[0]))
     }
     else {
         if operation == "list" && files.len() == 1 {
-            Some(Request.List(files[0]))
+            Some(Request::List(files[0]))
         }
         else {
             if operation == "search" {
-                Some(Request.Search(files, literal))
+                Some(Request::Search(files, literal))
             } else {
                 None()
             }
@@ -505,24 +505,24 @@ flow perform_turn(raw: string, maximum: i32, budget: i32, previous: TraceState) 
     };
     let result = match selected {
         Some(request) => dispatch(request),
-        None() => workspace_outcome(WorkspaceOutcomeStatus.Refused, "unsupported operation or arguments", 0)
+        None() => workspace_outcome(WorkspaceOutcomeStatus::Refused, "unsupported operation or arguments", 0)
     };
     let data = result.status.wire() + ": " + result.text;
     // Refusals are recorded, but never represented as completed successful tools.
-    if result.status != WorkspaceOutcomeStatus.Complete && result.status != WorkspaceOutcomeStatus.Truncated {
+    if result.status != WorkspaceOutcomeStatus::Complete && result.status != WorkspaceOutcomeStatus::Truncated {
         return TextTurn {
-            state = emit(state, TraceRole.Tool, TraceKind.Error, operation, data),
+            state = emit(state, TraceRole::Tool, TraceKind::Error, operation, data),
             status = 3
         };
     }
-    state = emit(state, TraceRole.Tool, TraceKind.Complete, operation, data);
+    state = emit(state, TraceRole::Tool, TraceKind::Complete, operation, data);
     if maximum < 3 || state.spent >= budget {
         return failure(state, "invocation step budget exhausted before final", 4);
     }
     state = charge(state);
     // Deterministic Provider consumes the completed result as data, never parses it.
     return TextTurn {
-        state = emit(state, TraceRole.Assistant, TraceKind.Final, "", completed_reply(state)),
+        state = emit(state, TraceRole::Assistant, TraceKind::Final, "", completed_reply(state)),
         status = 0
     };
 }

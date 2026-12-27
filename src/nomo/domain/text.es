@@ -8,9 +8,7 @@ import std.text.{char_count, chars, from_char, is_ascii, len, starts_with, trim}
 // Read-only conversational text: UTF-8 byte ceilings remain explicit.
 // Reject C0/C1 controls, terminal escape, Unicode line separators and common
 // invisible bidirectional formatting controls before any terminal output.
-public flow within(text: string, maximum: usize) -> bool {
-    return len(text) <= maximum;
-}
+public flow within(text: string, maximum: usize) -> bool = len(text) <= maximum;
 
 flow read_text_printable(character: char) -> bool {
     let code = character.to_u32();
@@ -38,13 +36,9 @@ public flow bounded(text: string, maximum: usize) -> bool {
 }
 
 // Search is literal and bounded in UTF-8 bytes; spaces remain valid data.
-public flow search_literal(value: string) -> bool {
-    return value != "" && safe(value, 65536);
-}
+public flow search_literal(value: string) -> bool = value != "" && safe(value, 65536);
 
-public flow text_printable(text: string) -> bool {
-    return is_ascii(text) && safe(text, event_bytes());
-}
+public flow text_printable(text: string) -> bool = is_ascii(text) && safe(text, event_bytes());
 
 public flow input_error(raw: string) -> string {
     if char_count(raw) > message_bytes() {
@@ -71,7 +65,7 @@ public flow context_json_error(
     overflow: string
 ) -> string {
     let json = match value {
-        Some(item) => item.body,
+        Some(item) => item.content,
         None() => {
             return "context conversion refused";
         }

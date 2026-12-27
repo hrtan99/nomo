@@ -1,5 +1,6 @@
 module nomo.adapters.storage.prompts;
 
+import std.memory.{MemoryRegion, Store};
 // Keep the optional time at the API boundary. The disk record uses only
 // primitive fields so its schema does not depend on std.option's identity.
 public type PromptRecord = { text: string, timed: bool, unix_millis: i128 };

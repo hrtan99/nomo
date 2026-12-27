@@ -43,17 +43,17 @@ public enum WorkPhase {
 impl WorkPhase {
     public flow wire(self) -> string ![] {
         return match self {
-            WorkPhase.Running => "running",
-            WorkPhase.Complete => "complete",
-            WorkPhase.Abandoned => "abandoned"
+            WorkPhase::Running => "running",
+            WorkPhase::Complete => "complete",
+            WorkPhase::Abandoned => "abandoned"
         };
     }
 
     public flow parse(raw: string) -> WorkPhase ![] {
         return match raw {
-            "running" => WorkPhase.Running,
-            "complete" => WorkPhase.Complete,
-            "abandoned" => WorkPhase.Abandoned,
+            "running" => WorkPhase::Running,
+            "complete" => WorkPhase::Complete,
+            "abandoned" => WorkPhase::Abandoned,
             _ => abort("invalid WorkPhase spelling: " + raw)
         };
     }
@@ -67,15 +67,15 @@ public enum FollowupPhase {
 impl FollowupPhase {
     public flow wire(self) -> string ![] {
         return match self {
-            FollowupPhase.Running => "running",
-            FollowupPhase.Complete => "complete"
+            FollowupPhase::Running => "running",
+            FollowupPhase::Complete => "complete"
         };
     }
 
     public flow parse(raw: string) -> FollowupPhase ![] {
         return match raw {
-            "running" => FollowupPhase.Running,
-            "complete" => FollowupPhase.Complete,
+            "running" => FollowupPhase::Running,
+            "complete" => FollowupPhase::Complete,
             _ => abort("invalid FollowupPhase spelling: " + raw)
         };
     }
@@ -89,15 +89,15 @@ public enum StoredWorkPhase {
 impl StoredWorkPhase {
     public flow wire(self) -> string ![] {
         return match self {
-            StoredWorkPhase.SummaryUnconfirmed => "summary-unconfirmed",
-            StoredWorkPhase.SummaryConfirmed => "summary-confirmed"
+            StoredWorkPhase::SummaryUnconfirmed => "summary-unconfirmed",
+            StoredWorkPhase::SummaryConfirmed => "summary-confirmed"
         };
     }
 
     public flow parse(raw: string) -> StoredWorkPhase ![] {
         return match raw {
-            "summary-unconfirmed" => StoredWorkPhase.SummaryUnconfirmed,
-            "summary-confirmed" => StoredWorkPhase.SummaryConfirmed,
+            "summary-unconfirmed" => StoredWorkPhase::SummaryUnconfirmed,
+            "summary-confirmed" => StoredWorkPhase::SummaryConfirmed,
             _ => abort("invalid StoredWorkPhase spelling: " + raw)
         };
     }
@@ -111,15 +111,15 @@ public enum CheckSlot {
 impl CheckSlot {
     public flow wire(self) -> string ![] {
         return match self {
-            CheckSlot.First => "first",
-            CheckSlot.Followup => "followup"
+            CheckSlot::First => "first",
+            CheckSlot::Followup => "followup"
         };
     }
 
     public flow parse(raw: string) -> CheckSlot ![] {
         return match raw {
-            "first" => CheckSlot.First,
-            "followup" => CheckSlot.Followup,
+            "first" => CheckSlot::First,
+            "followup" => CheckSlot::Followup,
             _ => abort("invalid CheckSlot spelling: " + raw)
         };
     }
@@ -134,17 +134,17 @@ public enum SummarySource {
 impl SummarySource {
     public flow wire(self) -> string ![] {
         return match self {
-            SummarySource.Model => "model",
-            SummarySource.System => "system",
-            SummarySource.Unknown => "unknown"
+            SummarySource::Model => "model",
+            SummarySource::System => "system",
+            SummarySource::Unknown => "unknown"
         };
     }
 
     public flow parse(raw: string) -> SummarySource ![] {
         return match raw {
-            "model" => SummarySource.Model,
-            "system" => SummarySource.System,
-            "unknown" => SummarySource.Unknown,
+            "model" => SummarySource::Model,
+            "system" => SummarySource::System,
+            "unknown" => SummarySource::Unknown,
             _ => abort("invalid SummarySource spelling: " + raw)
         };
     }
@@ -165,29 +165,29 @@ public enum WorkProfile {
 impl WorkProfile {
     public flow wire(self) -> string ![] {
         return match self {
-            WorkProfile.Narrow => "narrow",
-            WorkProfile.V2 => "v2",
-            WorkProfile.Wide => "wide",
-            WorkProfile.WideV2 => "wide-v2",
-            WorkProfile.WideV3 => "wide-v3",
-            WorkProfile.WideV4 => "wide-v4",
-            WorkProfile.WideV5 => "wide-v5",
-            WorkProfile.HighInputV1 => "high-input-v1",
-            WorkProfile.HighInputV2 => "high-input-v2"
+            WorkProfile::Narrow => "narrow",
+            WorkProfile::V2 => "v2",
+            WorkProfile::Wide => "wide",
+            WorkProfile::WideV2 => "wide-v2",
+            WorkProfile::WideV3 => "wide-v3",
+            WorkProfile::WideV4 => "wide-v4",
+            WorkProfile::WideV5 => "wide-v5",
+            WorkProfile::HighInputV1 => "high-input-v1",
+            WorkProfile::HighInputV2 => "high-input-v2"
         };
     }
 
     public flow parse(raw: string) -> WorkProfile ![] {
         return match raw {
-            "narrow" => WorkProfile.Narrow,
-            "v2" => WorkProfile.V2,
-            "wide" => WorkProfile.Wide,
-            "wide-v2" => WorkProfile.WideV2,
-            "wide-v3" => WorkProfile.WideV3,
-            "wide-v4" => WorkProfile.WideV4,
-            "wide-v5" => WorkProfile.WideV5,
-            "high-input-v1" => WorkProfile.HighInputV1,
-            "high-input-v2" => WorkProfile.HighInputV2,
+            "narrow" => WorkProfile::Narrow,
+            "v2" => WorkProfile::V2,
+            "wide" => WorkProfile::Wide,
+            "wide-v2" => WorkProfile::WideV2,
+            "wide-v3" => WorkProfile::WideV3,
+            "wide-v4" => WorkProfile::WideV4,
+            "wide-v5" => WorkProfile::WideV5,
+            "high-input-v1" => WorkProfile::HighInputV1,
+            "high-input-v2" => WorkProfile::HighInputV2,
             _ => abort("invalid WorkProfile spelling: " + raw)
         };
     }
@@ -205,39 +205,39 @@ public enum SummaryProvenance {
 impl SummaryProvenance {
     public flow source(self) -> SummarySource ![] {
         return match self {
-            SummaryProvenance.Unversioned(value) => value,
-            SummaryProvenance.V2(value) => value,
-            SummaryProvenance.V3(value) => value,
-            SummaryProvenance.V4(value) => value,
-            SummaryProvenance.V5(value) => value,
-            SummaryProvenance.HighInput(value) => value,
-            SummaryProvenance.HighInputV2(value) => value
+            SummaryProvenance::Unversioned(value) => value,
+            SummaryProvenance::V2(value) => value,
+            SummaryProvenance::V3(value) => value,
+            SummaryProvenance::V4(value) => value,
+            SummaryProvenance::V5(value) => value,
+            SummaryProvenance::HighInput(value) => value,
+            SummaryProvenance::HighInputV2(value) => value
         };
     }
 
     public flow wire(self) -> string ![] {
         return self.source().wire() + match self {
-            SummaryProvenance.Unversioned(_) => "",
-            SummaryProvenance.V2(_) => "-v2",
-            SummaryProvenance.V3(_) => "-v3",
-            SummaryProvenance.V4(_) => "-v4",
-            SummaryProvenance.V5(_) => "-v5",
-            SummaryProvenance.HighInput(_) => "-high-input",
-            SummaryProvenance.HighInputV2(_) => "-high-input-v2"
+            SummaryProvenance::Unversioned(_) => "",
+            SummaryProvenance::V2(_) => "-v2",
+            SummaryProvenance::V3(_) => "-v3",
+            SummaryProvenance::V4(_) => "-v4",
+            SummaryProvenance::V5(_) => "-v5",
+            SummaryProvenance::HighInput(_) => "-high-input",
+            SummaryProvenance::HighInputV2(_) => "-high-input-v2"
         };
     }
 
     public flow generated(profile: WorkProfile, source: SummarySource) -> SummaryProvenance ![] {
         return match profile {
-            WorkProfile.Narrow => SummaryProvenance.Unversioned(source),
-            WorkProfile.Wide => SummaryProvenance.Unversioned(source),
-            WorkProfile.V2 => SummaryProvenance.V2(source),
-            WorkProfile.WideV2 => SummaryProvenance.V2(source),
-            WorkProfile.WideV3 => SummaryProvenance.V3(source),
-            WorkProfile.WideV4 => SummaryProvenance.V4(source),
-            WorkProfile.WideV5 => SummaryProvenance.V5(source),
-            WorkProfile.HighInputV1 => SummaryProvenance.HighInput(source),
-            WorkProfile.HighInputV2 => SummaryProvenance.HighInputV2(source)
+            WorkProfile::Narrow => SummaryProvenance::Unversioned(source),
+            WorkProfile::Wide => SummaryProvenance::Unversioned(source),
+            WorkProfile::V2 => SummaryProvenance::V2(source),
+            WorkProfile::WideV2 => SummaryProvenance::V2(source),
+            WorkProfile::WideV3 => SummaryProvenance::V3(source),
+            WorkProfile::WideV4 => SummaryProvenance::V4(source),
+            WorkProfile::WideV5 => SummaryProvenance::V5(source),
+            WorkProfile::HighInputV1 => SummaryProvenance::HighInput(source),
+            WorkProfile::HighInputV2 => SummaryProvenance::HighInputV2(source)
         };
     }
 }
@@ -250,52 +250,52 @@ public enum SummaryState {
 impl SummaryState {
     public flow wire(self) -> string ![] {
         return match self {
-            SummaryState.Running(_) => "running",
-            SummaryState.Complete(_) => "complete",
-            SummaryState.Abandoned(_) => "abandoned"
+            SummaryState::Running(_) => "running",
+            SummaryState::Complete(_) => "complete",
+            SummaryState::Abandoned(_) => "abandoned"
         };
     }
 
     public flow profile(self) -> WorkProfile ![] {
         return match self {
-            SummaryState.Running(value) => value,
-            SummaryState.Abandoned(value) => value,
-            SummaryState.Complete(_) => abort("completed summary has no reservation")
+            SummaryState::Running(value) => value,
+            SummaryState::Abandoned(value) => value,
+            SummaryState::Complete(_) => abort("completed summary has no reservation")
         };
     }
 
     public flow source(self) -> SummarySource ![] {
         return match self {
-            SummaryState.Complete(value) => value.source(),
-            _ => SummarySource.Unknown
+            SummaryState::Complete(value) => value.source(),
+            _ => SummarySource::Unknown
         };
     }
 
     public flow wire_source(self) -> string ![] {
         return match self {
-            SummaryState.Running(value) => value.wire(),
-            SummaryState.Abandoned(value) => value.wire(),
-            SummaryState.Complete(value) => value.wire()
+            SummaryState::Running(value) => value.wire(),
+            SummaryState::Abandoned(value) => value.wire(),
+            SummaryState::Complete(value) => value.wire()
         };
     }
 
     public flow is_running(self) -> bool ![] {
         return match self {
-            SummaryState.Running(_) => true,
+            SummaryState::Running(_) => true,
             _ => false
         };
     }
 
     public flow is_complete(self) -> bool ![] {
         return match self {
-            SummaryState.Complete(_) => true,
+            SummaryState::Complete(_) => true,
             _ => false
         };
     }
 
     public flow is_abandoned(self) -> bool ![] {
         return match self {
-            SummaryState.Abandoned(_) => true,
+            SummaryState::Abandoned(_) => true,
             _ => false
         };
     }
@@ -309,30 +309,30 @@ public enum ContinuousEditState {
 impl ContinuousEditState {
     public flow wire(self) -> string ![] {
         return match self {
-            ContinuousEditState.NotStarted => "none",
-            ContinuousEditState.Intent(_) => "intent",
-            ContinuousEditState.Completed(_) => "completed"
+            ContinuousEditState::NotStarted => "none",
+            ContinuousEditState::Intent(_) => "intent",
+            ContinuousEditState::Completed(_) => "completed"
         };
     }
 
     public flow binding(self) -> Option<Binding> ![] {
         return match self {
-            ContinuousEditState.NotStarted => None(),
-            ContinuousEditState.Intent(value) => Some(value),
-            ContinuousEditState.Completed(value) => Some(value)
+            ContinuousEditState::NotStarted => None(),
+            ContinuousEditState::Intent(value) => Some(value),
+            ContinuousEditState::Completed(value) => Some(value)
         };
     }
 
     public flow is_intent(self) -> bool ![] {
         return match self {
-            ContinuousEditState.Intent(_) => true,
+            ContinuousEditState::Intent(_) => true,
             _ => false
         };
     }
 
     public flow is_completed(self) -> bool ![] {
         return match self {
-            ContinuousEditState.Completed(_) => true,
+            ContinuousEditState::Completed(_) => true,
             _ => false
         };
     }
@@ -348,41 +348,41 @@ public enum CheckSummary {
 impl CheckSummary {
     public flow wire(self) -> string ![] {
         return match self {
-            CheckSummary.NotRequested => "not requested",
-            CheckSummary.NotStartedAfterAbandoned => "not started after abandoned work",
-            CheckSummary.Unknown => "unknown",
-            CheckSummary.Abandoned => "abandoned; outcome unknown",
-            CheckSummary.Complete(value, _) => value.wire()
+            CheckSummary::NotRequested => "not requested",
+            CheckSummary::NotStartedAfterAbandoned => "not started after abandoned work",
+            CheckSummary::Unknown => "unknown",
+            CheckSummary::Abandoned => "abandoned; outcome unknown",
+            CheckSummary::Complete(value, _) => value.wire()
         };
     }
 
     public flow wire_exit(self) -> string ![] {
         return match self {
-            CheckSummary.Complete(value, _) => from_i32(value.exit_code()),
+            CheckSummary::Complete(value, _) => from_i32(value.exit_code()),
             _ => ""
         };
     }
 
     public flow output(self) -> Option<CheckOutput> ![] {
         return match self {
-            CheckSummary.Complete(_, output) => output,
+            CheckSummary::Complete(_, output) => output,
             _ => None()
         };
     }
 
     public flow with_output(self, output: Option<CheckOutput>) -> CheckSummary ![] {
         return match self {
-            CheckSummary.Complete(value, _) => CheckSummary.Complete(value, output),
+            CheckSummary::Complete(value, _) => CheckSummary::Complete(value, output),
             _ => self
         };
     }
 
     public flow recorded(state: CheckState, output: Option<CheckOutput>) -> CheckSummary ![] {
         return match state {
-            CheckState.Complete(value) => CheckSummary.Complete(value, output),
-            CheckState.NotRequested => CheckSummary.NotRequested,
-            CheckState.Abandoned => CheckSummary.Abandoned,
-            _ => CheckSummary.Unknown
+            CheckState::Complete(value) => CheckSummary::Complete(value, output),
+            CheckState::NotRequested => CheckSummary::NotRequested,
+            CheckState::Abandoned => CheckSummary::Abandoned,
+            _ => CheckSummary::Unknown
         };
     }
 }
@@ -395,27 +395,27 @@ public enum CheckOutcome {
 impl CheckOutcome {
     public flow exit_code(self) -> i32 ![] {
         return match self {
-            CheckOutcome.Passed => 0,
-            CheckOutcome.Failed(code) => code
+            CheckOutcome::Passed => 0,
+            CheckOutcome::Failed(code) => code
         };
     }
 
     public flow wire(self) -> string ![] {
         return match self {
-            CheckOutcome.Passed => "passed",
-            CheckOutcome.Failed(_) => "failed"
+            CheckOutcome::Passed => "passed",
+            CheckOutcome::Failed(_) => "failed"
         };
     }
 
     public flow parse(outcome: string, exit: string) -> Result<CheckOutcome, string> ![] {
         if outcome == "passed" && exit == "0" {
-            return Ok(CheckOutcome.Passed);
+            return Ok(CheckOutcome::Passed);
         }
         if outcome == "failed" {
             match parse_i32(exit) {
                 Ok(code) => {
                     if code >= 1 && code <= 123 && from_i32(code) == exit {
-                        return Ok(CheckOutcome.Failed(code));
+                        return Ok(CheckOutcome::Failed(code));
                     }
                 },
                 Err(_) => (),
@@ -436,43 +436,43 @@ public enum CheckState {
 impl CheckState {
     public flow wire(self) -> string ![] {
         return match self {
-            CheckState.NotRequested => "none",
-            CheckState.Planned => "planned",
-            CheckState.Running => "running",
-            CheckState.Complete(_) => "complete",
-            CheckState.Abandoned => "abandoned"
+            CheckState::NotRequested => "none",
+            CheckState::Planned => "planned",
+            CheckState::Running => "running",
+            CheckState::Complete(_) => "complete",
+            CheckState::Abandoned => "abandoned"
         };
     }
 
     public flow is_complete(self) -> bool ![] {
         return match self {
-            CheckState.Complete(_) => true,
+            CheckState::Complete(_) => true,
             _ => false
         };
     }
 
     public flow wire_outcome(self) -> string ![] {
         return match self {
-            CheckState.Complete(outcome) => outcome.wire(),
+            CheckState::Complete(outcome) => outcome.wire(),
             _ => ""
         };
     }
 
     public flow wire_exit(self) -> string ![] {
         return match self {
-            CheckState.Complete(outcome) => from_i32(outcome.exit_code()),
+            CheckState::Complete(outcome) => from_i32(outcome.exit_code()),
             _ => ""
         };
     }
 }
 
 public flow invalid_values(format: i32, phase: CheckState, id: string, digest: string, allow_abandoned: bool) -> string {
-    if format != 1 || phase == CheckState.NotRequested || (!allow_abandoned && phase == CheckState.Abandoned)
+    if format != 1 || phase == CheckState::NotRequested || (!allow_abandoned && phase == CheckState::Abandoned)
         || id == "" || !hex_digest(digest) {
         return "invalid history-check record";
     }
     match phase {
-        CheckState.Complete(CheckOutcome.Failed(code)) => {
+        CheckState::Complete(CheckOutcome::Failed(code)) => {
             if code < 1 || code > 123 {
                 return "invalid completed check outcome";
             }
@@ -570,7 +570,7 @@ public flow historical_followup_invalid(row: FollowupAttempt) -> string {
     if question_error(row.request) != "" || row.history_version == "" || char_count(row.history_version) > 512 {
         return "invalid followup request or history";
     }
-    if row.phase == FollowupPhase.Running {
+    if row.phase == FollowupPhase::Running {
         if row.summary != "" || row.reserved != historical_followup_full() || row.settled != None() {
             return "invalid followup reservation";
         }
@@ -693,7 +693,7 @@ public flow historical_work_invalid(value: WorkAttempt) -> string {
     if value.history_version == "" || char_count(value.history_version) > 512 {
         return "invalid history version";
     }
-    if value.phase == WorkPhase.Running || value.phase == WorkPhase.Abandoned {
+    if value.phase == WorkPhase::Running || value.phase == WorkPhase::Abandoned {
         let expected = if value.format == 1 {
             historical_work_full()
         } else {
@@ -786,7 +786,7 @@ public flow running_record(
         } else {
             5
         },
-        phase = WorkPhase.Running,
+        phase = WorkPhase::Running,
         id,
         workspace,
         path,
@@ -817,7 +817,7 @@ public flow running_record_mode(
                 5
             }
         },
-        phase = WorkPhase.Running,
+        phase = WorkPhase::Running,
         id,
         workspace,
         path,
@@ -831,7 +831,7 @@ public flow running_record_mode(
 
 public flow completed_record(old: WorkAttempt, summary: string, spent: WorkLedger) -> WorkAttempt {
     return old {
-        phase = WorkPhase.Complete,
+        phase = WorkPhase::Complete,
         reserved = recoverable_work_state_zero(),
         settled = Some(spent),
         summary
@@ -842,11 +842,11 @@ public flow abandoned_record(old: WorkAttempt, id: string, label: string) -> Res
     WorkAttempt,
     string
 > {
-    if old.id != id || old.phase != WorkPhase.Running {
+    if old.id != id || old.phase != WorkPhase::Running {
         return Err("interrupted " + label + " identity or phase differs");
     }
     return Ok(old {
-        phase = WorkPhase.Abandoned
+        phase = WorkPhase::Abandoned
     });
 }
 
@@ -855,7 +855,7 @@ public flow admission_chat_error(
     expected: MemoryEntry<string, ChatSessionSnapshot>
 ) -> string {
     if current != expected || expected.value.chat.invocation.admitted < 1
-        || expected.value.chat.phase == ChatPhase.Running || expected.value.chat.pending != "" {
+        || expected.value.chat.phase == ChatPhase::Running || expected.value.chat.pending != "" {
         return "completed unchanged recoverable chat required";
     }
     return "";
@@ -868,7 +868,7 @@ public flow claim_chat_error(
     label: string
 ) -> string {
     if current != expected || work.history_version != current.version.opaque
-        || work.phase != WorkPhase.Running {
+        || work.phase != WorkPhase::Running {
         return label + " chat binding changed; no retry";
     }
     return "";
@@ -883,8 +883,8 @@ public flow work_data_error(work: WorkAttempt, events: TraceFrame, policy: Polic
     if event_error != "" {
         return event_error;
     }
-    if ((work.phase == WorkPhase.Running || work.phase == WorkPhase.Abandoned) && events.turns != 0)
-        || (work.phase == WorkPhase.Complete && events.turns != 1) {
+    if ((work.phase == WorkPhase::Running || work.phase == WorkPhase::Abandoned) && events.turns != 0)
+        || (work.phase == WorkPhase::Complete && events.turns != 1) {
         return "work phase and event boundary differ";
     }
     @limits([Iterations(5)]) for field in [work.id, work.workspace, work.path, work.request, work.summary] {
@@ -936,7 +936,7 @@ public flow capture(pending: Pending, confirmed: Confirmed, summary: Summary) ->
     let read = pending.evidence;
     // Keep fields unescaped until the event codec filters known literals.
     var selection = read.operation.wire() + "\n";
-    if read.operation == ReadOperation.Search {
+    if read.operation == ReadOperation::Search {
         selection = selection + read.literal + "\n";
     }
     if read.files.len() > 0 {
@@ -945,63 +945,63 @@ public flow capture(pending: Pending, confirmed: Confirmed, summary: Summary) ->
     return Ok(
         [
             TraceEvent {
-                role = TraceRole.User,
-                kind = TraceKind.Request,
+                role = TraceRole::User,
+                kind = TraceKind::Request,
                 name = "",
                 text = pending.request
             },
             TraceEvent {
-                role = TraceRole.Tool,
-                kind = TraceKind.Request,
+                role = TraceRole::Tool,
+                kind = TraceKind::Request,
                 name = read.operation.wire(),
                 text = selection
             },
             TraceEvent {
-                role = TraceRole.Tool,
-                kind = TraceKind.Result,
+                role = TraceRole::Tool,
+                kind = TraceKind::Result,
                 name = read.operation.wire(),
                 text = read.outcome
             },
             TraceEvent {
-                role = TraceRole.Assistant,
-                kind = TraceKind.Result,
+                role = TraceRole::Assistant,
+                kind = TraceKind::Result,
                 name = "read-child",
                 text = read.result
             },
             TraceEvent {
-                role = TraceRole.Assistant,
-                kind = TraceKind.Result,
+                role = TraceRole::Assistant,
+                kind = TraceKind::Result,
                 name = "read-summary",
                 text = read.summary
             },
             TraceEvent {
-                role = TraceRole.Assistant,
-                kind = TraceKind.Delegate,
+                role = TraceRole::Assistant,
+                kind = TraceKind::Delegate,
                 name = "edit-child",
                 text = pending.task
             },
             TraceEvent {
-                role = TraceRole.User,
-                kind = TraceKind.Approval,
+                role = TraceRole::User,
+                kind = TraceKind::Approval,
                 name = "edit",
                 text = "confirmed for this invocation only"
             },
             TraceEvent {
-                role = TraceRole.Tool,
-                kind = TraceKind.Applied,
+                role = TraceRole::Tool,
+                kind = TraceKind::Applied,
                 name = "edit",
                 text = selected.id
             },
             TraceEvent {
                 role = if summary.model_generated {
-                    TraceRole.Assistant
+                    TraceRole::Assistant
                 } else {
-                    TraceRole.System
+                    TraceRole::System
                 },
                 kind = if summary.model_generated {
-                    TraceKind.Answer
+                    TraceKind::Answer
                 } else {
-                    TraceKind.Notice
+                    TraceKind::Notice
                 },
                 name = "",
                 text = summary.answer
@@ -1014,7 +1014,7 @@ public flow capture(pending: Pending, confirmed: Confirmed, summary: Summary) ->
 // from results: a file with no matches will not appear in a search outcome.
 public flow selection(events: Array<TraceEvent>, policy: Policy) -> Result<Option<string>, string> {
     @limits([Iterations(48)]) for event in events {
-        if event.role == TraceRole.Tool && event.kind == TraceKind.Request && (
+        if event.role == TraceRole::Tool && event.kind == TraceKind::Request && (
             event.name == "read"
                 || event.name == "search"
         ) {
@@ -1036,7 +1036,7 @@ public flow selection(events: Array<TraceEvent>, policy: Policy) -> Result<Optio
 public flow evidence(events: Array<TraceEvent>, policy: Policy) -> Result<Option<string>, string> {
     var selected: Option<string> = None();
     @limits([Iterations(48)]) for event in events {
-        if event.role == TraceRole.Tool && event.kind == TraceKind.Result && (
+        if event.role == TraceRole::Tool && event.kind == TraceKind::Result && (
             event.name == "read"
                 || event.name == "search"
         ) {
@@ -1060,13 +1060,13 @@ public flow summary_source(frame: TraceFrame, summary: string, policy: Policy) -
     SummarySource,
     string
 > {
-    var origin = SummarySource.Unknown;
+    var origin = SummarySource::Unknown;
     var matches: usize = 0;
     @limits([Iterations(48)]) for event in frame.events {
-        if (event.role == TraceRole.Assistant && event.kind == TraceKind.Answer)
+        if (event.role == TraceRole::Assistant && event.kind == TraceKind::Answer)
             || (
-            event.role == TraceRole.System
-                && event.kind == TraceKind.Notice
+            event.role == TraceRole::System
+                && event.kind == TraceKind::Notice
         ) {
             let value = match event_text_codec_decode(event.text, policy) {
                 Ok(item) => item,
@@ -1076,10 +1076,10 @@ public flow summary_source(frame: TraceFrame, summary: string, policy: Policy) -
             };
             if value == summary {
                 matches = matches + 1;
-                origin = if event.role == TraceRole.System {
-                    SummarySource.System
+                origin = if event.role == TraceRole::System {
+                    SummarySource::System
                 } else {
-                    SummarySource.Model
+                    SummarySource::Model
                 };
             }
         }
@@ -1087,7 +1087,7 @@ public flow summary_source(frame: TraceFrame, summary: string, policy: Policy) -
     return Ok(if matches == 1 {
         origin
     } else {
-        SummarySource.Unknown
+        SummarySource::Unknown
     });
 }
 
@@ -1118,22 +1118,22 @@ public flow abandoned_fact(id: string) -> WorkFacts {
     return stored_fact(
         id,
         "User abandoned interrupted work; its effect is unknown. Inspect the file before a new edit.",
-        SummarySource.System,
-        CheckSummary.Unknown
+        SummarySource::System,
+        CheckSummary::Unknown
     );
 }
 
 // Pure projections of captured historical records; no storage, file or model calls.
 public flow extra_fact(item: ContinuousWorkEntry, policy: Policy) -> Result<WorkFacts, string> {
     if item.result.phase.is_abandoned() && (
-        item.check.phase == CheckState.NotRequested
-            || item.check.phase == CheckState.Planned
+        item.check.phase == CheckState::NotRequested
+            || item.check.phase == CheckState::Planned
     ) {
         return Ok(abandoned_fact(item.core.id));
     }
     if !item.result.phase.is_complete() || (
-        item.check.phase != CheckState.NotRequested && !item.check.phase.is_complete()
-            && item.check.phase != CheckState.Abandoned
+        item.check.phase != CheckState::NotRequested && !item.check.phase.is_complete()
+            && item.check.phase != CheckState::Abandoned
     ) {
         return Err("continuous work unresolved");
     }
@@ -1173,7 +1173,7 @@ public flow extra_fact(item: ContinuousWorkEntry, policy: Policy) -> Result<Work
             summary_source = item.result.phase.source(),
             selection = chosen,
             evidence = observed,
-            check = CheckSummary.recorded(item.check.phase, output)
+            check = CheckSummary::recorded(item.check.phase, output)
         }
     );
 }
@@ -1184,7 +1184,7 @@ flow short_text(value: string) -> string {
     if char_count(value) <= 128 {
         return value;
     }
-    return match get_char_slice(value, Range.closed(0, 127)) {
+    return match get_char_slice(value, Range::closed(0, 127)) {
         Some(text) => text,
         None() => ""
     };
@@ -1252,10 +1252,10 @@ public flow completed_fact(
     label: string
 ) -> Result<WorkFacts, string> {
     let outcome = match check {
-        None() => CheckSummary.NotRequested,
+        None() => CheckSummary::NotRequested,
         Some(value) => match value.phase {
-            CheckState.Complete(result) => CheckSummary.Complete(result, value.output),
-            CheckState.Abandoned => CheckSummary.Abandoned,
+            CheckState::Complete(result) => CheckSummary::Complete(result, value.output),
+            CheckState::Abandoned => CheckSummary::Abandoned,
             _ => {
                 return Err(label + " check unresolved");
             }
@@ -1334,9 +1334,7 @@ flow stage(confirmed: bool, read: ReadLedger) -> WorkLedger {
 
 // This frame admits quoted Unicode. The native parser subsequently checks
 // separators and escapes; no nested or non-string leaf reaches decoding.
-flow framed(raw: string) -> bool {
-    return flat_string_frame(raw, 52, true);
-}
+flow framed(raw: string) -> bool = flat_string_frame(raw, 52, true);
 
 flow fields_error(fields: Array<string>) -> string {
     if fields.len() != 52 {
@@ -1402,7 +1400,7 @@ flow fields(value: Captured, phase: StoredWorkPhase) -> Array<string> {
     if value.evidence.files.len() == 2 {
         selected_second = value.evidence.files[1];
     }
-    let confirmed = phase == StoredWorkPhase.SummaryConfirmed;
+    let confirmed = phase == StoredWorkPhase::SummaryConfirmed;
     return [
         "nomo-work-record-v1",
         phase.wire(),
@@ -1561,7 +1559,7 @@ public flow validate(row: CapturedWork) -> Result<Captured, string> {
     let evidence = Evidence {
         request = data[11],
         task = data[12],
-        operation = ReadOperation.parse(data[13]),
+        operation = ReadOperation::parse(data[13]),
         files = selected,
         literal = data[18],
         outcome = data[19],
@@ -1578,7 +1576,7 @@ public flow validate(row: CapturedWork) -> Result<Captured, string> {
     if invalid_task != "" {
         return Err(invalid_task);
     }
-    let confirmed = row.phase == StoredWorkPhase.SummaryConfirmed;
+    let confirmed = row.phase == StoredWorkPhase::SummaryConfirmed;
     if confirmed {
         let summary = text_error(data[27], "saved final summary");
         if summary != "" {
@@ -1648,7 +1646,7 @@ public flow partial(binding: Binding, evidence: Evidence, task: string, prepared
         summary = "",
         ledger = stage(false, evidence.ledger)
     };
-    let row = match encode(captured, StoredWorkPhase.SummaryUnconfirmed) {
+    let row = match encode(captured, StoredWorkPhase::SummaryUnconfirmed) {
         Ok(value) => value,
         Err(error) => {
             return Err(error);
@@ -1670,7 +1668,7 @@ public flow confirm(row: CapturedWork, summary: string) -> Result<CapturedWork, 
             return Err(error);
         }
     };
-    if row.phase != StoredWorkPhase.SummaryUnconfirmed {
+    if row.phase != StoredWorkPhase::SummaryUnconfirmed {
         return Err("work summary update requires an unconfirmed record");
     }
     let invalid = text_error(summary, "saved final summary");
@@ -1681,7 +1679,7 @@ public flow confirm(row: CapturedWork, summary: string) -> Result<CapturedWork, 
         summary,
         ledger = stage(true, captured.evidence.ledger)
     };
-    let result = match encode(complete, StoredWorkPhase.SummaryConfirmed) {
+    let result = match encode(complete, StoredWorkPhase::SummaryConfirmed) {
         Ok(value) => value,
         Err(error) => {
             return Err(error);
@@ -1706,25 +1704,23 @@ public flow admit(row: CapturedWork) -> Result<bool, string> {
             return Err(error);
         }
     };
-    if row.phase != StoredWorkPhase.SummaryUnconfirmed {
+    if row.phase != StoredWorkPhase::SummaryUnconfirmed {
         return Err("work admission requires an unconfirmed candidate");
     }
-    let control = from_char(char.from_u32(1).unwrap());
-    let repeated: Array<string> = Array.repeat(512, control);
+    let control = from_char(char::from_u32(1).unwrap());
+    let repeated: Array<string> = Array::repeat(512, control);
     let summary = concat(repeated);
     let hypothetical = captured {
         summary,
         ledger = stage(true, captured.evidence.ledger)
     };
-    return match encode(hypothetical, StoredWorkPhase.SummaryConfirmed) {
+    return match encode(hypothetical, StoredWorkPhase::SummaryConfirmed) {
         Ok(_) => Ok(true),
         Err(error) => Err(error)
     };
 }
 
-public flow same_record(left: CapturedWork, right: CapturedWork) -> bool {
-    return left == right;
-}
+public flow same_record(left: CapturedWork, right: CapturedWork) -> bool = left == right;
 
 public type Failure = {
     state: WorkLedger,
@@ -1909,9 +1905,9 @@ public flow wire_check_attempt(input: CheckAttempt) -> JsonValue ![] {
     return json_fields(
         json_value(input),
         [
-            ("phase", JsonValue.String(input.phase.wire())),
-            ("outcome", JsonValue.String(input.phase.wire_outcome())),
-            ("exit_code", JsonValue.String(input.phase.wire_exit()))
+            ("phase", JsonValue::String(input.phase.wire())),
+            ("outcome", JsonValue::String(input.phase.wire_outcome())),
+            ("exit_code", JsonValue::String(input.phase.wire_exit()))
         ]
     );
 }
@@ -1921,15 +1917,15 @@ public flow wire_check_frame(input: CapturedCheckAttempt) -> JsonValue ![] {
 }
 
 public flow wire_check_output(input: CapturedCheckOutput) -> JsonValue ![] {
-    return json_fields(json_value(input), [("slot", JsonValue.String(input.slot.wire()))]);
+    return json_fields(json_value(input), [("slot", JsonValue::String(input.slot.wire()))]);
 }
 
 public flow wire_work(input: WorkAttempt) -> JsonValue ![] {
-    return json_fields(json_value(input), [("phase", JsonValue.String(input.phase.wire()))]);
+    return json_fields(json_value(input), [("phase", JsonValue::String(input.phase.wire()))]);
 }
 
 public flow wire_stored_work(input: CapturedWork) -> JsonValue ![] {
-    return json_fields(json_value(input), [("phase", JsonValue.String(input.phase.wire()))]);
+    return json_fields(json_value(input), [("phase", JsonValue::String(input.phase.wire()))]);
 }
 
 public flow wire_followup(input: FollowupAttempt) -> JsonValue ![] {
@@ -1943,7 +1939,7 @@ public flow wire_followup(input: FollowupAttempt) -> JsonValue ![] {
     );
     return json_fields(
         json_value(input),
-        [("phase", JsonValue.String(input.phase.wire())), ("parent", parent)]
+        [("phase", JsonValue::String(input.phase.wire())), ("parent", parent)]
     );
 }
 
@@ -1951,9 +1947,9 @@ public flow wire_work_fact(input: WorkFacts) -> JsonValue ![] {
     return json_fields(
         json_value(input),
         [
-            ("summary_source", JsonValue.String(input.summary_source.wire())),
-            ("check", JsonValue.String(input.check.wire())),
-            ("exit_code", JsonValue.String(input.check.wire_exit())),
+            ("summary_source", JsonValue::String(input.summary_source.wire())),
+            ("check", JsonValue::String(input.check.wire())),
+            ("exit_code", JsonValue::String(input.check.wire_exit())),
             ("output", json_value(input.check.output()))
         ]
     );
@@ -1961,23 +1957,23 @@ public flow wire_work_fact(input: WorkFacts) -> JsonValue ![] {
 
 public flow wire_continuous(input: ContinuousWorkEntry) -> JsonValue ![] {
     let edit = json_fields(
-        JsonValue.Object(Map.new()),
-        [("phase", JsonValue.String(input.edit.wire())), ("binding", json_value(input.edit.binding()))]
+        JsonValue::Object(Map::new()),
+        [("phase", JsonValue::String(input.edit.wire())), ("binding", json_value(input.edit.binding()))]
     );
     let result = json_fields(
         json_value(input.result),
         [
             ("events", wire_traces(input.result.events)),
-            ("phase", JsonValue.String(input.result.phase.wire())),
-            ("source", JsonValue.String(input.result.phase.wire_source()))
+            ("phase", JsonValue::String(input.result.phase.wire())),
+            ("source", JsonValue::String(input.result.phase.wire_source()))
         ]
     );
     let check = json_fields(
         json_value(input.check),
         [
-            ("phase", JsonValue.String(input.check.phase.wire())),
-            ("outcome", JsonValue.String(input.check.phase.wire_outcome())),
-            ("exit_code", JsonValue.String(input.check.phase.wire_exit()))
+            ("phase", JsonValue::String(input.check.phase.wire())),
+            ("outcome", JsonValue::String(input.check.phase.wire_outcome())),
+            ("exit_code", JsonValue::String(input.check.phase.wire_exit()))
         ]
     );
     return json_fields(json_value(input), [("edit", edit), ("result", result), ("check", check)]);

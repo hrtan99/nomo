@@ -1,5 +1,6 @@
 module nomo.adapters.cli.checkpoints;
 
+import std.memory.StorageError;
 import nomo.adapters.cli.checkpoint_input.{
     Request,
     harness_checkpoint_args_parse,
@@ -71,7 +72,7 @@ public flow harness_checkpoint_entry_run_init(args: Array<string>) -> i32 ![
 public flow run_save(args: Array<string>) -> i32 ![
     Console,
     Memory,
-    Fs.read<ReadOnlyRoot>,
+    Fs::read<ReadOnlyRoot>,
     Error<StorageError>,
     Error<IndexError>,
     Error<IOError>,
@@ -159,7 +160,7 @@ flow harness_successor_entry_refused(error: string) -> i32 {
 public flow run_continue(args: Array<string>) -> i32 ![
     Console,
     Memory,
-    Fs.read<ReadOnlyRoot>,
+    Fs::read<ReadOnlyRoot>,
     Error<StorageError>,
     Error<IndexError>,
     Error<IOError>,
@@ -252,10 +253,10 @@ public flow harness_successor_entry_run_show(args: Array<string>) -> i32 {
 // Display literal argv as JSON so spaces, quotes and flag-looking values retain
 // their meaning. These are guidance data, never commands executed by Nomo.
 flow display(label: string, values: Array<string>) -> unit {
-    let message = Message.new(values);
+    let message = Message::new(values);
     let conversion: Option<Message<JsonValue>> = message.cast<JsonValue>();
     let json = match conversion {
-        Some(value) => value.body,
+        Some(value) => value.content,
         None() => {
             println("GUIDANCE Use help for the command contract.");
             return;
@@ -359,7 +360,7 @@ public flow session_lifecycle_run_init(args: Array<string>) -> i32 ![
 public flow run_new(args: Array<string>) -> i32 ![
     Console,
     Memory,
-    Fs.read<ReadOnlyRoot>,
+    Fs::read<ReadOnlyRoot>,
     Error<StorageError>,
     Error<IndexError>,
     Error<IOError>,
@@ -402,7 +403,7 @@ public flow run_new(args: Array<string>) -> i32 ![
 public flow run_resume(args: Array<string>) -> i32 ![
     Console,
     Memory,
-    Fs.read<ReadOnlyRoot>,
+    Fs::read<ReadOnlyRoot>,
     Error<StorageError>,
     Error<IndexError>,
     Error<IOError>,

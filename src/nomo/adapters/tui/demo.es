@@ -40,30 +40,30 @@ public flow example() -> Dashboard {
         demo = true,
         nodes = [
             Node {
-                kind = NodeKind.Agent, id = "architect",
+                kind = NodeKind::Agent, id = "architect",
                 label = "architect",
                 model = "local / demo",
-                status = Status.Complete,
+                status = Status::Complete,
                 task = "Shape the reading experience",
                 branch = "feat/reading-room",
                 context_percent = None(),
                 output = ["Plan accepted", "Assigned engine and storage"],
             },
             Node {
-                kind = NodeKind.Agent, id = "storage",
+                kind = NodeKind::Agent, id = "storage",
                 label = "storage",
                 model = "sample model",
-                status = Status.Complete,
+                status = Status::Complete,
                 task = "Keep bookmarks and reading position",
                 branch = "feat/reading-memory",
                 context_percent = Some(23),
                 output = ["Saved bookmark state", "Persistence checks passed"],
             },
             Node {
-                kind = NodeKind.Agent, id = "engine",
+                kind = NodeKind::Agent, id = "engine",
                 label = "engine",
                 model = "sample model",
-                status = Status.UsingTool("read_file · reader.es"),
+                status = Status::UsingTool("read_file · reader.es"),
                 task = "Keep reading state uninterrupted",
                 branch = "feat/reading-engine",
                 context_percent = Some(25),
@@ -74,10 +74,10 @@ public flow example() -> Dashboard {
                 ],
             },
             Node {
-                kind = NodeKind.Agent, id = "review",
+                kind = NodeKind::Agent, id = "review",
                 label = "review",
                 model = "sample model",
-                status = Status.Working,
+                status = Status::Working,
                 task = "Review persistence and recovery",
                 branch = "review/reading-memory",
                 context_percent = Some(7),
@@ -88,18 +88,18 @@ public flow example() -> Dashboard {
                 ],
             },
             Node {
-                kind = NodeKind.Agent, id = "interface",
+                kind = NodeKind::Agent, id = "interface",
                 label = "interface",
                 model = "sample model",
-                status = Status.Waiting,
+                status = Status::Waiting,
                 task = "Compose a focused reading surface",
                 branch = "feat/reading-surface",
                 context_percent = None(),
                 output = ["Waiting for engine", "No work has started"],
             },
             Node {
-                kind = NodeKind.Tool(1), id = "read-reader", label = "read_file", model = "Tool call",
-                status = Status.Working, task = "reader.es", branch = "", context_percent = None(), output = [],
+                kind = NodeKind::Tool(1), id = "read-reader", label = "read_file", model = "Tool call",
+                status = Status::Working, task = "reader.es", branch = "", context_percent = None(), output = [],
             },
         ],
         links = [
@@ -258,7 +258,7 @@ public flow main(args: Array<string>) -> i32 ![Console, Error<IOError>, Error<In
         usage();
         return 0;
     }
-    let colors = palette(Appearance.Terminal);
+    let colors = palette(Appearance::Terminal);
     if !config.export_frames && !args.iter().any(item => item == "--agent") {
         let desk = nomo.adapters.tui.demo.workspace("reading-room");
         let dashboard = example();
@@ -305,7 +305,7 @@ public flow conversation(desk: Desk, item: Choice) -> Desk {
         ],
         _ => [],
     };
-    return desk { session = item.id, title = item.title, turns, pane = Pane.Chat };
+    return desk { session = item.id, title = item.title, turns, pane = Pane::Chat };
 }
 
 public flow workspace(project: string) -> Desk {
@@ -330,10 +330,10 @@ public agent DemoWorkbench = { drafts: Map<string, Draft>, queues: Map<string, A
 public flow workbench() -> DemoWorkbench {
     let books = workspace("reading-room");
     let notes = workspace("field-notes");
-    let desks = books.sessions.extend(notes.sessions).iter().fold(Map.new(), (saved: Map<string, Desk>, item: Choice) => saved.insert(item.id,
+    let desks = books.sessions.extend(notes.sessions).iter().fold(Map::new(), (saved: Map<string, Desk>, item: Choice) => saved.insert(item.id,
         conversation(if item.id == "notes-1" { notes } else { books }, item)));
-    let workspaces = desks.keys().iter().fold(Map.new(), (saved: Map<string, string>, id: string) => saved.insert(id, if id == "notes-1" { "field-notes" } else { "reading-room" }));
-    return DemoWorkbench { drafts = Map.new(), queues = Map.new(), models = Map.new(), desks, chosen = Map.new(), workspaces, opened = "reading-room" };
+    let workspaces = desks.keys().iter().fold(Map::new(), (saved: Map<string, string>, id: string) => saved.insert(id, if id == "notes-1" { "field-notes" } else { "reading-room" }));
+    return DemoWorkbench { drafts = Map::new(), queues = Map::new(), models = Map::new(), desks, chosen = Map::new(), workspaces, opened = "reading-room" };
 }
 
 impl DemoWorkbench {
@@ -361,19 +361,19 @@ impl DemoWorkbench {
     }
 }
 impl DemoWorkbench ~ DraftRepository {
-    flow load(self, key: string) -> Option<Draft> { return self.drafts.get(key); }
+    flow load(self, key: string) -> Option<Draft> = self.drafts.get(key);
     flow save(self, key: string, draft: Draft) -> unit { self.write_draft(key, draft); }
 }
 impl DemoWorkbench ~ MessageOutbox {
-    flow queued(self, session: string) -> Array<string> { return self.queues.get(session).unwrap_or([]); }
+    flow queued(self, session: string) -> Array<string> = self.queues.get(session).unwrap_or([]);
     flow save_queue(self, session: string, messages: Array<string>) -> unit { self.write_queue(session, messages); }
 }
 impl DemoWorkbench ~ ModelPreferences {
-    flow model(self, session: string, service: string) -> Option<string> { return self.models.get(session); }
+    flow model(self, session: string, service: string) -> Option<string> = self.models.get(session);
     flow set_model(self, session: string, service: string, model: string) -> unit { self.write_model(session, service, model); }
 }
 impl DemoWorkbench ~ ConversationReader {
-    flow load(self, id: string) -> nomo.domain.conversation.SavedSession { return self.saved(id); }
+    flow load(self, id: string) -> nomo.domain.conversation.SavedSession = self.saved(id);
     flow message(self, id: string, index: i64) -> nomo.domain.conversation.ChatMessage { return self.transcript_message(self.desks.get(id).unwrap().turns.get(usize { bits = index.bits }).unwrap()).message; }
     flow messages(self, id: string, after: i64, end: Option<i64>) -> Array<nomo.domain.conversation.ChatMessage> {
         return self.desks.get(id).unwrap().turns.iter().map(item => self.transcript_message(item).message).collect();
@@ -388,7 +388,7 @@ impl DemoWorkbench ~ TranscriptReader {
 impl DemoWorkbench ~ ConversationCatalog {
     flow rename(self, id: string, title: string) -> unit { self.rename_session(id, title); }
     flow create(self, workspace: string, title: string) -> nomo.domain.conversation.SavedSession { return self.create_session(workspace, title); }
-    flow selected(self, workspace: string) -> Option<string> { return self.chosen.get(workspace); }
+    flow selected(self, workspace: string) -> Option<string> = self.chosen.get(workspace);
     flow select(self, workspace: string, id: string) -> nomo.domain.conversation.SavedSession { return self.select_session(workspace, id); }
     flow sessions(self, workspace: string) -> Array<nomo.domain.conversation.SavedSession> {
         return self.saved_sessions(workspace);
@@ -396,8 +396,8 @@ impl DemoWorkbench ~ ConversationCatalog {
     flow all_sessions(self) -> Array<nomo.domain.conversation.SavedSession> { return self.desks.keys().iter().map(id => self.saved(id)).collect(); }
 }
 impl DemoWorkbench ~ nomo.application.workspace.ports.ProjectFileSource {
-    flow text(self, path: string) -> string { return "Offline demo"; }
-    flow entries(self, path: string) -> Array<nomo.domain.workspace.PathInfo> { return []; }
+    flow text(self, path: string) -> string = "Offline demo";
+    flow entries(self, path: string) -> Array<nomo.domain.workspace.PathInfo> = [];
     flow metadata(self, path: string) -> nomo.domain.workspace.PathInfo { return nomo.domain.workspace.PathInfo { path, is_file = true, is_dir = false, bytes = 12 }; }
 }
 
@@ -406,7 +406,7 @@ impl DemoWorkbench {
     public flow write_queue(var self, session: string, messages: Array<string>) -> unit { self.queues = self.queues.insert(session, messages); }
     public flow write_model(var self, session: string, service: string, model: string) -> unit { self.models = self.models.insert(session, model); }
     public flow rename_session(var self, id: string, title: string) -> unit {
-        self.desks = self.desks.iter().fold(Map.new(), (saved: Map<string, Desk>, pair: (string, Desk)) => { let (key, desk) = pair; return saved.insert(key, nomo.adapters.tui.core.session.renamed(desk, id, title)); });
+        self.desks = self.desks.iter().fold(Map::new(), (saved: Map<string, Desk>, pair: (string, Desk)) => { let (key, desk) = pair; return saved.insert(key, nomo.adapters.tui.core.session.renamed(desk, id, title)); });
     }
     public flow create_session(var self, workspace: string, title: string) -> nomo.domain.conversation.SavedSession {
         let id = "sample-" + std.text.from_usize(self.desks.len());
@@ -425,37 +425,37 @@ impl DemoRuntime ~ nomo.adapters.tui.runtime.ports.SessionWorker {
     flow run(self, start: nomo.adapters.tui.core.ports.SessionStart, channel: nomo.adapters.tui.runtime.mailbox.Mailbox) -> i32 {
         let fixture = self.fixture;
         match start {
-            SessionStart.Title(_, _, _) => { return 0; },
-            SessionStart.Turn(id, text, _) => {
+            SessionStart::Title(_, _, _) => { return 0; },
+            SessionStart::Turn(id, text, _) => {
                 fixture.reply(id, text);
-                publish(channel, Event.Workspace(fixture.frame(id)));
+                publish(channel, Event::Workspace(fixture.frame(id)));
                 return 0;
             },
             _ => (),
         }
         var id = match start {
-            SessionStart.Existing(id) => id,
-            SessionStart.New(title) => fixture.create(fixture.opened_project(), title).id,
+            SessionStart::Existing(id) => id,
+            SessionStart::New(title) => fixture.create(fixture.opened_project(), title).id,
             _ => "reading-1",
         };
-        publish(channel, Event.Workspace(fixture.frame(id)));
-        publish(channel, Event.Agents(fixture.agents(id)));
+        publish(channel, Event::Workspace(fixture.frame(id)));
+        publish(channel, Event::Agents(fixture.agents(id)));
         while true {
             match next_request(channel) {
-                Some(Request.Quit) => { return 0; },
+                Some(Request::Quit) => { return 0; },
                 Some(request) => {
                     match request {
-                        Request.Open(project) => match fixture.open_project(project) {
+                        Request::Open(project) => match fixture.open_project(project) {
                             Some(selected) => { id = selected; },
-                            None() => publish(channel, Event.Output("The offline demo contains reading-room and field-notes.\n")),
+                            None() => publish(channel, Event::Output("The offline demo contains reading-room and field-notes.\n")),
                         },
-                        Request.New(title) => { id = fixture.create(fixture.opened_project(), title).id; },
-                        Request.Resume(Some(selected)) => { id = selected; },
-                        Request.Rename(title) => fixture.rename(id, title),
+                        Request::New(title) => { id = fixture.create(fixture.opened_project(), title).id; },
+                        Request::Resume(Some(selected)) => { id = selected; },
+                        Request::Rename(title) => fixture.rename(id, title),
                         _ => (),
                     }
-                    publish(channel, Event.Workspace(fixture.frame(id)));
-                    publish(channel, Event.Agents(fixture.agents(id)));
+                    publish(channel, Event::Workspace(fixture.frame(id)));
+                    publish(channel, Event::Agents(fixture.agents(id)));
                 },
                 None() => { return 0; },
             }
@@ -470,7 +470,7 @@ impl DemoWorkbench {
         let sample = example();
         return sample { project = self.saved(id).workspace };
     }
-    public flow opened_project(self) -> string { return self.opened; }
+    public flow opened_project(self) -> string = self.opened;
     public flow open_project(var self, project: string) -> Option<string> {
         let first = self.saved_sessions(project).get(0).map(item => item.id);
         if first != None() { self.opened = project; }

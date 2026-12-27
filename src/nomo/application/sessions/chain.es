@@ -1,5 +1,6 @@
 module nomo.application.sessions.chain;
 
+import std.memory.StorageError;
 import nomo.application.sessions.ports.{DiscoveryAuthority, SessionObservation, TerminalRead, TerminalWork};
 import nomo.domain.editing.{Selector as editing_Selector, selector_error};
 import nomo.domain.harness.loop.{allowed_error, question_error};
@@ -57,7 +58,7 @@ public flow discover(workspace: string, path: string, selector: Selector) -> Res
         }
     };
     @limits([Iterations(2)]) for row in selected {
-        let actual = match perform DiscoveryAuthority.inspect(row.id, workspace, path) {
+        let actual = match perform DiscoveryAuthority::inspect(row.id, workspace, path) {
             Ok(value) => value,
             Err(error) => {
                 return Err(error);
@@ -87,13 +88,13 @@ public flow latest_parent(workspace: string, path: string) -> Result<string, str
             return Err(error);
         }
     };
-    let selected = match select(before, workspace, path, Selector.Parent) {
+    let selected = match select(before, workspace, path, Selector::Parent) {
         Ok(value) => value,
         Err(error) => {
             return Err(error);
         }
     };
-    let actual = match perform DiscoveryAuthority.confirmed_parent(selected[0].id, workspace, path) {
+    let actual = match perform DiscoveryAuthority::confirmed_parent(selected[0].id, workspace, path) {
         Ok(value) => value,
         Err(error) => {
             return Err(error);
@@ -122,7 +123,7 @@ public flow latest_parent(workspace: string, path: string) -> Result<string, str
 }
 
 public flow observe(workspace: string, path: string) -> Result<Snapshot, string> ![
-    SessionObservation.capture,
+    SessionObservation::capture,
     Error<IndexError>,
     Error<BudgetExceeded>
 ] {
@@ -130,13 +131,13 @@ public flow observe(workspace: string, path: string) -> Result<Snapshot, string>
     if binding != "" {
         return Err(binding);
     }
-    let before = match perform SessionObservation.capture(ObservationPass.First) {
+    let before = match perform SessionObservation::capture(ObservationPass::First) {
         Ok(value) => value,
         Err(error) => {
             return Err(error);
         }
     };
-    let after = match perform SessionObservation.capture(ObservationPass.Recheck) {
+    let after = match perform SessionObservation::capture(ObservationPass::Recheck) {
         Ok(value) => value,
         Err(error) => {
             return Err(error);
@@ -155,8 +156,8 @@ public flow observe(workspace: string, path: string) -> Result<Snapshot, string>
 
 public flow work(request: TurnRequest) -> WorkRequest {
     return match request {
-        TurnRequest.New(value) => value,
-        TurnRequest.Continue(value) => value.work
+        TurnRequest::New(value) => value,
+        TurnRequest::Continue(value) => value.work
     };
 }
 
@@ -187,7 +188,7 @@ public flow request_error(request: TurnRequest) -> string {
         return cap;
     }
     match request {
-        TurnRequest.Continue(next) => {
+        TurnRequest::Continue(next) => {
             let parent = selector_error(next.parent, value.selected.workspace, value.selected.path);
             if parent != "" {
                 return parent;
@@ -196,28 +197,28 @@ public flow request_error(request: TurnRequest) -> string {
                 return "continuation requires a distinct child ID";
             }
         }
-        TurnRequest.New(_) => (),
+        TurnRequest::New(_) => (),
     }
     return "";
 }
 
 public flow dispatch(request: TurnRequest) -> WorkOutcome ![
-    TerminalWork.execute,
+    TerminalWork::execute,
     Error<IndexError>,
     Error<BudgetExceeded>
 ] {
     let invalid = request_error(request);
     if invalid != "" {
-        return WorkOutcome.Stopped(WorkStop {
+        return WorkOutcome::Stopped(WorkStop {
             state = fresh(),
             error = invalid
         });
     }
-    return perform TerminalWork.execute(request);
+    return perform TerminalWork::execute(request);
 }
 
 public flow read_selected(selected: editing_Selector) -> Result<Option<CapturedShow>, string> ![
-    TerminalRead.show,
+    TerminalRead::show,
     Error<IndexError>,
     Error<BudgetExceeded>
 ] {
@@ -225,11 +226,11 @@ public flow read_selected(selected: editing_Selector) -> Result<Option<CapturedS
     if invalid != "" {
         return Err(invalid);
     }
-    return perform TerminalRead.show(selected);
+    return perform TerminalRead::show(selected);
 }
 
 public flow read_latest(workspace: string, path: string) -> Result<string, string> ![
-    TerminalRead.latest,
+    TerminalRead::latest,
     Error<IndexError>,
     Error<BudgetExceeded>
 ] {
@@ -237,5 +238,5 @@ public flow read_latest(workspace: string, path: string) -> Result<string, strin
     if invalid != "" {
         return Err(invalid);
     }
-    return perform TerminalRead.latest(workspace, path);
+    return perform TerminalRead::latest(workspace, path);
 }

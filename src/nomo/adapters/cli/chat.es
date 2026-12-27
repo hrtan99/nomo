@@ -1,5 +1,6 @@
 module nomo.adapters.cli.chat;
 
+import std.memory.StorageError;
 import nomo.domain.sessions.work.WorkPhase;
 import nomo.domain.editing.LiteralEditPhase;
 import nomo.domain.conversation.wire_trace;
@@ -54,9 +55,9 @@ import std.text.{ends_with, from_i32};
 public flow read_session_run(args: Array<string>) -> i32 ![
     Console,
     Memory,
-    Fs.read<ReadOnlyRoot>,
-    Fs.list<ReadOnlyRoot>,
-    Fs.stat<ReadOnlyRoot>,
+    Fs::read<ReadOnlyRoot>,
+    Fs::list<ReadOnlyRoot>,
+    Fs::stat<ReadOnlyRoot>,
     Error<StorageError>,
     Error<IndexError>,
     Error<IOError>,
@@ -335,14 +336,14 @@ public flow read_session_status(args: Array<string>) -> i32 ![
             }),
             None() => None()
         };
-        match show(CheckSlot.First, first) {
+        match show(CheckSlot::First, first) {
             Ok(_) => (),
             Err(error) => {
                 println("REFUSED " + error);
                 return 1;
             }
         }
-        match show(CheckSlot.Followup, second) {
+        match show(CheckSlot::Followup, second) {
             Ok(_) => (),
             Err(error) => {
                 println("REFUSED " + error);
@@ -363,10 +364,10 @@ public flow read_session_status(args: Array<string>) -> i32 ![
 public flow recoverable_read_session_run(args: Array<string>) -> i32 ![
     Console,
     Memory,
-    Fs.read<ReadOnlyRoot>,
-    Fs.list<ReadOnlyRoot>,
-    Fs.stat<ReadOnlyRoot>,
-    Fs.read<PolicyRoot>,
+    Fs::read<ReadOnlyRoot>,
+    Fs::list<ReadOnlyRoot>,
+    Fs::stat<ReadOnlyRoot>,
+    Fs::read<PolicyRoot>,
     Error<StorageError>,
     Error<IndexError>,
     Error<IOError>,
@@ -584,26 +585,26 @@ public enum EditObservation {
 impl EditObservation {
     flow wire(self) -> string ![] {
         return match self {
-            EditObservation.Missing => "none",
-            EditObservation.Recorded(phase) => phase.wire(),
-            EditObservation.Unavailable => "unknown"
+            EditObservation::Missing => "none",
+            EditObservation::Recorded(phase) => phase.wire(),
+            EditObservation::Unavailable => "unknown"
         };
     }
 }
 flow edit_phase(result: Result<Option<LiteralEditRecord>, string>) -> EditObservation {
     return match result {
-        Ok(Some(item)) => EditObservation.Recorded(item.phase),
-        Ok(None()) => EditObservation.Missing,
-        Err(_) => EditObservation.Unavailable
+        Ok(Some(item)) => EditObservation::Recorded(item.phase),
+        Ok(None()) => EditObservation::Missing,
+        Err(_) => EditObservation::Unavailable
     };
 }
 
 flow show_edit_status(label: string, phase: EditObservation) -> unit {
     let text = match phase {
-        EditObservation.Recorded(LiteralEditPhase.Completed) => "edit completion was recorded; inspect the current file, which may have changed since.",
-        EditObservation.Recorded(LiteralEditPhase.Intent) => "edit intent was recorded but its outcome is unknown; inspect the file.",
-        EditObservation.Missing => "no edit journal is recorded; the earlier process may still act.",
-        EditObservation.Unavailable => "edit record is unavailable or changed; inspect the file."
+        EditObservation::Recorded(LiteralEditPhase::Completed) => "edit completion was recorded; inspect the current file, which may have changed since.",
+        EditObservation::Recorded(LiteralEditPhase::Intent) => "edit intent was recorded but its outcome is unknown; inspect the file.",
+        EditObservation::Missing => "no edit journal is recorded; the earlier process may still act.",
+        EditObservation::Unavailable => "edit record is unavailable or changed; inspect the file."
     };
     println("UNRESOLVED " + label + ": " + text);
 }
@@ -673,7 +674,7 @@ public type View = {
 public flow recoverable_read_session_status(args: Array<string>) -> i32 ![
     Console,
     Memory,
-    Fs.read<PolicyRoot>,
+    Fs::read<PolicyRoot>,
     Error<StorageError>,
     Error<IndexError>,
     Error<IOError>,
@@ -750,7 +751,7 @@ public flow recoverable_read_session_status(args: Array<string>) -> i32 ![
     var native_configured: i32 = 0;
     var legacy_native_unknown = false;
     @limits([Iterations(4096)]) for event in saved.value.events.events {
-        if event.role == TraceRole.System && event.kind == TraceKind.NativeBudget && (
+        if event.role == TraceRole::System && event.kind == TraceKind::NativeBudget && (
             event.name == "chat"
                 || event.name == "chat-large" || event.name == "chat-resilient"
                 || event.name == "chat-high-input"
@@ -772,7 +773,7 @@ public flow recoverable_read_session_status(args: Array<string>) -> i32 ![
             };
         }
     }
-    let completed_new = if saved.value.chat.phase == ChatPhase.Running && chat_reservations > 0 {
+    let completed_new = if saved.value.chat.phase == ChatPhase::Running && chat_reservations > 0 {
         chat_reservations - 1
     } else {
         chat_reservations
@@ -894,12 +895,12 @@ public flow recoverable_read_session_status(args: Array<string>) -> i32 ![
                 " reserved_calls=0 reserved_generation=0"
             }
         );
-        if item.check.phase == CheckState.Abandoned {
+        if item.check.phase == CheckState::Abandoned {
             println("ABANDONED CHECK: outcome unknown; inspect the workspace before further action.");
         }
     }
     var followup_phase: Option<WorkPhase> = None();
-    var followup_edit_phase = EditObservation.Missing;
+    var followup_edit_phase = EditObservation::Missing;
     var followup_reserved_calls: i32 = 0;
     var followup_reserved_tokens: i32 = 0;
     var followup_settled_calls: i32 = 0;
@@ -987,7 +988,7 @@ public flow recoverable_read_session_status(args: Array<string>) -> i32 ![
         None() => (),
     }
     var work_phase: Option<WorkPhase> = None();
-    var work_edit_phase = EditObservation.Missing;
+    var work_edit_phase = EditObservation::Missing;
     var work_reserved_calls: i32 = 0;
     var work_reserved_tokens: i32 = 0;
     var work_settled_calls: i32 = 0;
@@ -1018,38 +1019,38 @@ public flow recoverable_read_session_status(args: Array<string>) -> i32 ![
         None() => (),
     }
     let used = saved.value.chat.invocation.usage;
-    let pending = saved.value.chat.phase == ChatPhase.Running;
+    let pending = saved.value.chat.phase == ChatPhase::Running;
     if pending {
         println("UNRESOLVED CHAT: the turn was reserved; its outcome and process termination are not established. Do not repeat it.");
     }
-    if work_phase == Some(WorkPhase.Running) {
+    if work_phase == Some(WorkPhase::Running) {
         show_edit_status("WORK", work_edit_phase);
     }
-    if work_phase == Some(WorkPhase.Abandoned) {
+    if work_phase == Some(WorkPhase::Abandoned) {
         println("ABANDONED WORK: user chose to continue; the prior effect remains unknown and its full reservation is retained.");
     }
-    if followup_phase == Some(WorkPhase.Running) {
+    if followup_phase == Some(WorkPhase::Running) {
         show_edit_status("FOLLOWUP", followup_edit_phase);
     }
-    if check_phase == Some(CheckState.Abandoned) || followup_check_phase == Some(CheckState.Abandoned) {
+    if check_phase == Some(CheckState::Abandoned) || followup_check_phase == Some(CheckState::Abandoned) {
         println("ABANDONED CHECK: outcome unknown; inspect the workspace before further action.");
     }
-    if check_phase == Some(CheckState.Planned) {
+    if check_phase == Some(CheckState::Planned) {
         println("UNRESOLVED CHECK: no start was recorded at this snapshot; the earlier process may still act. Do not rerun automatically.");
     }
-    else if check_phase == Some(CheckState.Running) {
+    else if check_phase == Some(CheckState::Running) {
         println("UNRESOLVED CHECK: start was recorded but completion is unknown. Do not rerun automatically.");
     }
-    if followup_check_phase == Some(CheckState.Planned) {
+    if followup_check_phase == Some(CheckState::Planned) {
         println("UNRESOLVED FOLLOWUP CHECK: no start was recorded at this snapshot; the earlier process may still act. Do not rerun automatically.");
     }
-    else if followup_check_phase == Some(CheckState.Running) {
+    else if followup_check_phase == Some(CheckState::Running) {
         println("UNRESOLVED FOLLOWUP CHECK: start was recorded but completion is unknown. Do not rerun automatically.");
     }
-    if pending || work_phase == Some(WorkPhase.Running) || followup_phase == Some(WorkPhase.Running)
-        || check_phase == Some(CheckState.Planned)
-        || check_phase == Some(CheckState.Running) || followup_check_phase == Some(CheckState.Planned)
-        || followup_check_phase == Some(CheckState.Running) {
+    if pending || work_phase == Some(WorkPhase::Running) || followup_phase == Some(WorkPhase::Running)
+        || check_phase == Some(CheckState::Planned)
+        || check_phase == Some(CheckState::Running) || followup_check_phase == Some(CheckState::Planned)
+        || followup_check_phase == Some(CheckState::Running) {
         println("Before starting a separate session, ensure the earlier invocation has stopped and inspect the workspace. Use session-chat --new or session-id start with selected roots; a new session does not resolve this one and requires fresh approval.");
     }
     let pending_budget = chat_policy(saved.value.chat.format).pending_reservation(saved.value.chat.phase);
@@ -1130,30 +1131,30 @@ impl View {
     flow wire(self) -> JsonValue ![] {
         let check = match self.check_phase {
             Some(value) => value,
-            None() => CheckState.NotRequested
+            None() => CheckState::NotRequested
         };
         let followup_check = match self.followup_check_phase {
             Some(value) => value,
-            None() => CheckState.NotRequested
+            None() => CheckState::NotRequested
         };
         return json_fields(
             json_value(self),
             [
-                ("phase", JsonValue.String(self.phase.wire())),
-                ("events", JsonValue.Array(self.events.iter().map(event => wire_trace(event)).collect())),
-                ("work_phase", JsonValue.String(work_label(self.work_phase))),
-                ("work_edit_phase", JsonValue.String(self.work_edit_phase.wire())),
-                ("work_events", JsonValue.Array(self.work_events.iter().map(event => wire_trace(event)).collect())),
-                ("check_phase", JsonValue.String(check_label(self.check_phase))),
-                ("check_outcome", JsonValue.String(check.wire_outcome())),
-                ("check_exit", JsonValue.String(check.wire_exit())),
-                ("followup_phase", JsonValue.String(work_label(self.followup_phase))),
-                ("followup_edit_phase", JsonValue.String(self.followup_edit_phase.wire())),
-                ("followup_events", JsonValue.Array(self.followup_events.iter().map(event => wire_trace(event)).collect())),
-                ("followup_check_phase", JsonValue.String(check_label(self.followup_check_phase))),
-                ("followup_check_outcome", JsonValue.String(followup_check.wire_outcome())),
-                ("followup_check_exit", JsonValue.String(followup_check.wire_exit())),
-                ("additional_work", JsonValue.Array(self.additional_work.iter().map(item => wire_continuous(item)).collect()))
+                ("phase", JsonValue::String(self.phase.wire())),
+                ("events", JsonValue::Array(self.events.iter().map(event => wire_trace(event)).collect())),
+                ("work_phase", JsonValue::String(work_label(self.work_phase))),
+                ("work_edit_phase", JsonValue::String(self.work_edit_phase.wire())),
+                ("work_events", JsonValue::Array(self.work_events.iter().map(event => wire_trace(event)).collect())),
+                ("check_phase", JsonValue::String(check_label(self.check_phase))),
+                ("check_outcome", JsonValue::String(check.wire_outcome())),
+                ("check_exit", JsonValue::String(check.wire_exit())),
+                ("followup_phase", JsonValue::String(work_label(self.followup_phase))),
+                ("followup_edit_phase", JsonValue::String(self.followup_edit_phase.wire())),
+                ("followup_events", JsonValue::Array(self.followup_events.iter().map(event => wire_trace(event)).collect())),
+                ("followup_check_phase", JsonValue::String(check_label(self.followup_check_phase))),
+                ("followup_check_outcome", JsonValue::String(followup_check.wire_outcome())),
+                ("followup_check_exit", JsonValue::String(followup_check.wire_exit())),
+                ("additional_work", JsonValue::Array(self.additional_work.iter().map(item => wire_continuous(item)).collect()))
             ]
         );
     }

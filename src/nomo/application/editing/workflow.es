@@ -1,7 +1,7 @@
 module nomo.application.editing.workflow;
 
+import std.memory.StorageError;
 import nomo.application.editing.ports.{
-    Approval as ports_Approval,
     CurrentEditConsent,
     EditOriginal,
     Preview,
@@ -23,7 +23,7 @@ import nomo.domain.editing.{Binding, Confirmed, Prepared, Selector, bind, render
 import nomo.domain.limits.edit_json_bytes;
 import nomo.domain.sessions.work.WorkRequest;
 import nomo.domain.wire.{ascii_json_with, encode};
-import std.effects.Fs;
+import std.effects.{Approval, Fs};
 import std.fs.IOError as fs_IOError;
 import std.io.IOError;
 import std.text.from_usize;
@@ -135,7 +135,7 @@ public flow confirm_using<P ~ PreviewPresenter, C ~ CurrentEditConsent>(
     prepared: Prepared
 ) -> Result<Binding, string> ![
     Console,
-    ports_Approval,
+    Approval,
     Error<IOError>,
     Error<IndexError>,
     Error<BudgetExceeded>
@@ -160,10 +160,10 @@ public flow execute_execute<E ~ WorkEditor, J ~ EditJournal, C ~ WorkConfirmatio
 ) -> Result<Confirmed, string> ![
     Console,
     Memory,
-    ports_Approval,
-    Fs.stat<EditableRoot>,
-    Fs.read<EditableRoot>,
-    Fs.atomic_replace<EditableRoot>,
+    Approval,
+    Fs::stat<EditableRoot>,
+    Fs::read<EditableRoot>,
+    Fs::atomic_replace<EditableRoot>,
     Error<StorageError>,
     Error<IndexError>,
     Error<IOError>,
@@ -216,11 +216,11 @@ public flow work_controller_execute<
 >(stages: S, persistence: P, editor: E, confirmation: C, timeline: T, output: O, input: WorkRequest, run: Run) -> i32 ![
     Console,
     Memory,
-    ports_Approval,
-    Fs.read<ReadOnlyRoot>,
-    Fs.stat<EditableRoot>,
-    Fs.read<EditableRoot>,
-    Fs.atomic_replace<EditableRoot>,
+    Approval,
+    Fs::read<ReadOnlyRoot>,
+    Fs::stat<EditableRoot>,
+    Fs::read<EditableRoot>,
+    Fs::atomic_replace<EditableRoot>,
     Error<StorageError>,
     Error<IndexError>,
     Error<IOError>,
@@ -228,9 +228,9 @@ public flow work_controller_execute<
     Error<BudgetExceeded>
 ] {
     let prepared = stages.prepare(input) with {
-        EditOriginal.read(path) => editor.read_original(path);
-        HarnessProgress.write(line) => output.progress(line);
-        DiagnosticOutput.write(line) => output.diagnostic(line);
+        EditOriginal::read(path) => editor.read_original(path);
+        HarnessProgress::write(line) => output.progress(line);
+        DiagnosticOutput::write(line) => output.diagnostic(line);
     };
     let pending = match prepared {
         Ok(value) => value,
@@ -281,8 +281,8 @@ public flow work_controller_execute<
     };
     output.progress("POST_EDIT aggregate");
     let summarized = stages.summarize(completed) with {
-        HarnessProgress.write(line) => output.progress(line);
-        DiagnosticOutput.write(line) => output.diagnostic(line);
+        HarnessProgress::write(line) => output.progress(line);
+        DiagnosticOutput::write(line) => output.diagnostic(line);
     };
     let summary = match summarized {
         Ok(value) => value,

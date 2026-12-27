@@ -57,9 +57,9 @@ public flow decode<T>(text: string) -> T {
         Ok(value) => value,
         Err(_) => abort("migration packet is not JSON"),
     };
-    let typed: Option<Message<T>> = Message.new(json).cast<T>();
+    let typed: Option<Message<T>> = Message::new(json).cast<T>();
     return match typed {
-        Some(value) => value.body,
+        Some(value) => value.content,
         None() => abort("migration packet has an invalid stored value"),
     };
 }
@@ -78,7 +78,7 @@ public flow size(text: string) -> usize {
     };
 }
 
-public flow read<T>() -> T ![Fs.read<MigrationRoot>, Error<fs_IOError>, Error<ReadLimitError>] {
+public flow read<T>() -> T ![Fs::read<MigrationRoot>, Error<fs_IOError>, Error<ReadLimitError>] {
     let source = match path<MigrationRoot>("snapshot.json") {
         Ok(value) => value,
         Err(_) => abort("migration packet path is unavailable"),
@@ -221,12 +221,12 @@ flow copy(value: WireCopy) -> ConversationCopy {
         id = value.id,
         workspace = value.workspace,
         title = value.title,
-        kind = CopyKind.parse(value.kind),
+        kind = CopyKind::parse(value.kind),
         source = value.source,
         digest = from_array(value.digest),
         total = integer(value.total),
         cursor = integer(value.cursor),
-        phase = CopyPhase.parse(value.phase)
+        phase = CopyPhase::parse(value.phase)
     };
 }
 
@@ -234,9 +234,9 @@ flow attempt(value: WireAttempt) -> ExecutionAttempt {
     return ExecutionAttempt {
         id = value.id,
         session = value.session,
-        kind = AttemptKind.parse(value.kind),
+        kind = AttemptKind::parse(value.kind),
         label = value.label,
-        phase = AttemptPhase.parse(value.phase),
+        phase = AttemptPhase::parse(value.phase),
         input_event = integer(value.input_event),
         through = integer(value.through),
         result_event = integer(value.result_event),
@@ -250,7 +250,7 @@ flow journal(value: WireJournal) -> FileJournal {
         session = value.session,
         name = value.name,
         call = integer(value.call),
-        phase = JournalPhase.parse(value.phase),
+        phase = JournalPhase::parse(value.phase),
         steps = integer(value.steps),
         message = value.message,
         owner_call = integer(value.owner_call),
@@ -262,7 +262,7 @@ flow output(value: WireOutput) -> ProcessOutput ![Error<IndexError>] {
     return ProcessOutput {
         job = value.job,
         call = integer(value.call),
-        phase = JobEventKind.parse(value.phase),
+        phase = JobEventKind::parse(value.phase),
         exit_code = exit_code(value.exit_code),
         stdout = value.stdout,
         stderr = value.stderr,
@@ -274,17 +274,17 @@ flow output(value: WireOutput) -> ProcessOutput ![Error<IndexError>] {
 flow record(row: WireRow) -> NativeRecord ![Error<IndexError>] {
     let key = row.key;
     return match row.store {
-        "conversations.Counters" => NativeRecord.Counter(key, integer(decode<string>(row.value))),
-        "conversations.Selected" => NativeRecord.Selected(key, decode<string>(row.value)),
-        "conversations.Sessions" => NativeRecord.Session(key, session(decode<WireSession>(row.value))),
-        "conversations.Events" => NativeRecord.Event(key, event(decode<NativeMigrationWireEvent>(row.value))),
-        "conversations.Chunks" => NativeRecord.Chunk(key, decode<string>(row.value)),
-        "copies.Jobs" => NativeRecord.Copy(key, copy(decode<WireCopy>(row.value))),
-        "attempts.Counter" => NativeRecord.AttemptCounter(key, integer(decode<string>(row.value))),
-        "attempts.Attempts" => NativeRecord.ExecutionAttempt(key, attempt(decode<WireAttempt>(row.value))),
+        "conversations.Counters" => NativeRecord::Counter(key, integer(decode<string>(row.value))),
+        "conversations.Selected" => NativeRecord::Selected(key, decode<string>(row.value)),
+        "conversations.Sessions" => NativeRecord::Session(key, session(decode<WireSession>(row.value))),
+        "conversations.Events" => NativeRecord::Event(key, event(decode<NativeMigrationWireEvent>(row.value))),
+        "conversations.Chunks" => NativeRecord::Chunk(key, decode<string>(row.value)),
+        "copies.Jobs" => NativeRecord::Copy(key, copy(decode<WireCopy>(row.value))),
+        "attempts.Counter" => NativeRecord::AttemptCounter(key, integer(decode<string>(row.value))),
+        "attempts.Attempts" => NativeRecord::ExecutionAttempt(key, attempt(decode<WireAttempt>(row.value))),
         "configuration.Parsed" => {
             let value = decode<WireCache>(row.value);
-            NativeRecord.Configuration(
+            NativeRecord::Configuration(
                 key,
                 CachedConfiguration {
                     digest = from_array(value.digest),
@@ -293,11 +293,11 @@ flow record(row: WireRow) -> NativeRecord ![Error<IndexError>] {
                 }
             )
         },
-        "projects.Recent" => NativeRecord.Projects(key, decode<Array<string>>(row.value)),
-        "mutations.Journals" => NativeRecord.FileJournal(key, journal(decode<WireJournal>(row.value))),
-        "mutations.Steps" => NativeRecord.FileStep(key, decode_step(decode<RawFileStep>(row.value))),
-        "processes.Jobs" => NativeRecord.ProcessJob(key, native_job(decode<WireNativeJob>(row.value))),
-        "processes.Outputs" => NativeRecord.Output(key, output(decode<WireOutput>(row.value))),
+        "projects.Recent" => NativeRecord::Projects(key, decode<Array<string>>(row.value)),
+        "mutations.Journals" => NativeRecord::FileJournal(key, journal(decode<WireJournal>(row.value))),
+        "mutations.Steps" => NativeRecord::FileStep(key, decode_step(decode<RawFileStep>(row.value))),
+        "processes.Jobs" => NativeRecord::ProcessJob(key, native_job(decode<WireNativeJob>(row.value))),
+        "processes.Outputs" => NativeRecord::Output(key, output(decode<WireOutput>(row.value))),
         _ => abort("unsupported native migration store: " + row.store),
     };
 }
@@ -306,7 +306,7 @@ public type LegacyNativePacket = {};
 
 impl LegacyNativePacket ~ NativeStateSource {
     flow load(self) -> NativeImage ![
-        Fs.read<MigrationRoot>,
+        Fs::read<MigrationRoot>,
         Error<fs_IOError>,
         Error<ReadLimitError>,
         Error<IndexError>
@@ -317,7 +317,7 @@ impl LegacyNativePacket ~ NativeStateSource {
         }
         return NativeImage {
             source_sha256 = packet.source_sha256,
-            records = packet.rows.iter().map(row => record(row)).collect()
+            records = packet.rows.iter().map_collect(row => record(row))
         };
     }
 }
@@ -367,7 +367,7 @@ flow job(old: WireJob) -> ProjectJob ![Error<IndexError>] {
             id = old.id,
             workspace = old.workspace,
             arguments = old.arguments,
-            phase = ArchivedJobPhase.parse(old.phase),
+            phase = ArchivedJobPhase::parse(old.phase),
             exit_code = exit_code(old.exit_code),
             output_bytes = size(old.output_bytes),
             parts = old.chunks.len(),
@@ -381,7 +381,7 @@ public type ProjectStatePacket = {};
 
 impl ProjectStatePacket ~ ProjectStateSource {
     flow load(self) -> ProjectImage ![
-        Fs.read<MigrationRoot>,
+        Fs::read<MigrationRoot>,
         Error<fs_IOError>,
         Error<ReadLimitError>,
         Error<IndexError>
@@ -394,7 +394,7 @@ impl ProjectStatePacket ~ ProjectStateSource {
             source_sha256 = packet.source_sha256,
             projects = packet.projects,
             edits = packet.edits,
-            jobs = packet.jobs.iter().map(old => job(old)).collect(),
+            jobs = packet.jobs.iter().map_collect(old => job(old)),
             conversations = packet.conversations.iter().map(
                 old => ProjectConversation {
                     id = old.id,
@@ -422,7 +422,7 @@ public type RelocatedStatePacket = {};
 
 impl RelocatedStatePacket ~ RelocatedStateSource {
     flow load(self) -> RelocatedImage ![
-        Fs.read<MigrationRoot>,
+        Fs::read<MigrationRoot>,
         Error<fs_IOError>,
         Error<ReadLimitError>,
         Error<IndexError>
@@ -431,7 +431,7 @@ impl RelocatedStatePacket ~ RelocatedStateSource {
         if packet.format != "nomo-state-relocation-02413-v1" {
             abort("unsupported relocated state packet");
         }
-        let rows = packet.rows.iter().map(row => relocated_row(row)).collect();
+        let rows = packet.rows.iter().map_collect(row => relocated_row(row));
         return RelocatedImage {
             format = packet.format,
             source_sha256 = packet.source_sha256,
@@ -453,7 +453,7 @@ type RelocatedPacket = {
 };
 
 flow relocated_row(row: RelocatedRowFile) -> RelocatedRow ![
-    Fs.read<MigrationRoot>,
+    Fs::read<MigrationRoot>,
     Error<fs_IOError>,
     Error<ReadLimitError>
 ] {
@@ -474,7 +474,7 @@ type RawFileStep = {
 };
 flow decode_step(value: RawFileStep) -> FileStep ![] {
     return FileStep {
-        phase = StepPhase.parse(value.phase),
+        phase = StepPhase::parse(value.phase),
         paths = value.paths
     };
 }
@@ -494,6 +494,6 @@ flow native_job(input: WireNativeJob) -> ProcessJob ![] {
         program = input.program,
         arguments = input.arguments,
         handle = input.handle,
-        phase = JobPhase.parse(input.phase)
+        phase = JobPhase::parse(input.phase)
     };
 }

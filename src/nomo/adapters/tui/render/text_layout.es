@@ -20,25 +20,25 @@ public flow matches_columns(input: bytes, weights: Array<usize>, start: usize) -
         let stop = std.math.min(input.length, at + 4096);
         if byte_weight(input, weights, at, stop)?.unwrap() >= Unsupported { return false; }
         at = stop;
-        if at < input.length { perform std.task.Async.yield(); }
+        if at < input.length { perform std.task.Async::yield(); }
     }
     return true;
 }
 
 public flow regular_columns(input: bytes, start: usize) -> Option<ColumnWeights> {
-    let plain: Array<usize> = Array.repeat(32, Unsupported).extend(Array.repeat(95, 1)).push(Unsupported);
+    let plain: Array<usize> = Array::repeat(32, Unsupported).extend(Array::repeat(95, 1)).push(Unsupported);
     // Printable Latin-1 in UTF-8. Exclude the soft-hyphen byte to avoid
     // accepting a zero-width scalar. Columns ignore accepted continuations.
-    var columns = plain.extend(Array.repeat(32, Unsupported)).extend(Array.repeat(32, 0))
-        .extend(Array.repeat(64, Unsupported)).set(173, Unsupported)?.unwrap()
+    var columns = plain.extend(Array::repeat(32, Unsupported)).extend(Array::repeat(32, 0))
+        .extend(Array::repeat(64, Unsupported)).set(173, Unsupported)?.unwrap()
         .set(194, 1)?.unwrap().set(195, 1)?.unwrap();
     if !matches_columns(input, columns, start) {
         // ASCII, U+00C0–00FF and the complete CJK blocks encoded by E5–E9.
-        columns = plain.extend(Array.repeat(64, 0)).extend(Array.repeat(37, Unsupported))
-            .extend(Array.repeat(5, 2)).extend(Array.repeat(22, Unsupported)).set(195, 1)?.unwrap();
+        columns = plain.extend(Array::repeat(64, 0)).extend(Array::repeat(37, Unsupported))
+            .extend(Array::repeat(5, 2)).extend(Array::repeat(22, Unsupported)).set(195, 1)?.unwrap();
         if !matches_columns(input, columns, start) { return None(); }
     }
-    return Some(ColumnWeights { columns, spaces = Array.repeat(256, 0).set(32, 1)?.unwrap() });
+    return Some(ColumnWeights { columns, spaces = Array::repeat(256, 0).set(32, 1)?.unwrap() });
 }
 
 public flow regular_break(input: bytes, tables: ColumnWeights, first: usize, width: usize, prose: bool, words: bool) -> (usize, usize) {
@@ -80,7 +80,7 @@ public flow bulk_wrap(input: bytes, first: usize, previous: Array<SoftRow>, limi
         let (end, next) = regular_break(input, tables, at, width, prose, words);
         breaks = breaks.push(SoftRow { at, end });
         at = next;
-        if breaks.length % 8 == 0 { perform std.task.Async.yield(); }
+        if breaks.length % 8 == 0 { perform std.task.Async::yield(); }
     }
     return Some((breaks, at));
 }

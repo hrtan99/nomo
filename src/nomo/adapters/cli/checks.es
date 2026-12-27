@@ -1,5 +1,6 @@
 module nomo.adapters.cli.checks;
 
+import std.memory.StorageError;
 import nomo.domain.sessions.work.wire_check_output;
 import nomo.domain.sessions.work.CheckSlot;
 import nomo.domain.sessions.work.{CheckState, CheckOutcome};
@@ -90,7 +91,7 @@ public flow save_check_output(args: Array<string>, slot: CheckSlot) -> i32 ![
     Error<IOError>,
     Error<BudgetExceeded>
 ] {
-    if args.len() != 5 || (slot != CheckSlot.First && slot != CheckSlot.Followup) {
+    if args.len() != 5 || (slot != CheckSlot::First && slot != CheckSlot::Followup) {
         println("REFUSED invalid internal check action");
         return 1;
     }
@@ -106,10 +107,10 @@ public flow save_check_output(args: Array<string>, slot: CheckSlot) -> i32 ![
             return 1;
         }
     };
-    let message = Message.new(parsed);
+    let message = Message::new(parsed);
     let typed: Option<Message<Array<string>>> = message.cast<Array<string>>();
     let fields = match typed {
-        Some(item) => item.body,
+        Some(item) => item.content,
         None() => {
             println("REFUSED invalid output fields");
             return 1;
@@ -168,7 +169,7 @@ public flow run_slot(args: Array<string>, followup: bool) -> i32 ![
         }
     }
     if args.len() == 5 && args[0] == "finish" {
-        let outcome = match CheckOutcome.parse(args[3], args[4]) {
+        let outcome = match CheckOutcome::parse(args[3], args[4]) {
             Ok(value) => value,
             Err(error) => {
                 println("REFUSED " + error);
@@ -194,9 +195,9 @@ public flow run_slot(args: Array<string>, followup: bool) -> i32 ![
     }
     if args.len() == 5 && args[0] == "output" {
         return save_check_output(args, if followup {
-            CheckSlot.Followup
+            CheckSlot::Followup
         } else {
-            CheckSlot.First
+            CheckSlot::First
         });
     }
     println("REFUSED invalid internal check action");
@@ -231,7 +232,7 @@ public flow history_followup_check_run(args: Array<string>) -> i32 ![
 public flow run_mode(args: Array<string>, followup: bool) -> i32 ![
     Console,
     Memory,
-    Fs.read<PolicyRoot>,
+    Fs::read<PolicyRoot>,
     Error<StorageError>,
     Error<IndexError>,
     Error<IOError>,
@@ -300,7 +301,7 @@ flow run_lifecycle<L ~ CheckLifecycle>(lifecycle: L, args: Array<string>, policy
         }
     }
     if args.len() == 9 && (args[2] == "finish" || args[2] == "independent") {
-        let outcome = match CheckOutcome.parse(args[5], args[6]) {
+        let outcome = match CheckOutcome::parse(args[5], args[6]) {
             Ok(value) => value,
             Err(error) => {
                 println("REFUSED " + error);
@@ -318,9 +319,9 @@ flow run_lifecycle<L ~ CheckLifecycle>(lifecycle: L, args: Array<string>, policy
                 return 1;
             }
         };
-        let message: Option<Message<Array<string>>> = Message.new(parsed).cast<Array<string>>();
+        let message: Option<Message<Array<string>>> = Message::new(parsed).cast<Array<string>>();
         let fields = match message {
-            Some(item) => item.body,
+            Some(item) => item.content,
             None() => {
                 println("REFUSED invalid check output fields");
                 return 1;
@@ -380,7 +381,7 @@ flow run_lifecycle<L ~ CheckLifecycle>(lifecycle: L, args: Array<string>, policy
 public flow recoverable_history_check_run(args: Array<string>) -> i32 ![
     Console,
     Memory,
-    Fs.read<PolicyRoot>,
+    Fs::read<PolicyRoot>,
     Error<StorageError>,
     Error<IndexError>,
     Error<IOError>,
@@ -393,7 +394,7 @@ public flow recoverable_history_check_run(args: Array<string>) -> i32 ![
 public flow recoverable_history_followup_check_run(args: Array<string>) -> i32 ![
     Console,
     Memory,
-    Fs.read<PolicyRoot>,
+    Fs::read<PolicyRoot>,
     Error<StorageError>,
     Error<IndexError>,
     Error<IOError>,

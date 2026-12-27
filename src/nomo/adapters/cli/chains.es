@@ -1,5 +1,6 @@
 module nomo.adapters.cli.chains;
 
+import std.memory.StorageError;
 import nomo.adapters.cli.chain_input.{Command as chain_input_Command, WorkChainArgsInput, work_chain_args_parse, work_chain_selection_args_parse};
 import nomo.adapters.cli.console.display;
 import nomo.adapters.cli.edit_input.{Input, Work, edit_args_parse};
@@ -32,7 +33,6 @@ import nomo.adapters.storage.chains.{
     work_chain_store_complete,
     work_chain_store_inspect
 };
-import nomo.application.editing.ports.Approval as ports_Approval;
 import nomo.application.resources.{EditableRoot, ReadOnlyRoot};
 import nomo.application.sessions.chain.{request_error, selected_error, work};
 import nomo.domain.editing.{Confirmed, Selector, bind, selector_error};
@@ -61,7 +61,7 @@ import nomo.domain.sessions.chain.{
 import nomo.domain.sessions.work.{Pending, admit, partial, validate};
 import nomo.domain.text.text_printable;
 import nomo.domain.wire.{json, object};
-import std.effects.Fs;
+import std.effects.{Approval, Fs};
 import std.fs.IOError as fs_IOError;
 import std.io.{IOError, println, read_line};
 import std.runtime.error.IndexError;
@@ -116,15 +116,15 @@ public enum InputMode {
 impl InputMode {
     public flow wire(self) -> string ![] {
         return match self {
-            InputMode.Tty => "tty",
-            InputMode.NonTty => "non-tty"
+            InputMode::Tty => "tty",
+            InputMode::NonTty => "non-tty"
         };
     }
 
     public flow parse(raw: string) -> InputMode ![] {
         return match raw {
-            "tty" => InputMode.Tty,
-            "non-tty" => InputMode.NonTty,
+            "tty" => InputMode::Tty,
+            "non-tty" => InputMode::NonTty,
             _ => abort("invalid InputMode spelling: " + raw)
         };
     }
@@ -179,7 +179,7 @@ public flow selection(args: Array<string>) -> Result<Selection, string> {
     }
     return Ok(Selection {
         root,
-        mode = InputMode.parse(mode),
+        mode = InputMode::parse(mode),
         accepted,
         input
     });
@@ -189,10 +189,10 @@ public flow user_context_entry_run(args: Array<string>) -> i32 ![
     Console,
     Memory,
     Approval,
-    Fs.read<ReadOnlyRoot>,
-    Fs.stat<EditableRoot>,
-    Fs.read<EditableRoot>,
-    Fs.atomic_replace<EditableRoot>,
+    Fs::read<ReadOnlyRoot>,
+    Fs::stat<EditableRoot>,
+    Fs::read<EditableRoot>,
+    Fs::atomic_replace<EditableRoot>,
     Error<StorageError>,
     Error<IndexError>,
     Error<IOError>,
@@ -224,7 +224,7 @@ public flow user_context_entry_run(args: Array<string>) -> i32 ![
     println("The selected directory is already mounted read-only and is visible to the native process. The file allowlist is enforced by Nomo, not by a per-file OS mount.");
     println("An allowed path may follow a symbolic link inside the root; a hard link may expose content also linked elsewhere. Files can change during reading; this is not an atomic snapshot.");
     println("Allowed file contents may be sent to the configured model. This mode edits only the prepared demo file and cannot continue or resume another turn.");
-    if selected.mode == InputMode.Tty {
+    if selected.mode == InputMode::Tty {
         println("Allow this read context? Type yes to continue:");
         let answer = read_line();
         if answer == "" || trim(answer) != "yes" {
@@ -374,7 +374,7 @@ public enum DetailedWorkOutcome {
 }
 
 flow stopped(state: WorkLedger, error: string) -> DetailedWorkOutcome {
-    return DetailedWorkOutcome.Stopped(WorkStop {
+    return DetailedWorkOutcome::Stopped(WorkStop {
         state,
         error
     });
@@ -382,16 +382,16 @@ flow stopped(state: WorkLedger, error: string) -> DetailedWorkOutcome {
 
 public flow project_outcome(outcome: DetailedWorkOutcome) -> WorkOutcome {
     return match outcome {
-        DetailedWorkOutcome.Completed => WorkOutcome.Completed,
-        DetailedWorkOutcome.Stopped(value) => WorkOutcome.Stopped(value),
-        DetailedWorkOutcome.UserContextStopped(value) => WorkOutcome.Stopped(value),
+        DetailedWorkOutcome::Completed => WorkOutcome::Completed,
+        DetailedWorkOutcome::Stopped(value) => WorkOutcome::Stopped(value),
+        DetailedWorkOutcome::UserContextStopped(value) => WorkOutcome::Stopped(value),
     };
 }
 
 public flow present_outcome(outcome: WorkOutcome) -> i32 {
     return match outcome {
-        WorkOutcome.Completed => 0,
-        WorkOutcome.Stopped(value) => {
+        WorkOutcome::Completed => 0,
+        WorkOutcome::Stopped(value) => {
             println("REFUSED " + value.error);
             chain_ledger(value.state);
             help_hint();
@@ -402,9 +402,9 @@ public flow present_outcome(outcome: WorkOutcome) -> i32 {
 
 public flow present_detailed_outcome(outcome: DetailedWorkOutcome) -> i32 {
     return match outcome {
-        DetailedWorkOutcome.Completed => 0,
-        DetailedWorkOutcome.Stopped(value) => present_outcome(WorkOutcome.Stopped(value)),
-        DetailedWorkOutcome.UserContextStopped(value) => {
+        DetailedWorkOutcome::Completed => 0,
+        DetailedWorkOutcome::Stopped(value) => present_outcome(WorkOutcome::Stopped(value)),
+        DetailedWorkOutcome::UserContextStopped(value) => {
             println("REFUSED " + value.error);
             user_context_ledger(value.state);
             help_hint();
@@ -415,14 +415,14 @@ public flow present_detailed_outcome(outcome: DetailedWorkOutcome) -> i32 {
 
 flow present_user_outcome(outcome: DetailedWorkOutcome) -> i32 {
     return match outcome {
-        DetailedWorkOutcome.Completed => 0,
-        DetailedWorkOutcome.Stopped(value) => {
+        DetailedWorkOutcome::Completed => 0,
+        DetailedWorkOutcome::Stopped(value) => {
             println("REFUSED " + value.error);
             user_context_ledger(value.state);
             help_hint();
             1
         },
-        DetailedWorkOutcome.UserContextStopped(value) => {
+        DetailedWorkOutcome::UserContextStopped(value) => {
             println("REFUSED " + value.error);
             user_context_ledger(value.state);
             help_hint();
@@ -458,12 +458,12 @@ flow application_request(input: WorkChainArgsInput, continuing: bool) -> TurnReq
         cap = input.cap
     };
     return if continuing {
-        TurnRequest.Continue(ContinueRequest {
+        TurnRequest::Continue(ContinueRequest {
             parent = input.parent,
             work = value
         })
     } else {
-        TurnRequest.New(value)
+        TurnRequest::New(value)
     };
 }
 
@@ -512,15 +512,15 @@ flow execute_work(request: TurnRequest, inspect_plan: bool, inspect_all: bool, u
         return stopped(fresh(), invalid);
     }
     let continuing = match request {
-        TurnRequest.New(_) => false,
-        TurnRequest.Continue(_) => true
+        TurnRequest::New(_) => false,
+        TurnRequest::Continue(_) => true
     };
     if user_context && continuing {
         return stopped(fresh(), "user-context work cannot continue or resume");
     }
     let parent_id = match request {
-        TurnRequest.New(_) => "",
-        TurnRequest.Continue(next) => next.parent
+        TurnRequest::New(_) => "",
+        TurnRequest::Continue(next) => next.parent
     };
     let value = work(request);
     let edit = value.selected;
@@ -535,12 +535,12 @@ flow execute_work(request: TurnRequest, inspect_plan: bool, inspect_all: bool, u
     var selected_ticket: Option<WorkChainStoreTicket> = None();
     if continuing {
         let parent = match read_parent_access(parent_id, edit.workspace, edit.path) {
-            ParentAccess.Found(value) => value,
-            ParentAccess.Refused(error) => {
+            ParentAccess::Found(value) => value,
+            ParentAccess::Refused(error) => {
                 return stopped(fresh(), error);
             }
-            ParentAccess.UserContext => {
-                return DetailedWorkOutcome.UserContextStopped(
+            ParentAccess::UserContext => {
+                return DetailedWorkOutcome::UserContextStopped(
                     WorkStop {
                         state = fresh(),
                         error = "user-context work cannot continue or resume"
@@ -721,17 +721,17 @@ flow execute_work(request: TurnRequest, inspect_plan: bool, inspect_all: bool, u
     if ticket.row.turn == 1 && !user_context {
         continue_hint(edit.id, edit.workspace, edit.path, value.allowed);
     }
-    return DetailedWorkOutcome.Completed;
+    return DetailedWorkOutcome::Completed;
 }
 
 public flow execute_application_detailed(request: TurnRequest) -> DetailedWorkOutcome ![
     Console,
     Memory,
-    ports_Approval,
-    Fs.read<ReadOnlyRoot>,
-    Fs.stat<EditableRoot>,
-    Fs.read<EditableRoot>,
-    Fs.atomic_replace<EditableRoot>,
+    Approval,
+    Fs::read<ReadOnlyRoot>,
+    Fs::stat<EditableRoot>,
+    Fs::read<EditableRoot>,
+    Fs::atomic_replace<EditableRoot>,
     Error<StorageError>,
     Error<IndexError>,
     Error<IOError>,
@@ -759,11 +759,11 @@ flow work_chain_entry_run(args: Array<string>, continuing: bool, inspect_plan: b
 public flow run_new(args: Array<string>) -> i32 ![
     Console,
     Memory,
-    ports_Approval,
-    Fs.read<ReadOnlyRoot>,
-    Fs.stat<EditableRoot>,
-    Fs.read<EditableRoot>,
-    Fs.atomic_replace<EditableRoot>,
+    Approval,
+    Fs::read<ReadOnlyRoot>,
+    Fs::stat<EditableRoot>,
+    Fs::read<EditableRoot>,
+    Fs::atomic_replace<EditableRoot>,
     Error<StorageError>,
     Error<IndexError>,
     Error<IOError>,
@@ -776,11 +776,11 @@ public flow run_new(args: Array<string>) -> i32 ![
 public flow run_continue(args: Array<string>) -> i32 ![
     Console,
     Memory,
-    ports_Approval,
-    Fs.read<ReadOnlyRoot>,
-    Fs.stat<EditableRoot>,
-    Fs.read<EditableRoot>,
-    Fs.atomic_replace<EditableRoot>,
+    Approval,
+    Fs::read<ReadOnlyRoot>,
+    Fs::stat<EditableRoot>,
+    Fs::read<EditableRoot>,
+    Fs::atomic_replace<EditableRoot>,
     Error<StorageError>,
     Error<IndexError>,
     Error<IOError>,
@@ -793,11 +793,11 @@ public flow run_continue(args: Array<string>) -> i32 ![
 public flow run_inspect(args: Array<string>) -> i32 ![
     Console,
     Memory,
-    ports_Approval,
-    Fs.read<ReadOnlyRoot>,
-    Fs.stat<EditableRoot>,
-    Fs.read<EditableRoot>,
-    Fs.atomic_replace<EditableRoot>,
+    Approval,
+    Fs::read<ReadOnlyRoot>,
+    Fs::stat<EditableRoot>,
+    Fs::read<EditableRoot>,
+    Fs::atomic_replace<EditableRoot>,
     Error<StorageError>,
     Error<IndexError>,
     Error<IOError>,
@@ -810,11 +810,11 @@ public flow run_inspect(args: Array<string>) -> i32 ![
 public flow run_observed_new(args: Array<string>) -> i32 ![
     Console,
     Memory,
-    ports_Approval,
-    Fs.read<ReadOnlyRoot>,
-    Fs.stat<EditableRoot>,
-    Fs.read<EditableRoot>,
-    Fs.atomic_replace<EditableRoot>,
+    Approval,
+    Fs::read<ReadOnlyRoot>,
+    Fs::stat<EditableRoot>,
+    Fs::read<EditableRoot>,
+    Fs::atomic_replace<EditableRoot>,
     Error<StorageError>,
     Error<IndexError>,
     Error<IOError>,
@@ -827,11 +827,11 @@ public flow run_observed_new(args: Array<string>) -> i32 ![
 public flow run_observed_continue(args: Array<string>) -> i32 ![
     Console,
     Memory,
-    ports_Approval,
-    Fs.read<ReadOnlyRoot>,
-    Fs.stat<EditableRoot>,
-    Fs.read<EditableRoot>,
-    Fs.atomic_replace<EditableRoot>,
+    Approval,
+    Fs::read<ReadOnlyRoot>,
+    Fs::stat<EditableRoot>,
+    Fs::read<EditableRoot>,
+    Fs::atomic_replace<EditableRoot>,
     Error<StorageError>,
     Error<IndexError>,
     Error<IOError>,
@@ -844,11 +844,11 @@ public flow run_observed_continue(args: Array<string>) -> i32 ![
 public flow execute_user_context(input: WorkChainArgsInput) -> i32 ![
     Console,
     Memory,
-    ports_Approval,
-    Fs.read<ReadOnlyRoot>,
-    Fs.stat<EditableRoot>,
-    Fs.read<EditableRoot>,
-    Fs.atomic_replace<EditableRoot>,
+    Approval,
+    Fs::read<ReadOnlyRoot>,
+    Fs::stat<EditableRoot>,
+    Fs::read<EditableRoot>,
+    Fs::atomic_replace<EditableRoot>,
     Error<StorageError>,
     Error<IndexError>,
     Error<IOError>,
@@ -1079,7 +1079,7 @@ flow refused(error: string) -> i32 {
 }
 
 public flow run_sessions(args: Array<string>) -> i32 {
-    let input = match work_chain_selection_args_parse(args, chain_input_Command.Sessions) {
+    let input = match work_chain_selection_args_parse(args, chain_input_Command::Sessions) {
         Ok(value) => value,
         Err(error) => {
             return refused(error);
@@ -1088,13 +1088,13 @@ public flow run_sessions(args: Array<string>) -> i32 {
     if input.help {
         return help([]);
     }
-    let view = match discover(input.workspace, input.path, chain_Selector.All) {
+    let view = match discover(input.workspace, input.path, chain_Selector::All) {
         Ok(value) => value,
         Err(error) => {
             return refused(error);
         }
     };
-    let rows = match select(view, input.workspace, input.path, chain_Selector.All) {
+    let rows = match select(view, input.workspace, input.path, chain_Selector::All) {
         Ok(value) => value,
         Err(error) => {
             return refused(error);
@@ -1135,7 +1135,7 @@ public flow run_sessions(args: Array<string>) -> i32 {
 }
 
 public flow work_chain_sessions_run_show(args: Array<string>) -> i32 {
-    let input = match work_chain_selection_args_parse(args, chain_input_Command.Show) {
+    let input = match work_chain_selection_args_parse(args, chain_input_Command::Show) {
         Ok(value) => value,
         Err(error) => {
             return refused(error);

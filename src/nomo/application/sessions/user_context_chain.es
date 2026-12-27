@@ -16,14 +16,14 @@ public flow initial_observed(
     request: string,
     allowed: Array<string>,
     policy: Caps
-) -> Result<RootBoundWorkChain, string> ![RootObservation.observe, Error<IndexError>, Error<BudgetExceeded>] {
+) -> Result<RootBoundWorkChain, string> ![RootObservation::observe, Error<IndexError>, Error<BudgetExceeded>] {
     match initial(id, workspace, path, request, allowed, policy) {
         Ok(_) => (),
         Err(error) => {
             return Err(error);
         }
     }
-    let observed = match perform RootObservation.observe() {
+    let observed = match perform RootObservation::observe() {
         Ok(value) => value,
         Err(error) => {
             return Err(error);
@@ -39,7 +39,7 @@ public flow successor_observed(
     request: string,
     allowed: Array<string>,
     policy: Caps
-) -> Result<RootBoundWorkChain, string> ![RootObservation.observe, Error<IndexError>, Error<BudgetExceeded>] {
+) -> Result<RootBoundWorkChain, string> ![RootObservation::observe, Error<IndexError>, Error<BudgetExceeded>] {
     let invalid = validate(parent);
     if invalid != "" {
         return Err(invalid);
@@ -50,7 +50,7 @@ public flow successor_observed(
             return Err(error);
         }
     }
-    let observed = match perform RootObservation.observe() {
+    let observed = match perform RootObservation::observe() {
         Ok(value) => value,
         Err(error) => {
             return Err(error);

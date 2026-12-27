@@ -1,7 +1,7 @@
 module nomo.adapters.storage.conversations;
 
 import nomo.adapters.storage.prompts.{Inputs, PromptRecord};
-import std.memory.MemoryCursor;
+import std.memory.{MemoryCursor, MemoryRegion, Store};
 
 // This nominal type and module must match the original store declaration.
 type SavedPrompt = { text: string, sent_at: Option<i128> };

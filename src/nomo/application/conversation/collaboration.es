@@ -69,7 +69,7 @@ public flow plan(mode: string, briefs: Array<string>) -> Result<Plan, string> {
 // A durable event has enough information to rebuild the topology from any page.
 public type NodeEvent = { id: string, parents: Array<string>, mode: string, role: string, model: string, brief: string, phase: string, detail: string };
 public flow event(text: string) -> Option<NodeEvent> {
-    return std.json.parse(text).ok().and_then(value => std.agent.message.Message.new(value).cast<NodeEvent>()).map(item => item.body);
+    return std.json.parse(text).ok().and_then(value => std.agent.message.Message::new(value).cast<NodeEvent>()).map(item => item.content);
 }
 
 type Outcome = { role: string, reply: Result<string, string> };
@@ -107,7 +107,7 @@ public flow execute<H ~ ConversationWriter>(mode: string, mission: string, brief
             jobs = jobs.push(Job { input, event, blocked });
             if !blocked { publish(history, session, group, event, control); }
         }
-        let finished = std.task.map_concurrent(jobs, job => {
+        let finished = handle std.task.map_concurrent(jobs, job => {
             let reply: Result<string, string> = if job.blocked { Err("A prerequisite did not complete.") }
                 else if control.requested() { Err("Turn stopped.") }
                 else { infer_worker(job.input) };
@@ -118,19 +118,29 @@ public flow execute<H ~ ConversationWriter>(mode: string, mission: string, brief
             let event = job.event;
             publish(history, session, group, event { phase, detail }, control);
             return Outcome { role = event.role, reply };
-        });
+        }) with {
+            Error<std.task.TaskError>::raise(_) => finish jobs.iter().map(job =>
+                Outcome { role = job.event.role, reply = Err("Could not schedule the team.") }
+            ).collect();
+        };
         results = results.extend(finished);
     }
     acquire_turn(control);
     let stopped = control.requested();
-    let failed = results.iter().any(item => match item.reply { Err(_) => true, _ => false });
+    let failed = results.iter().any(item => item.reply.is_err());
     history.append(session, "team_result", mode, if stopped { "stopped" } else if failed { "failed" } else { "complete" }, group);
     control.history_changed();
     if stopped { return "Delegation stopped."; }
-    return std.text.join(recipe.reports.iter().map(i => {
-        let item = results.get(i).unwrap();
+    // A blocked integrator has no report. Preserve the original worker
+    // errors and any successful contributions from the same wave.
+    let reports = if failed { results } else { recipe.reports.iter().map(i => results.get(i).unwrap()).collect() };
+    let report = std.text.join(reports.iter().map(item => {
         return item.role + ": " + match item.reply { Ok(value) => value, Err(reason) => "Failed: " + reason };
     }).collect(), "\n\n");
+    if failed && results.iter().all(item => item.reply.is_err()) {
+        control.fail_tool("No agent returned a result.\n" + report);
+    }
+    return report;
 }
 
-public flow is_event(role: string) -> bool { return role == "team" || role == "team_result" || role == "agent"; }
+public flow is_event(role: string) -> bool = role == "team" || role == "team_result" || role == "agent";

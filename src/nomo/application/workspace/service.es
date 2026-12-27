@@ -1,5 +1,7 @@
 module nomo.application.workspace.service;
 
+import std.host.sandbox.DefaultCommandSandbox;
+import std.memory.{MemoryConflict, StorageError};
 import nomo.application.scope.NativeInteraction;
 import nomo.application.conversation.ports.{ConversationConfiguration, ConversationReader, ConversationWriter};
 import nomo.application.execution.commands.execute_readonly;
@@ -41,7 +43,7 @@ import nomo.domain.workspace.{
 };
 import std.crypto.constant_time_eq;
 import std.effects.Fs;
-import std.fs.{IOError as fs_IOError, ReadLimitError, WorkspacePath, path as fs_path, relative_name};
+import std.fs.{IOError as fs_IOError, ReadLimitError, path as fs_path, relative_name};
 import std.io.IOError;
 import std.text.{contains, from_i32, lines, trim};
 
@@ -71,9 +73,9 @@ impl ConfigurationLoader<
         CommandOperations,
         Memory,
         Console,
-        Command.run<DefaultCommandSandbox>,
-        Fs.read<ProjectRoot>,
-        Fs.list<ProjectRoot>,
+        Command::run<DefaultCommandSandbox>,
+        Fs::read<ProjectRoot>,
+        Fs::list<ProjectRoot>,
         Error<StorageError>,
         Error<MemoryConflict>,
         Error<IOError>,
@@ -123,19 +125,19 @@ impl ConfigurationLoader<
 
 flow guide(scope: string) -> Option<ProjectInstruction> {
     let name = guide_path(scope);
-    let entries = perform InstructionFiles.entries(scope);
+    let entries = perform InstructionFiles::entries(scope);
     if entries.iter().any(item => item == name) {
         return Some(ProjectInstruction {
             scope,
             path = name,
-            text = perform InstructionFiles.text(name)
+            text = perform InstructionFiles::text(name)
         });
     }
     return None();
 }
 
 public flow load(pathname: string) -> Array<ProjectInstruction> {
-    let normalized = perform InstructionFiles.normalize(pathname);
+    let normalized = perform InstructionFiles::normalize(pathname);
     var result: Array<ProjectInstruction> = [];
     var scope = ".";
     match guide(scope) {
@@ -145,7 +147,7 @@ public flow load(pathname: string) -> Array<ProjectInstruction> {
         None() => (),
     }
     for next in child_scopes(normalized) {
-        let entries = perform InstructionFiles.entries(scope);
+        let entries = perform InstructionFiles::entries(scope);
         if !entries.iter().any(item => item == next) {
             break;
         }
@@ -162,9 +164,9 @@ public flow load(pathname: string) -> Array<ProjectInstruction> {
 
 flow display<R ~ ProjectRenderer>(renderer: R) -> ![ProjectDisplay => Console, Error<IOError>] ![] {
     return handler {
-        ProjectDisplay.item(index, path) => renderer.item(index, path);
-        ProjectDisplay.choose() => renderer.choose();
-        ProjectDisplay.preview(path) => renderer.preview(path);
+        ProjectDisplay::item(index, path) => renderer.item(index, path);
+        ProjectDisplay::choose() => renderer.choose();
+        ProjectDisplay::preview(path) => renderer.preview(path);
     };
 }
 
@@ -176,7 +178,7 @@ public flow operations<P ~ RecentProjects, L ~ ProjectLaunchControl, R ~ Project
     ProjectOperations => NativeInteraction,
     Memory,
     Console,
-    Fs.atomic_replace<LaunchRoot>,
+    Fs::atomic_replace<LaunchRoot>,
     Error<StorageError>,
     Error<MemoryConflict>,
     Error<fs_IOError>,
@@ -185,17 +187,17 @@ public flow operations<P ~ RecentProjects, L ~ ProjectLaunchControl, R ~ Project
 ] ![] {
     let output = display(renderer);
     return handler {
-        ProjectOperations.recent() => recent.load();
-        ProjectOperations.remember(workspace) => remember(recent, workspace);
-        ProjectOperations.show() => handle show(recent) with output;
-        ProjectOperations.open(raw, workspace, arguments) => handle open(
+        ProjectOperations::recent() => recent.load();
+        ProjectOperations::remember(workspace) => remember(recent, workspace);
+        ProjectOperations::show() => handle show(recent) with output;
+        ProjectOperations::open(raw, workspace, arguments) => handle open(
             recent,
             launch,
             raw,
             workspace,
             arguments
         ) with output;
-        ProjectOperations.launch(request) => handle launch_project(launch, request) with output;
+        ProjectOperations::launch(request) => handle launch_project(launch, request) with output;
     };
 }
 
@@ -212,17 +214,18 @@ public flow remember<R ~ RecentProjects>(recent: R, workspace: string) -> unit !
 public flow show<R ~ RecentProjects>(recent: R) -> unit ![ProjectDisplay, Memory, Error<StorageError>] {
     var index: usize = 1;
     for value in recent.load() {
-        perform ProjectDisplay.item(index, value);
+        perform ProjectDisplay::item(index, value);
         index = index + 1;
     }
 }
 
 public flow launch_project<L ~ ProjectLaunchControl>(control: L, request: LaunchRequest) -> unit
-![NativeInteraction, ProjectDisplay, Fs.atomic_replace<LaunchRoot>, Error<fs_IOError>] {
-    perform ProjectDisplay.preview(request.workspace);
-    perform NativeInteraction.begin();
-    control.publish(request);
-    perform NativeInteraction.end();
+![NativeInteraction, ProjectDisplay, Fs::atomic_replace<LaunchRoot>, Error<fs_IOError>] {
+    perform ProjectDisplay::preview(request.workspace);
+    if perform NativeInteraction::begin("Open project " + request.workspace) {
+        control.publish(request);
+    }
+    perform NativeInteraction::end();
 }
 
 public flow open<R ~ RecentProjects, L ~ ProjectLaunchControl>(
@@ -236,7 +239,7 @@ public flow open<R ~ RecentProjects, L ~ ProjectLaunchControl>(
     NativeInteraction,
     ProjectDisplay,
     Memory,
-    Fs.atomic_replace<LaunchRoot>,
+    Fs::atomic_replace<LaunchRoot>,
     Error<StorageError>,
     Error<fs_IOError>,
     Error<IndexError>
@@ -244,14 +247,14 @@ public flow open<R ~ RecentProjects, L ~ ProjectLaunchControl>(
     var selection = trim(raw);
     if selection == "" {
         show(recent);
-        selection = trim(perform ProjectDisplay.choose());
+        selection = trim(perform ProjectDisplay::choose());
         if selection == "" {
             return false;
         }
     }
     let selected = match reference(selection, workspace) {
-        ProjectReference.Saved(index) => saved(recent.load(), index),
-        ProjectReference.Folder(path) => path
+        ProjectReference::Saved(index) => saved(recent.load(), index),
+        ProjectReference::Folder(path) => path
     };
     launch_project(control, LaunchRequest {
         workspace = selected,
@@ -260,19 +263,10 @@ public flow open<R ~ RecentProjects, L ~ ProjectLaunchControl>(
     return true;
 }
 
-flow location(pathname: string) -> WorkspacePath<ProjectRoot> {
-    return match fs_path<ProjectRoot>(pathname) {
-        Ok(value) => value,
-        Err(_) => abort("invalid project path"),
-    };
-}
-
-flow discovery_arguments() -> Array<string> {
-    return ["--hidden", "--no-require-git", "--color", "never"];
-}
+flow discovery_arguments() -> Array<string> = ["--no-config", "--no-follow", "--hidden", "--no-require-git", "--color", "never"];
 
 flow exclude_internal(arguments: Array<string>) -> Array<string> {
-    let settings = perform SettingsContext.current();
+    let settings = perform SettingsContext::current();
     let selected = arguments.extend(
         settings.ignore.iter()
             .flat_map(pattern => ["--glob", "!" + pattern].iter()).collect()
@@ -280,13 +274,13 @@ flow exclude_internal(arguments: Array<string>) -> Array<string> {
     return selected.extend(["--glob", "!**/.git/**", "--glob", "!**/.nomo/**"]);
 }
 
-public flow count_file(pathname: string) -> Result<FileCounts, string> ![SessionContext.current, CommandOperations] {
+public flow count_file(pathname: string) -> Result<FileCounts, string> ![SessionContext::current, CommandOperations] {
     let path = match fs_path<ProjectRoot>(pathname) {
         Ok(value) => "./" + relative_name(value),
         Err(_) => { return Err("Expected a project-relative file path."); },
     };
     let result: Result<CommandOutput, string> = handle Ok(execute_readonly("count_file", "/usr/bin/wc", ["-l", "-w", "-c", "--", path])) with {
-        Error<IOError>.raise(error) => finish Err(nomo.application.execution.commands.command_error(error));
+        Error<IOError>::raise(error) => finish Err(nomo.application.execution.commands.command_error(error));
     };
     let output = match result { Ok(value) => value, Err(message) => { return Err(message); } };
     if output.exit_code != 0 { return Err(trim(output.stderr)); }
@@ -300,16 +294,20 @@ public flow count_file(pathname: string) -> Result<FileCounts, string> ![Session
 /// Discover files recursively with ripgrep's glob syntax and ignore rules. Empty glob uses normal ignore rules; an explicit glob has ripgrep's usual override precedence. depth=0 is unlimited. Exit 1 means no matches.
 public flow find_files(pathname: string, glob: string, depth: i32) -> CommandOutput
 ![
-    SessionContext.current,
+    SessionContext::current,
     CommandOperations,
-    SettingsContext.current,
+    SettingsContext::current,
     Memory,
-    Command.run<DefaultCommandSandbox>,
+    Command::run<DefaultCommandSandbox>,
     Console,
     Error<StorageError>,
     Error<MemoryConflict>,
     Error<IOError>
 ] {
+    let directory = match fs_path<ProjectRoot>(pathname) {
+        Ok(value) => relative_name(value),
+        Err(_) => { return CommandOutput { exit_code = 126, stdout = "", stderr = "Expected a project-relative path." }; },
+    };
     var arguments = discovery_arguments().push("--files").push("--sort").push("path");
     if glob != "" {
         arguments = arguments.push("--glob").push(glob);
@@ -317,36 +315,40 @@ public flow find_files(pathname: string, glob: string, depth: i32) -> CommandOut
     if depth > 0 {
         arguments = arguments.push("--max-depth").push(from_i32(depth));
     }
-    arguments = exclude_internal(arguments).push("--").push(relative_name(location(pathname)));
+    arguments = exclude_internal(arguments).push("--").push(directory);
     return execute_readonly("find_files", "/usr/bin/rg", arguments);
 }
 
 /// Search a file or directory recursively. regex=true uses ripgrep regular expressions; false searches literal text. Results include actual path and line numbers. Exit 1 means no matches; exit 2 reports an error.
 public flow search_project(pathname: string, pattern: string, regex: bool) -> CommandOutput
 ![
-    SessionContext.current,
+    SessionContext::current,
     CommandOperations,
-    SettingsContext.current,
+    SettingsContext::current,
     Memory,
-    Command.run<DefaultCommandSandbox>,
+    Command::run<DefaultCommandSandbox>,
     Console,
     Error<StorageError>,
     Error<MemoryConflict>,
     Error<IOError>
 ] {
+    let directory = match fs_path<ProjectRoot>(pathname) {
+        Ok(value) => relative_name(value),
+        Err(_) => { return CommandOutput { exit_code = 126, stdout = "", stderr = "Expected a project-relative path." }; },
+    };
     var arguments = discovery_arguments().push("--line-number").push("--with-filename").push("--no-heading").push("--sort").push("path");
     if !regex {
         arguments = arguments.push("--fixed-strings");
     }
-    arguments = exclude_internal(arguments).push("--").push(pattern).push(relative_name(location(pathname)));
+    arguments = exclude_internal(arguments).push("--").push(pattern).push(directory);
     return execute_readonly("search_project", "/usr/bin/rg", arguments);
 }
 
 public alias ObservationHandler = ![
     WorkspaceObservations => Memory,
-    Fs.read<ProjectRoot>,
-    Fs.list<ProjectRoot>,
-    Fs.stat<ProjectRoot>,
+    Fs::read<ProjectRoot>,
+    Fs::list<ProjectRoot>,
+    Fs::stat<ProjectRoot>,
     Error<StorageError>,
     Error<MemoryConflict>,
     Error<fs_IOError>,
@@ -360,11 +362,11 @@ public flow bindings<H ~ ConversationWriter, F ~ ProjectFileSource, G ~ Instruct
     guidance: G
 ) -> ObservationHandler ![] {
     return handler {
-        WorkspaceObservations.read(session, path) => read(history, files, guidance, session, path);
-        WorkspaceObservations.instructions(session, path) => instructions(history, guidance, session, path);
-        WorkspaceObservations.list(session, path) => list(history, files, session, path);
-        WorkspaceObservations.stat(session, path) => stat(history, files, session, path);
-        WorkspaceObservations.search(session, paths, literal) => search(
+        WorkspaceObservations::read(session, path) => read(history, files, guidance, session, path);
+        WorkspaceObservations::instructions(session, path) => instructions(history, guidance, session, path);
+        WorkspaceObservations::list(session, path) => list(history, files, session, path);
+        WorkspaceObservations::stat(session, path) => stat(history, files, session, path);
+        WorkspaceObservations::search(session, paths, literal) => search(
             history,
             files,
             session,

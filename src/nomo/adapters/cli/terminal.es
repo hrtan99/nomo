@@ -1,5 +1,6 @@
 module nomo.adapters.cli.terminal;
 
+import std.memory.StorageError;
 import nomo.adapters.cli.chains.{execute_application_detailed, inspect_application, present_detailed_outcome, present_show, project_outcome};
 import nomo.adapters.cli.session_input.{Config, LineCommand, bind_parent, line, parse_once, show_selector, terminal_args_parse, work_request};
 import nomo.adapters.storage.chains.latest_parent;
@@ -30,18 +31,18 @@ public flow state_line(
         return Err("invalid terminal display turn");
     }
     let phase = match state {
-        State.First => "first",
-        State.Second => "second",
-        State.Stopped(_) => "stopped"
+        State::First => "first",
+        State::Second => "second",
+        State::Stopped(_) => "stopped"
     };
     let remaining = match state {
-        State.First => if once {
+        State::First => if once {
             1
         } else {
             2
         },
-        State.Second => 1,
-        State.Stopped(_) => 0
+        State::Second => 1,
+        State::Stopped(_) => 0
     };
     let current = if selected_turn == 1 {
         root_id
@@ -173,8 +174,8 @@ flow request(config: Config, state: State, text: string) -> Result<State, string
     println(rendered);
     let outcome = dispatch(operation);
     let completed = match outcome {
-        WorkOutcome.Completed => true,
-        WorkOutcome.Stopped(_) => false
+        WorkOutcome::Completed => true,
+        WorkOutcome::Stopped(_) => false
     };
     let next = match after_turn(state, completed, config.once_supplied) {
         Ok(value) => value,
@@ -221,9 +222,9 @@ flow show(config: Config, state: State) -> i32 {
 
 public flow run_with_operations(args: Array<string>) -> i32 ![
     Console,
-    TerminalWork.execute,
-    TerminalRead.show,
-    TerminalRead.latest,
+    TerminalWork::execute,
+    TerminalRead::show,
+    TerminalRead::latest,
     Error<IndexError>,
     Error<IOError>,
     Error<BudgetExceeded>
@@ -271,25 +272,25 @@ public flow run_with_operations(args: Array<string>) -> i32 ![
                 let refused_status = refused(error);
             }
             Ok(command) => match command {
-                LineCommand.Eof => {
+                LineCommand::Eof => {
                     println("STOP EOF; captured state is preserved");
                     return 0;
                 }
-                LineCommand.Exit => {
+                LineCommand::Exit => {
                     println("STOP exit; captured state is preserved");
                     return 0;
                 }
-                LineCommand.Help => {
+                LineCommand::Help => {
                     if help([]) != 0 {
                         return 1;
                     }
                 },
-                LineCommand.Show => {
+                LineCommand::Show => {
                     if show(config, state) != 0 {
                         return 1;
                     }
                 },
-                LineCommand.Request(text) => {
+                LineCommand::Request(text) => {
                     state = match request(config, state, text) {
                         Ok(value) => value,
                         Err(error) => {
@@ -310,9 +311,9 @@ public flow run_with_operations(args: Array<string>) -> i32 ![
 // No outer request read: missing --once is refused before any work admission.
 public flow run_once_with_operations(args: Array<string>) -> i32 ![
     Console,
-    TerminalWork.execute,
-    TerminalRead.show,
-    TerminalRead.latest,
+    TerminalWork::execute,
+    TerminalRead::show,
+    TerminalRead::latest,
     Error<IndexError>,
     Error<IOError>,
     Error<BudgetExceeded>
@@ -359,13 +360,13 @@ flow production(args: Array<string>, once: bool) -> i32 {
     } else {
         run_with_operations(args)
     } with {
-        TerminalWork.execute(request) => {
+        TerminalWork::execute(request) => {
             let detailed = execute_application_detailed(request);
             let status = present_detailed_outcome(detailed);
             project_outcome(detailed)
         }
-        TerminalRead.show(selected) => inspect_application(selected);
-        TerminalRead.latest(workspace, path) => latest_application(workspace, path);
+        TerminalRead::show(selected) => inspect_application(selected);
+        TerminalRead::latest(workspace, path) => latest_application(workspace, path);
     };
 }
 
@@ -373,10 +374,10 @@ public flow run(args: Array<string>) -> i32 ![
     Console,
     Memory,
     Approval,
-    Fs.read<ReadOnlyRoot>,
-    Fs.stat<EditableRoot>,
-    Fs.read<EditableRoot>,
-    Fs.atomic_replace<EditableRoot>,
+    Fs::read<ReadOnlyRoot>,
+    Fs::stat<EditableRoot>,
+    Fs::read<EditableRoot>,
+    Fs::atomic_replace<EditableRoot>,
     Error<StorageError>,
     Error<IndexError>,
     Error<IOError>,
@@ -390,10 +391,10 @@ public flow run_once(args: Array<string>) -> i32 ![
     Console,
     Memory,
     Approval,
-    Fs.read<ReadOnlyRoot>,
-    Fs.stat<EditableRoot>,
-    Fs.read<EditableRoot>,
-    Fs.atomic_replace<EditableRoot>,
+    Fs::read<ReadOnlyRoot>,
+    Fs::stat<EditableRoot>,
+    Fs::read<EditableRoot>,
+    Fs::atomic_replace<EditableRoot>,
     Error<StorageError>,
     Error<IndexError>,
     Error<IOError>,

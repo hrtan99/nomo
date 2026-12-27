@@ -85,7 +85,7 @@ public spec ReadStages {
         high_input: bool,
         reasoning: bool
     ) -> LoopTurn ![
-        Fs.read<ReadOnlyRoot>,
+        Fs::read<ReadOnlyRoot>,
         Error<IOError>,
         Error<fs_IOError>,
         Error<IndexError>,
@@ -96,7 +96,7 @@ public spec ReadStages {
 public spec ChatMainStage: callable chat_Context => string ![];
 
 public spec ChatChildStage<R ~ Region>: callable (string, Array<string>, TraceState) => LoopTurn ![
-    Fs.read<R>,
+    Fs::read<R>,
     Error<IOError>,
     Error<fs_IOError>,
     Error<IndexError>,
@@ -104,7 +104,7 @@ public spec ChatChildStage<R ~ Region>: callable (string, Array<string>, TraceSt
 ];
 
 public spec WideChatChildStage<R ~ Region>: callable (string, Array<string>, TraceState, bool, bool) => LoopTurn ![
-    Fs.read<R>,
+    Fs::read<R>,
     Error<IOError>,
     Error<fs_IOError>,
     Error<IndexError>,
@@ -186,7 +186,7 @@ public spec ReadContextProgress {
 public spec WorkModelStages {
     flow read(self, context: ReadContext) -> string ![];
     flow read_child(self, task: string, files: Array<string>, selected: TraceState) -> LoopTurn ![
-        Fs.read<ReadOnlyRoot>,
+        Fs::read<ReadOnlyRoot>,
         Error<IOError>,
         Error<fs_IOError>,
         Error<IndexError>,

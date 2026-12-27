@@ -1,5 +1,6 @@
 module nomo.application.transfer.service;
 
+import std.memory.{MemoryConflict, StorageError};
 import nomo.application.scope.NativeInteraction;
 import nomo.domain.archives.{CopyKind, CopyPhase};
 import nomo.domain.attempts.AttemptKind;
@@ -47,8 +48,8 @@ flow bindings<C ~ CopyRepository, F ~ ArchiveWorkspace, E ~ ArchiveEncoding, D ~
     TransferDisplay => NativeInteraction,
     Memory,
     Console,
-    Fs.read<ProjectRoot>,
-    Fs.atomic_replace<ProjectRoot>,
+    Fs::read<ProjectRoot>,
+    Fs::atomic_replace<ProjectRoot>,
     Error<StorageError>,
     Error<MemoryConflict>,
     Error<fs_IOError>,
@@ -57,9 +58,9 @@ flow bindings<C ~ CopyRepository, F ~ ArchiveWorkspace, E ~ ArchiveEncoding, D ~
     Error<BudgetExceeded>
 ] ![] {
     return handler {
-        CopyStorage.lookup(id) => copies.lookup(id);
-        CopyStorage.list(workspace) => copies.list(workspace);
-        CopyStorage.prepare(workspace, title, kind, source, digest, total) => copies.prepare(
+        CopyStorage::lookup(id) => copies.lookup(id);
+        CopyStorage::list(workspace) => copies.list(workspace);
+        CopyStorage::prepare(workspace, title, kind, source, digest, total) => copies.prepare(
             workspace,
             title,
             kind,
@@ -67,27 +68,27 @@ flow bindings<C ~ CopyRepository, F ~ ArchiveWorkspace, E ~ ArchiveEncoding, D ~
             digest,
             total
         );
-        CopyStorage.ensure_session(id) => copies.ensure_session(id);
-        CopyStorage.advance(id, cursor, phase) => copies.advance(id, cursor, phase);
-        CopyStorage.event(id, index, role, name, text) => copies.event(id, index, role, name, text);
-        CopyStorage.sealed(id) => copies.sealed(id);
-        CopyStorage.summary(id, slot) => copies.summary(id, slot);
-        CopyStorage.complete(id, index) => copies.complete(id, index);
-        ArchiveFiles.target(path) => files.target(path);
-        ArchiveFiles.read(path) => files.read(path);
-        ArchiveFiles.replace(target, text) => {
-            perform NativeInteraction.begin();
-            let written = files.replace(target, text);
-            perform NativeInteraction.end();
+        CopyStorage::ensure_session(id) => copies.ensure_session(id);
+        CopyStorage::advance(id, cursor, phase) => copies.advance(id, cursor, phase);
+        CopyStorage::event(id, index, role, name, text) => copies.event(id, index, role, name, text);
+        CopyStorage::sealed(id) => copies.sealed(id);
+        CopyStorage::summary(id, slot) => copies.summary(id, slot);
+        CopyStorage::complete(id, index) => copies.complete(id, index);
+        ArchiveFiles::target(path) => files.target(path);
+        ArchiveFiles::read(path) => files.read(path);
+        ArchiveFiles::replace(target, text) => {
+            let approved = perform NativeInteraction::begin("Export conversation to " + std.fs.relative_name(target));
+            let written = approved && files.replace(target, text);
+            perform NativeInteraction::end();
             if !written { std.io.println(nomo.domain.commands.PermissionNotGranted); }
             written
         };
-        ArchiveCodec.encode(value) => codec.encode(value);
-        ArchiveCodec.decode(raw) => codec.decode(raw);
-        ArchiveCodec.fingerprint(raw) => codec.fingerprint(raw);
-        TransferDisplay.progress(id, copied, total) => display.progress(id, copied, total);
-        TransferDisplay.preview(value) => display.preview(value);
-        TransferDisplay.exported(path) => display.exported(path);
+        ArchiveCodec::encode(value) => codec.encode(value);
+        ArchiveCodec::decode(raw) => codec.decode(raw);
+        ArchiveCodec::fingerprint(raw) => codec.fingerprint(raw);
+        TransferDisplay::progress(id, copied, total) => display.progress(id, copied, total);
+        TransferDisplay::preview(value) => display.preview(value);
+        TransferDisplay::exported(path) => display.exported(path);
     };
 }
 
@@ -102,8 +103,8 @@ public flow operations<
     TransferOperations => NativeInteraction,
     Memory,
     Console,
-    Fs.read<ProjectRoot>,
-    Fs.atomic_replace<ProjectRoot>,
+    Fs::read<ProjectRoot>,
+    Fs::atomic_replace<ProjectRoot>,
     Error<StorageError>,
     Error<MemoryConflict>,
     Error<fs_IOError>,
@@ -113,44 +114,44 @@ public flow operations<
 ] ![] {
     let io = bindings(history, files, codec, display);
     return handler {
-        TransferOperations.save(session, path) => handle save(history, attempts, history, session, path) with io;
-        TransferOperations.load(workspace, path) => handle load(history, workspace, path) with io;
-        TransferOperations.resume_import(workspace, id) => handle resume_import(
+        TransferOperations::save(session, path) => handle save(history, attempts, history, session, path) with io;
+        TransferOperations::load(workspace, path) => handle load(history, workspace, path) with io;
+        TransferOperations::resume_import(workspace, id) => handle resume_import(
             history,
             history,
             workspace,
             id
         ) with io;
-        TransferOperations.fork(id, through) => handle fork(history, history, id, through) with io;
-        TransferOperations.resume_fork(workspace, id) => handle resume_fork(history, history, workspace, id) with io;
-        TransferOperations.discard(workspace, id) => handle discard(workspace, id) with io;
-        TransferOperations.status(id) => handle perform CopyStorage.lookup(id) with io;
-        TransferOperations.copies(workspace) => handle perform CopyStorage.list(workspace) with io;
-        TransferOperations.job(id) => handle job(id) with io;
+        TransferOperations::fork(id, through) => handle fork(history, history, id, through) with io;
+        TransferOperations::resume_fork(workspace, id) => handle resume_fork(history, history, workspace, id) with io;
+        TransferOperations::discard(workspace, id) => handle discard(workspace, id) with io;
+        TransferOperations::status(id) => handle perform CopyStorage::lookup(id) with io;
+        TransferOperations::copies(workspace) => handle perform CopyStorage::list(workspace) with io;
+        TransferOperations::job(id) => handle job(id) with io;
     };
 }
 
 public flow job(id: string) -> ConversationCopy ![CopyStorage] {
-    return match perform CopyStorage.lookup(id) {
+    return match perform CopyStorage::lookup(id) {
         Some(value) => value,
         None() => abort("conversation copy not found"),
     };
 }
 
 flow prepare(workspace: string, title: string, kind: CopyKind, source: string, digest: bytes, total: i64) -> ConversationCopy {
-    let value = perform CopyStorage.prepare(workspace, title, kind, source, digest, total);
-    perform CopyStorage.ensure_session(value.id);
+    let value = perform CopyStorage::prepare(workspace, title, kind, source, digest, total);
+    perform CopyStorage::ensure_session(value.id);
     return value;
 }
 
 flow seal(id: string, role: string, name: string, text: string) -> unit {
     let value = job(id);
-    if value.phase != CopyPhase.Staging {
+    if value.phase != CopyPhase::Staging {
         abort("conversation copy source is already sealed");
     }
-    perform CopyStorage.ensure_session(id);
-    perform CopyStorage.event(id, 0, role, name, text);
-    perform CopyStorage.advance(id, 0, CopyPhase.Copying);
+    perform CopyStorage::ensure_session(id);
+    perform CopyStorage::event(id, 0, role, name, text);
+    perform CopyStorage::advance(id, 0, CopyPhase::Copying);
 }
 
 public flow copy_events<C ~ ConversationCatalog>(
@@ -161,19 +162,19 @@ public flow copy_events<C ~ ConversationCatalog>(
 ) -> SavedSession
 ![CopyStorage, TransferDisplay, Memory, Error<StorageError>, Error<MemoryConflict>] {
     let value = job(id);
-    if value.phase == CopyPhase.Ready {
+    if value.phase == CopyPhase::Ready {
         return catalog.select(value.workspace, id);
     }
-    if value.phase != CopyPhase.Copying {
+    if value.phase != CopyPhase::Copying {
         abort("conversation copy source is not sealed");
     }
     var index: i64 = 0;
     for item in events {
         if index >= value.cursor {
-            perform CopyStorage.event(id, index + 1, item.role, item.name, item.text);
-            perform CopyStorage.advance(id, index + 1, CopyPhase.Copying);
+            perform CopyStorage::event(id, index + 1, item.role, item.name, item.text);
+            perform CopyStorage::advance(id, index + 1, CopyPhase::Copying);
             if index == value.cursor || index + 1 == value.total || (index + 1) % 100 == 0 {
-                perform TransferDisplay.progress(id, index + 1, value.total);
+                perform TransferDisplay::progress(id, index + 1, value.total);
             }
         }
         index = index + 1;
@@ -183,10 +184,10 @@ public flow copy_events<C ~ ConversationCatalog>(
     }
     if summary != "" {
         let slot = value.total + 1;
-        perform CopyStorage.event(id, slot, "summary", "context_summary", summary);
-        perform CopyStorage.summary(id, slot);
+        perform CopyStorage::event(id, slot, "summary", "context_summary", summary);
+        perform CopyStorage::summary(id, slot);
     }
-    perform CopyStorage.advance(id, value.total, CopyPhase.Ready);
+    perform CopyStorage::advance(id, value.total, CopyPhase::Ready);
     return catalog.select(value.workspace, id);
 }
 
@@ -195,10 +196,10 @@ public flow discard(workspace: string, id: string) -> unit ![CopyStorage] {
     if value.workspace != workspace {
         abort("conversation copy belongs to another workspace");
     }
-    if value.phase == CopyPhase.Ready {
+    if value.phase == CopyPhase::Ready {
         abort("completed conversations are retained; this command discards unfinished copies only");
     }
-    perform CopyStorage.advance(id, value.cursor, CopyPhase.Discarded);
+    perform CopyStorage::advance(id, value.cursor, CopyPhase::Discarded);
 }
 
 public flow resume_fork<R ~ ConversationReader, C ~ ConversationCatalog>(
@@ -209,14 +210,14 @@ public flow resume_fork<R ~ ConversationReader, C ~ ConversationCatalog>(
 ) -> SavedSession
 ![CopyStorage, TransferDisplay, Memory, Error<StorageError>, Error<MemoryConflict>, Error<BudgetExceeded>] {
     let value = job(id);
-    if value.workspace != workspace || value.kind != CopyKind.Fork {
+    if value.workspace != workspace || value.kind != CopyKind::Fork {
         abort("fork does not belong to this workspace");
     }
-    if value.phase == CopyPhase.Ready {
+    if value.phase == CopyPhase::Ready {
         return catalog.select(workspace, id);
     }
-    perform CopyStorage.ensure_session(id);
-    if value.phase == CopyPhase.Staging {
+    perform CopyStorage::ensure_session(id);
+    if value.phase == CopyPhase::Staging {
         seal(
             id,
             "system",
@@ -229,7 +230,7 @@ public flow resume_fork<R ~ ConversationReader, C ~ ConversationCatalog>(
     var index: i64 = 0;
     var summary = "";
     @limits([Iterations(2147483647)]) while index < value.total {
-        if !perform CopyStorage.complete(value.source, index) {
+        if !perform CopyStorage::complete(value.source, index) {
             abort("fork source record is incomplete");
         }
         let item = history.message(value.source, index);
@@ -256,7 +257,7 @@ public flow fork<R ~ ConversationReader, C ~ ConversationCatalog>(
     let value = prepare(
         source.workspace,
         source.title + " (fork)",
-        CopyKind.Fork,
+        CopyKind::Fork,
         id,
         utf8_encode(""),
         through + 1
@@ -274,15 +275,15 @@ public flow load<C ~ ConversationCatalog>(catalog: C, workspace: string, path: s
     Error<StorageError>,
     Error<MemoryConflict>
 ] {
-    let raw = perform ArchiveFiles.read(path);
-    let source = perform ArchiveCodec.decode(raw);
+    let raw = perform ArchiveFiles::read(path);
+    let source = perform ArchiveCodec::decode(raw);
     let total: i64 = source.events.iter().fold(0, (count: i64, event: ChatMessage) => count + 1);
     let value = prepare(
         workspace,
         source.title,
-        CopyKind.Import,
+        CopyKind::Import,
         path,
-        perform ArchiveCodec.fingerprint(raw),
+        perform ArchiveCodec::fingerprint(raw),
         total
     );
     seal(value.id, "archive", "imported_source", raw);
@@ -306,20 +307,20 @@ public flow resume_import<R ~ ConversationReader, C ~ ConversationCatalog>(
     Error<BudgetExceeded>
 ] {
     let value = job(id);
-    if value.workspace != workspace || value.kind != CopyKind.Import {
+    if value.workspace != workspace || value.kind != CopyKind::Import {
         abort("import does not belong to this workspace");
     }
-    if value.phase == CopyPhase.Ready {
+    if value.phase == CopyPhase::Ready {
         return catalog.select(workspace, id);
     }
-    perform CopyStorage.ensure_session(id);
+    perform CopyStorage::ensure_session(id);
     var raw = "";
-    if value.phase == CopyPhase.Staging {
-        raw = match perform CopyStorage.sealed(id) {
+    if value.phase == CopyPhase::Staging {
+        raw = match perform CopyStorage::sealed(id) {
             Some(value) => value,
-            None() => perform ArchiveFiles.read(value.source)
+            None() => perform ArchiveFiles::read(value.source)
         };
-        if !constant_time_eq(perform ArchiveCodec.fingerprint(raw), value.digest) {
+        if !constant_time_eq(perform ArchiveCodec::fingerprint(raw), value.digest) {
             abort("import source changed before its original package was sealed; discard this copy or restore the original file");
         }
         seal(id, "archive", "imported_source", raw);
@@ -327,7 +328,7 @@ public flow resume_import<R ~ ConversationReader, C ~ ConversationCatalog>(
     else {
         raw = history.message(id, 0).text;
     }
-    let source = perform ArchiveCodec.decode(raw);
+    let source = perform ArchiveCodec::decode(raw);
     return copy_events(catalog, id, source.events, source.summary);
 }
 
@@ -350,7 +351,7 @@ public flow save<R ~ ConversationReader, A ~ AttemptRepository, P ~ ResultPublic
 ] {
     let selected = history.load(session);
     var copies: Array<ConversationCopy> = [];
-    match perform CopyStorage.lookup(session) {
+    match perform CopyStorage::lookup(session) {
         Some(value) => {
             copies = copies.push(value);
         }
@@ -366,10 +367,10 @@ public flow save<R ~ ConversationReader, A ~ AttemptRepository, P ~ ResultPublic
         id = selected.id,
         workspace = selected.workspace,
         title = selected.title,
-        metadata = perform ArchiveCodec.encode(ArchiveDocument.Metadata(metadata))
+        metadata = perform ArchiveCodec::encode(ArchiveDocument::Metadata(metadata))
     };
-    let content = perform ArchiveCodec.encode(
-        ArchiveDocument.Conversation(
+    let content = perform ArchiveCodec::encode(
+        ArchiveDocument::Conversation(
             PortableArchive {
                 format = "nomo-native-conversation-1",
                 session = info,
@@ -377,14 +378,14 @@ public flow save<R ~ ConversationReader, A ~ AttemptRepository, P ~ ResultPublic
             }
         )
     );
-    let target = perform ArchiveFiles.target(pathname);
-    perform TransferDisplay.preview(ExportPreview {
+    let target = perform ArchiveFiles::target(pathname);
+    perform TransferDisplay::preview(ExportPreview {
         path = pathname,
         content
     });
-    let attempt = begin(attempts, session, AttemptKind.Export, pathname, -1, selected.next_event - 1);
+    let attempt = begin(attempts, session, AttemptKind::Export, pathname, -1, selected.next_event - 1);
     dispatching(attempts, attempt.id);
-    if !perform ArchiveFiles.replace(target, content) {
+    if !perform ArchiveFiles::replace(target, content) {
         returned(attempts, publication, attempt.id, "error", "export", nomo.domain.commands.PermissionNotGranted, -1);
         complete_attempt(attempts, publication, history, attempt.id);
         return;
@@ -395,13 +396,13 @@ public flow save<R ~ ConversationReader, A ~ AttemptRepository, P ~ ResultPublic
         attempt.id,
         "operation_result",
         "export",
-        perform ArchiveCodec.encode(
-            ArchiveDocument.Outcome(ExportOutcome {
+        perform ArchiveCodec::encode(
+            ArchiveDocument::Outcome(ExportOutcome {
                 path = pathname
             })
         ),
         -1
     );
     complete_attempt(attempts, publication, history, attempt.id);
-    perform TransferDisplay.exported(pathname);
+    perform TransferDisplay::exported(pathname);
 }

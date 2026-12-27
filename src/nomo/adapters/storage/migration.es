@@ -1,5 +1,6 @@
 module nomo.adapters.storage.migration;
 
+import std.memory.{MemoryConflict, StorageError, Store};
 import nomo.adapters.storage.chains.{ChainJournal, Chains, RecoveryDecisions};
 import nomo.adapters.storage.chat.{ChatEvidenceRows, ChatHistories, LegacyChats, RecoverableChats};
 import nomo.adapters.storage.check_lifecycle.CheckOutputs;
@@ -29,22 +30,22 @@ impl NativeStateWriter ~ HistoricalEvents {
 impl NativeStateWriter ~ NativeStateDestination {
     flow insert(self, record: NativeRecord) -> unit ![Memory, Error<StorageError>, Error<MemoryConflict>] {
         match record {
-            NativeRecord.Counter(key, value) => Data.Counters.insert(key, value),
-            NativeRecord.Selected(key, value) => Data.Selected.insert(key, value),
-            NativeRecord.Session(key, value) => Data.Sessions.insert(key, value),
-            NativeRecord.Event(key, value) => Data.Events.insert(key, value),
-            NativeRecord.Chunk(key, value) => Data.Chunks.insert(key, value),
-            NativeRecord.Copy(key, value) => Copies.Jobs.insert(key, value),
-            NativeRecord.AttemptCounter(key, value) => journals_Data.Counter.insert(key, value),
-            NativeRecord.ExecutionAttempt(key, value) => journals_Data.Attempts.insert(key, value),
-            NativeRecord.Configuration(key, value) => ConfigurationCache.Parsed.insert(key, value),
-            NativeRecord.Projects(key, value) => Projects.Recent.insert(key, value),
-            NativeRecord.FileJournal(key, value) => FileJournals.Journals.insert(key, value),
-            NativeRecord.FileStep(key, value) => FileJournals.Steps.insert(key, value),
-            NativeRecord.ProcessJob(key, value) => ProcessJobs.Jobs.insert(key, value),
-            NativeRecord.Output(key, value) => ProcessJobs.Outputs.insert(key, value),
-            NativeRecord.ArchivedProcessJob(key, value) => ArchivedJobs.Jobs.insert(key, value),
-            NativeRecord.ArchivedPart(key, value) => ArchivedJobs.Parts.insert(key, value),
+            NativeRecord::Counter(key, value) => Data.Counters.insert(key, value),
+            NativeRecord::Selected(key, value) => Data.Selected.insert(key, value),
+            NativeRecord::Session(key, value) => Data.Sessions.insert(key, value),
+            NativeRecord::Event(key, value) => Data.Events.insert(key, value),
+            NativeRecord::Chunk(key, value) => Data.Chunks.insert(key, value),
+            NativeRecord::Copy(key, value) => Copies.Jobs.insert(key, value),
+            NativeRecord::AttemptCounter(key, value) => journals_Data.Counter.insert(key, value),
+            NativeRecord::ExecutionAttempt(key, value) => journals_Data.Attempts.insert(key, value),
+            NativeRecord::Configuration(key, value) => ConfigurationCache.Parsed.insert(key, value),
+            NativeRecord::Projects(key, value) => Projects.Recent.insert(key, value),
+            NativeRecord::FileJournal(key, value) => FileJournals.Journals.insert(key, value),
+            NativeRecord::FileStep(key, value) => FileJournals.Steps.insert(key, value),
+            NativeRecord::ProcessJob(key, value) => ProcessJobs.Jobs.insert(key, value),
+            NativeRecord::Output(key, value) => ProcessJobs.Outputs.insert(key, value),
+            NativeRecord::ArchivedProcessJob(key, value) => ArchivedJobs.Jobs.insert(key, value),
+            NativeRecord::ArchivedPart(key, value) => ArchivedJobs.Parts.insert(key, value),
         }
     }
 }
@@ -56,7 +57,7 @@ public flow restore_relocated<T ~ std.memory.StorageData>(store: Store<string, T
     let codec = std.memory.codec<T>();
     let value = match (codec.decode)(row.value) {
         Ok(value) => value,
-        Err(error) => perform Error.raise<StorageError>(error),
+        Err(error) => perform Error::raise<StorageError>(error),
     };
     store.insert(row.key, value);
 }

@@ -30,7 +30,7 @@ import nomo.domain.sessions.work.{
     historical_work_zero,
     invalid_values
 };
-import std.memory.{MemoryVersion, Missing, WriteCondition};
+import std.memory.{MemoryVersion, Missing, StorageError, WriteCondition};
 
 flow invalid<R ~ HistoryCheckRows>(rows: R, value: CheckAttempt) -> string {
     return invalid_values(
@@ -59,7 +59,7 @@ public flow plan<R ~ HistoryCheckRows>(rows: R, id: string, digest: string) -> R
     }
     let value = CheckAttempt {
         format = 1,
-        phase = CheckState.Planned,
+        phase = CheckState::Planned,
         id,
         digest,
     };
@@ -96,9 +96,9 @@ flow transition<R ~ HistoryCheckRows>(
     }
     if before.key != "check" || before.value.id != id || before.value.digest != digest
         || before.value.phase != (if finishing {
-        CheckState.Running
+        CheckState::Running
     } else {
-        CheckState.Planned
+        CheckState::Planned
     }) {
         return Err(if finishing {
             "running check differs; no retry"
@@ -112,7 +112,7 @@ flow transition<R ~ HistoryCheckRows>(
         id,
         digest
     };
-    let version = match save(rows, value, WriteCondition.Match(before.version)) {
+    let version = match save(rows, value, WriteCondition::Match(before.version)) {
         Ok(item) => item,
         Err(problem) => {
             return Err(problem);
@@ -125,7 +125,7 @@ flow transition<R ~ HistoryCheckRows>(
 }
 
 public flow start<R ~ HistoryCheckRows>(rows: R, id: string, digest: string) -> Result<bool, string> {
-    return transition(rows, id, digest, CheckState.Running);
+    return transition(rows, id, digest, CheckState::Running);
 }
 
 public flow history_check_store_finish<R ~ HistoryCheckRows>(
@@ -134,7 +134,7 @@ public flow history_check_store_finish<R ~ HistoryCheckRows>(
     digest: string,
     outcome: CheckOutcome
 ) -> Result<bool, string> {
-    return transition(rows, id, digest, CheckState.Complete(outcome));
+    return transition(rows, id, digest, CheckState::Complete(outcome));
 }
 
 public flow history_check_store_inspect<R ~ HistoryCheckRows>(rows: R) -> Result<Option<CheckAttempt>, string> {
@@ -155,7 +155,7 @@ public flow history_check_store_inspect<R ~ HistoryCheckRows>(rows: R) -> Result
             if work_id != value.value.id {
                 return Err("history-check work identity differs");
             }
-            if value.value.phase != CheckState.Planned {
+            if value.value.phase != CheckState::Planned {
                 let proof = rows.confirmed_work(value.value.id);
                 if proof != "" {
                     return Err(proof);
@@ -191,7 +191,7 @@ public flow begin<S ~ CasRows<LiteralEditRecord>>(rows: S, binding: Binding) -> 
     }
     let row = LiteralEditRecord {
         format = 1,
-        phase = LiteralEditPhase.Intent,
+        phase = LiteralEditPhase::Intent,
         binding
     };
     let version = match commit_once<LiteralEditRecord, S>(rows, row, Missing, None()) {
@@ -219,7 +219,7 @@ public flow complete<S ~ CasRows<LiteralEditRecord>>(rows: S, ticket: Ticket) ->
     };
     let expected = LiteralEditRecord {
         format = 1,
-        phase = LiteralEditPhase.Intent,
+        phase = LiteralEditPhase::Intent,
         binding = ticket.binding
     };
     if before.key != "operation" || !same_record(before.value, expected)
@@ -228,13 +228,13 @@ public flow complete<S ~ CasRows<LiteralEditRecord>>(rows: S, ticket: Ticket) ->
     }
     let row = LiteralEditRecord {
         format = 1,
-        phase = LiteralEditPhase.Completed,
+        phase = LiteralEditPhase::Completed,
         binding = ticket.binding
     };
     return match commit_once<LiteralEditRecord, S>(
         rows,
         row,
-        WriteCondition.Match(before.version),
+        WriteCondition::Match(before.version),
         Some(before.version)
     ) {
         Ok(_) => Ok(true),
@@ -291,7 +291,7 @@ public flow parent<S ~ FollowupPredecessors>(source: S) -> Result<FollowupPredec
             return Err("completed first work required");
         }
     };
-    if work.phase != WorkPhase.Complete {
+    if work.phase != WorkPhase::Complete {
         return Err("first work is unresolved; inspect without retry");
     }
     let edit = match source.edit(work.id, work.workspace, work.path) {
@@ -300,7 +300,7 @@ public flow parent<S ~ FollowupPredecessors>(source: S) -> Result<FollowupPredec
             return Err("completed first edit required");
         }
     };
-    if edit.phase != LiteralEditPhase.Completed {
+    if edit.phase != LiteralEditPhase::Completed {
         return Err("first edit is unresolved");
     }
     let check = match source.check() {
@@ -326,7 +326,7 @@ public flow parent<S ~ FollowupPredecessors>(source: S) -> Result<FollowupPredec
 
 flow history_followup_history_error<S ~ PriorChatReader>(source: S, history: Entry) -> string {
     if history.key != "latest" || history.value.invocation.admitted < 1
-        || history.value.phase == ChatPhase.Running
+        || history.value.phase == ChatPhase::Running
         || history.value.pending != "" {
         return "completed chat history required";
     }
@@ -391,7 +391,7 @@ public flow history_followup_admit<
     };
     let row = FollowupAttempt {
         format = 1,
-        phase = FollowupPhase.Running,
+        phase = FollowupPhase::Running,
         id,
         workspace,
         path,
@@ -436,7 +436,7 @@ public flow history_followup_claim<
     if prior != ticket.record.parent {
         return Err("first work changed; no retry");
     }
-    if ticket.record.phase != FollowupPhase.Running
+    if ticket.record.phase != FollowupPhase::Running
         || ticket.record.history_version != ticket.history.version.opaque {
         return Err("followup ticket changed");
     }
@@ -472,12 +472,12 @@ public flow history_followup_finish<
     let old = ticket.record;
     let row = old {
         format = 1,
-        phase = FollowupPhase.Complete,
+        phase = FollowupPhase::Complete,
         reserved = historical_followup_zero(),
         settled = Some(spent),
         summary
     };
-    let version = match history_followup_write(source, row, WriteCondition.Match(ticket.version)) {
+    let version = match history_followup_write(source, row, WriteCondition::Match(ticket.version)) {
         Ok(value) => value,
         Err(error) => {
             return Err(error);
@@ -531,7 +531,7 @@ public flow history_followup_inspect<
 
 flow history_work_history_error<S ~ PriorChatReader>(source: S, history: Entry) -> string {
     if history.key != "latest" || history.value.invocation.admitted < 1
-        || history.value.phase == ChatPhase.Running
+        || history.value.phase == ChatPhase::Running
         || history.value.pending != "" {
         return "a completed prior chat turn is required";
     }
@@ -585,7 +585,7 @@ public flow history_work_admit<
     }
     let row = WorkAttempt {
         format = 1,
-        phase = WorkPhase.Running,
+        phase = WorkPhase::Running,
         id,
         workspace,
         path,
@@ -620,7 +620,7 @@ public flow history_work_claim<
     if history != "" {
         return Err(history);
     }
-    if ticket.record.phase != WorkPhase.Running
+    if ticket.record.phase != WorkPhase::Running
         || ticket.record.history_version != ticket.history.version.opaque {
         return Err("history-work ticket changed");
     }
@@ -655,12 +655,12 @@ public flow history_work_finish<
     let old = ticket.record;
     let row = old {
         format = 1,
-        phase = WorkPhase.Complete,
+        phase = WorkPhase::Complete,
         reserved = historical_work_zero(),
         settled = Some(spent),
         summary
     };
-    let version = match history_work_write(source, row, WriteCondition.Match(ticket.version)) {
+    let version = match history_work_write(source, row, WriteCondition::Match(ticket.version)) {
         Ok(value) => value,
         Err(error) => {
             return Err(error);

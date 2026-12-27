@@ -26,10 +26,10 @@ public flow plan(saved: SessionSnapshot, requested: Request, generation: i32, in
             return Err(error);
         }
     };
-    if generation != 0 || prior.generation != generation || prior.mode != SessionMode.Stub {
+    if generation != 0 || prior.generation != generation || prior.mode != SessionMode::Stub {
         return Err("unsupported or stale checkpoint generation");
     }
-    if prior.disposition != ValidationDisposition.Validated || prior.history.stopped {
+    if prior.disposition != ValidationDisposition::Validated || prior.history.stopped {
         return Err("session stopped or recovery required; no continuation");
     }
     let invalid = input_error(input);
@@ -73,7 +73,7 @@ public flow continuing(admitted: Admission, next_save: string) -> StoredSessionM
         generation = prior.generation,
         mode = prior.mode,
         binding = prior.binding,
-        lifecycle = SessionLifecycle.RecoveryRequired,
+        lifecycle = SessionLifecycle::RecoveryRequired,
         history = prior.history {
             spent = admitted.reserved,
             stopped = true
@@ -86,7 +86,7 @@ public flow continuing(admitted: Admission, next_save: string) -> StoredSessionM
     };
     let row = pending(reserved, next_save);
     return row {
-        phase = MetadataPhase.Continuing
+        phase = MetadataPhase::Continuing
     };
 }
 
@@ -122,10 +122,10 @@ flow valid_caps(caps: Caps, mode: SessionMode) -> bool {
     if caps.steps < 1 || caps.steps > 16 || caps.turn_steps < 1 || caps.turn_steps > 16 {
         return false;
     }
-    if mode == SessionMode.Stub {
+    if mode == SessionMode::Stub {
         return caps.attempts == 0 && caps.tokens == 0 && caps.scan_bytes == 0;
     }
-    if mode == SessionMode.TextModel {
+    if mode == SessionMode::TextModel {
         return caps.attempts >= 0 && caps.attempts <= 4 && caps.tokens >= 0 && caps.tokens <= 8192
             && caps.scan_bytes == 0;
     }
@@ -157,24 +157,24 @@ flow event_valid(event: TraceEvent, mode: SessionMode) -> bool {
     if !text_printable(event.name) {
         return false;
     }
-    if event.role == TraceRole.User {
-        return event.kind == TraceKind.Input && event.name == "";
+    if event.role == TraceRole::User {
+        return event.kind == TraceKind::Input && event.name == "";
     }
-    if event.role == TraceRole.Assistant {
-        return event.kind == TraceKind.Final && event.name == "";
+    if event.role == TraceRole::Assistant {
+        return event.kind == TraceKind::Final && event.name == "";
     }
-    if event.role == TraceRole.Error {
-        return event.kind == TraceKind.Error && event.name == "";
+    if event.role == TraceRole::Error {
+        return event.kind == TraceKind::Error && event.name == "";
     }
-    if event.role == TraceRole.Model {
-        if mode == SessionMode.TextModel {
-            return event.kind == TraceKind.Text && event.name == "qwen";
+    if event.role == TraceRole::Model {
+        if mode == SessionMode::TextModel {
+            return event.kind == TraceKind::Text && event.name == "qwen";
         }
-        return event.kind == TraceKind.Request && identifier(event.name);
+        return event.kind == TraceKind::Request && identifier(event.name);
     }
-    return mode != SessionMode.TextModel && event.role == TraceRole.Tool && (
-        event.kind == TraceKind.Complete
-            || event.kind == TraceKind.Error
+    return mode != SessionMode::TextModel && event.role == TraceRole::Tool && (
+        event.kind == TraceKind::Complete
+            || event.kind == TraceKind::Error
     )
         && identifier(event.name);
 }
@@ -205,9 +205,9 @@ public flow validate(saved: SessionSnapshot, requested: Request) -> Result<Proje
     if saved.generation < 0 {
         return Err("invalid logical generation");
     }
-    if (saved.lifecycle == SessionLifecycle.Active && saved.history.stopped)
+    if (saved.lifecycle == SessionLifecycle::Active && saved.history.stopped)
         || (
-        saved.lifecycle == SessionLifecycle.Stopped
+        saved.lifecycle == SessionLifecycle::Stopped
             && !saved.history.stopped
     ) {
         return Err("lifecycle and stopped flag disagree");
@@ -235,7 +235,7 @@ public flow validate(saved: SessionSnapshot, requested: Request) -> Result<Proje
         || ledger.scan_bytes > saved.original_caps.scan_bytes {
         return Err("invalid saved counters");
     }
-    if saved.mode == SessionMode.TextModel && (
+    if saved.mode == SessionMode::TextModel && (
         saved.history.spent != ledger.attempts
             || ledger.tokens != ledger.attempts * 2048
     ) {
@@ -270,9 +270,9 @@ public flow validate(saved: SessionSnapshot, requested: Request) -> Result<Proje
     var attempts: i32 = 0;
     var tokens: i32 = 0;
     var scan_bytes: i32 = 0;
-    var unresolved = saved.lifecycle == SessionLifecycle.RecoveryRequired;
-    var ids: Map<string, usize> = Map.new();
-    var summaries: Map<string, ReferenceSummary> = Map.new();
+    var unresolved = saved.lifecycle == SessionLifecycle::RecoveryRequired;
+    var ids: Map<string, usize> = Map::new();
+    var summaries: Map<string, ReferenceSummary> = Map::new();
     for (index, operation) in saved.operations.iter().enumerate() {
         if !identifier(operation.id) {
             return Err("invalid operation identifier");
@@ -281,10 +281,10 @@ public flow validate(saved: SessionSnapshot, requested: Request) -> Result<Proje
             return Err("duplicate operation identifier");
         }
         ids = ids.insert(operation.id, index);
-        if operation.status != OperationStatus.Completed {
+        if operation.status != OperationStatus::Completed {
             unresolved = true;
         }
-        if saved.mode == SessionMode.TextModel {
+        if saved.mode == SessionMode::TextModel {
             if operation.attempts != 1 || operation.tokens != 2048 || operation.scan_bytes != 0 {
                 return Err("invalid model operation reservation");
             }
@@ -292,10 +292,10 @@ public flow validate(saved: SessionSnapshot, requested: Request) -> Result<Proje
             if operation.attempts != 0 || operation.tokens != 0 {
                 return Err("cross-mode operation reservation");
             }
-            if saved.mode == SessionMode.Stub && operation.scan_bytes != 0 {
+            if saved.mode == SessionMode::Stub && operation.scan_bytes != 0 {
                 return Err("cross-mode operation reservation");
             }
-            if saved.mode == SessionMode.ScriptedRead && operation.scan_bytes != 4096 {
+            if saved.mode == SessionMode::ScriptedRead && operation.scan_bytes != 4096 {
                 return Err("invalid scan reservation");
             }
         }
@@ -323,13 +323,13 @@ public flow validate(saved: SessionSnapshot, requested: Request) -> Result<Proje
         let event = saved.history.events[event_index];
         event_index = event_index + 1;
         match reference {
-            EventReference.Unbound => {
-                if event.role == TraceRole.Model || event.role == TraceRole.Tool
-                    || (saved.mode == SessionMode.TextModel && event.role == TraceRole.Assistant) {
+            EventReference::Unbound => {
+                if event.role == TraceRole::Model || event.role == TraceRole::Tool
+                    || (saved.mode == SessionMode::TextModel && event.role == TraceRole::Assistant) {
                     return Err("missing operation reference");
                 }
             },
-            EventReference.Bound(operation, phase) => {
+            EventReference::Bound(operation, phase) => {
                 if !identifier(operation) {
                     return Err("invalid operation reference");
                 }
@@ -343,23 +343,23 @@ public flow validate(saved: SessionSnapshot, requested: Request) -> Result<Proje
                     return Err("operation references out of order");
                 }
                 last_operation = index;
-                if phase == ReferencePhase.Request {
-                    if event.role != TraceRole.Model {
+                if phase == ReferencePhase::Request {
+                    if event.role != TraceRole::Model {
                         return Err("contradictory request reference");
                     }
                 } else {
-                    if phase != ReferencePhase.Outcome || (
-                        event.role != TraceRole.Tool && event.role != TraceRole.Error
+                    if phase != ReferencePhase::Outcome || (
+                        event.role != TraceRole::Tool && event.role != TraceRole::Error
                             && !(
-                            saved.mode == SessionMode.TextModel
-                                && event.role == TraceRole.Assistant
+                            saved.mode == SessionMode::TextModel
+                                && event.role == TraceRole::Assistant
                         )
                     ) {
                         return Err("contradictory outcome reference");
                     }
                 }
                 var summary = summaries.get(operation).unwrap();
-                if phase == ReferencePhase.Request {
+                if phase == ReferencePhase::Request {
                     if summary.outcomes != 0 && summary.error == "" {
                         summary = summary {
                             error = "request follows outcome"
@@ -370,7 +370,7 @@ public flow validate(saved: SessionSnapshot, requested: Request) -> Result<Proje
                         request_name = event.name
                     };
                 } else {
-                    if event.role == TraceRole.Tool && (
+                    if event.role == TraceRole::Tool && (
                         summary.requests != 1
                             || event.name != summary.request_name
                     )
@@ -381,7 +381,7 @@ public flow validate(saved: SessionSnapshot, requested: Request) -> Result<Proje
                     }
                     summary = summary {
                         outcomes = summary.outcomes + 1,
-                        tool_outcomes = summary.tool_outcomes + if event.role == TraceRole.Tool {
+                        tool_outcomes = summary.tool_outcomes + if event.role == TraceRole::Tool {
                             1
                         } else {
                             0
@@ -400,11 +400,11 @@ public flow validate(saved: SessionSnapshot, requested: Request) -> Result<Proje
         }
         let requests = summary.requests;
         let outcomes = summary.outcomes;
-        if requests > 1 || outcomes > 1 || (operation.status == OperationStatus.Completed && outcomes != 1)
-            || (operation.status != OperationStatus.Completed && outcomes != 0) {
+        if requests > 1 || outcomes > 1 || (operation.status == OperationStatus::Completed && outcomes != 1)
+            || (operation.status != OperationStatus::Completed && outcomes != 0) {
             return Err("operation status and events disagree");
         }
-        if saved.mode != SessionMode.ScriptedRead && operation.status == OperationStatus.Completed
+        if saved.mode != SessionMode::ScriptedRead && operation.status == OperationStatus::Completed
             && requests != 1 {
             return Err("completed operation missing request");
         }
@@ -418,18 +418,18 @@ public flow validate(saved: SessionSnapshot, requested: Request) -> Result<Proje
     }
     let caps = constrain(saved.current_caps, requested.caps);
     var stopped = saved.history.stopped || unresolved || saved.history.spent >= caps.steps;
-    if saved.mode == SessionMode.TextModel && (
+    if saved.mode == SessionMode::TextModel && (
         ledger.attempts >= caps.attempts || ledger.tokens
             + 2048 > caps.tokens
     ) {
         stopped = true;
     }
-    if saved.mode == SessionMode.ScriptedRead && ledger.scan_bytes + 4096 > caps.scan_bytes {
+    if saved.mode == SessionMode::ScriptedRead && ledger.scan_bytes + 4096 > caps.scan_bytes {
         stopped = true;
     }
-    var disposition = ValidationDisposition.Validated;
+    var disposition = ValidationDisposition::Validated;
     if unresolved {
-        disposition = ValidationDisposition.RecoveryRequired;
+        disposition = ValidationDisposition::RecoveryRequired;
     }
     return Ok(
         Projection {
@@ -477,7 +477,7 @@ public flow pending(saved: SessionSnapshot, save_id: string) -> StoredSessionMet
     }).collect();
     return StoredSessionMetadata {
         format = 1,
-        phase = MetadataPhase.Pending,
+        phase = MetadataPhase::Pending,
         save_id,
         session_key = session_key(saved.session_id, save_id),
         snapshot = with_events(saved, descriptors)
@@ -486,7 +486,7 @@ public flow pending(saved: SessionSnapshot, save_id: string) -> StoredSessionMet
 
 public flow published(row: StoredSessionMetadata) -> StoredSessionMetadata {
     return row {
-        phase = MetadataPhase.Published
+        phase = MetadataPhase::Published
     };
 }
 
@@ -501,7 +501,7 @@ public flow bundle(saved: SessionSnapshot, save_id: string) -> Bundle {
 }
 
 public flow restore(row: StoredSessionMetadata, body: Bundle) -> Result<SessionSnapshot, string> {
-    if row.format != 1 || (row.phase != MetadataPhase.Pending && row.phase != MetadataPhase.Published) {
+    if row.format != 1 || (row.phase != MetadataPhase::Pending && row.phase != MetadataPhase::Published) {
         return Err("invalid metadata format or phase");
     }
     if !valid_id(row.save_id) || !valid_id(row.snapshot.session_id) {
@@ -558,24 +558,24 @@ flow mapped(state: TraceState, seed: SessionSnapshot, prefix: usize) -> Result<S
             if event != seed.history.events[index] {
                 return Err("stub predecessor prefix changed");
             }
-        } else if event.role == TraceRole.Model && event.kind == TraceKind.Request {
+        } else if event.role == TraceRole::Model && event.kind == TraceKind::Request {
             let operation = if seed.generation == 0 {
                 "stub-request-" + from_usize(index)
             }
             else {
                 "stub-successor-request-" + from_usize(index)
             };
-            var status = OperationStatus.Pending;
+            var status = OperationStatus::Pending;
             if index + 1 < state.events.len() {
                 let next = state.events[index + 1];
-                if next.role == TraceRole.Tool && next.name == event.name && (
-                    next.kind == TraceKind.Complete
-                        || next.kind == TraceKind.Error
+                if next.role == TraceRole::Tool && next.name == event.name && (
+                    next.kind == TraceKind::Complete
+                        || next.kind == TraceKind::Error
                 ) {
-                    status = OperationStatus.Completed;
+                    status = OperationStatus::Completed;
                 }
             }
-            if status == OperationStatus.Pending {
+            if status == OperationStatus::Pending {
                 unresolved = true;
             }
             operations = operations.push(
@@ -587,20 +587,20 @@ flow mapped(state: TraceState, seed: SessionSnapshot, prefix: usize) -> Result<S
                     scan_bytes = 0
                 }
             );
-            references = references.push(EventReference.Bound(operation, ReferencePhase.Request));
-        } else if event.role == TraceRole.Tool {
+            references = references.push(EventReference::Bound(operation, ReferencePhase::Request));
+        } else if event.role == TraceRole::Tool {
             if index == 0 {
                 return Err("stub tool outcome has no request");
             }
             let prior = state.events[index - 1];
-            if prior.role != TraceRole.Model || prior.kind != TraceKind.Request || prior.name != event.name {
+            if prior.role != TraceRole::Model || prior.kind != TraceKind::Request || prior.name != event.name {
                 return Err("stub tool outcome has no matching request");
             }
             references = references.push(
                 match references[index - 1] {
-                    EventReference.Bound(operation, ReferencePhase.Request) => EventReference.Bound(
+                    EventReference::Bound(operation, ReferencePhase::Request) => EventReference::Bound(
                         operation,
-                        ReferencePhase.Outcome
+                        ReferencePhase::Outcome
                     ),
                     _ => {
                         return Err("stub tool outcome has no matching request reference");
@@ -608,20 +608,20 @@ flow mapped(state: TraceState, seed: SessionSnapshot, prefix: usize) -> Result<S
                 }
             );
         } else {
-            references = references.push(EventReference.Unbound);
+            references = references.push(EventReference::Unbound);
         }
         index = index + 1;
     }
-    var lifecycle = SessionLifecycle.Active;
+    var lifecycle = SessionLifecycle::Active;
     if unresolved {
-        lifecycle = SessionLifecycle.RecoveryRequired;
+        lifecycle = SessionLifecycle::RecoveryRequired;
     }
     else if state.stopped {
-        lifecycle = SessionLifecycle.Stopped;
+        lifecycle = SessionLifecycle::Stopped;
     }
     let saved = seed {
         format = 1,
-        mode = SessionMode.Stub,
+        mode = SessionMode::Stub,
         lifecycle,
         history = state,
         references,
@@ -629,7 +629,7 @@ flow mapped(state: TraceState, seed: SessionSnapshot, prefix: usize) -> Result<S
     };
     let requested = Request {
         session_id = seed.session_id,
-        mode = SessionMode.Stub,
+        mode = SessionMode::Stub,
         binding = seed.binding,
         caps = seed.current_caps
     };
@@ -649,9 +649,9 @@ public flow snapshot(state: TraceState, id: string, binding: string, maximum: i3
         format = 1,
         session_id = id,
         generation = 0,
-        mode = SessionMode.Stub,
+        mode = SessionMode::Stub,
         binding,
-        lifecycle = SessionLifecycle.Active,
+        lifecycle = SessionLifecycle::Active,
         history = fresh(),
         references = [],
         operations = [],
@@ -675,8 +675,8 @@ public flow successor(state: TraceState, prior: Projection, reserved: i32, statu
     SessionSnapshot,
     string
 > {
-    if prior.mode != SessionMode.Stub || prior.generation != 0
-        || prior.disposition != ValidationDisposition.Validated
+    if prior.mode != SessionMode::Stub || prior.generation != 0
+        || prior.disposition != ValidationDisposition::Validated
         || prior.history.stopped || state.spent < prior.history.spent || state.spent > reserved
         || reserved > prior.caps.steps {
         return Err("invalid stub settlement");
@@ -692,7 +692,7 @@ public flow successor(state: TraceState, prior: Projection, reserved: i32, statu
         generation = 1,
         mode = prior.mode,
         binding = prior.binding,
-        lifecycle = SessionLifecycle.Active,
+        lifecycle = SessionLifecycle::Active,
         history = prior.history,
         references = prior.references,
         operations = prior.operations,
@@ -778,17 +778,17 @@ public enum SessionMode {
 impl SessionMode {
     public flow wire(self) -> string ![] {
         return match self {
-            SessionMode.Stub => "stub",
-            SessionMode.TextModel => "text-model",
-            SessionMode.ScriptedRead => "scripted-read"
+            SessionMode::Stub => "stub",
+            SessionMode::TextModel => "text-model",
+            SessionMode::ScriptedRead => "scripted-read"
         };
     }
 
     public flow parse(raw: string) -> SessionMode ![] {
         return match raw {
-            "stub" => SessionMode.Stub,
-            "text-model" => SessionMode.TextModel,
-            "scripted-read" => SessionMode.ScriptedRead,
+            "stub" => SessionMode::Stub,
+            "text-model" => SessionMode::TextModel,
+            "scripted-read" => SessionMode::ScriptedRead,
             _ => abort("invalid SessionMode spelling: " + raw)
         };
     }
@@ -802,15 +802,15 @@ public enum ValidationDisposition {
 impl ValidationDisposition {
     public flow wire(self) -> string ![] {
         return match self {
-            ValidationDisposition.Validated => "validated",
-            ValidationDisposition.RecoveryRequired => "recovery-required"
+            ValidationDisposition::Validated => "validated",
+            ValidationDisposition::RecoveryRequired => "recovery-required"
         };
     }
 
     public flow parse(raw: string) -> ValidationDisposition ![] {
         return match raw {
-            "validated" => ValidationDisposition.Validated,
-            "recovery-required" => ValidationDisposition.RecoveryRequired,
+            "validated" => ValidationDisposition::Validated,
+            "recovery-required" => ValidationDisposition::RecoveryRequired,
             _ => abort("invalid ValidationDisposition spelling: " + raw)
         };
     }
@@ -825,17 +825,17 @@ public enum SessionLifecycle {
 impl SessionLifecycle {
     public flow wire(self) -> string ![] {
         return match self {
-            SessionLifecycle.Active => "active",
-            SessionLifecycle.Stopped => "stopped",
-            SessionLifecycle.RecoveryRequired => "recovery-required"
+            SessionLifecycle::Active => "active",
+            SessionLifecycle::Stopped => "stopped",
+            SessionLifecycle::RecoveryRequired => "recovery-required"
         };
     }
 
     public flow parse(raw: string) -> SessionLifecycle ![] {
         return match raw {
-            "active" => SessionLifecycle.Active,
-            "stopped" => SessionLifecycle.Stopped,
-            "recovery-required" => SessionLifecycle.RecoveryRequired,
+            "active" => SessionLifecycle::Active,
+            "stopped" => SessionLifecycle::Stopped,
+            "recovery-required" => SessionLifecycle::RecoveryRequired,
             _ => abort("invalid SessionLifecycle spelling: " + raw)
         };
     }
@@ -850,17 +850,17 @@ public enum OperationStatus {
 impl OperationStatus {
     public flow wire(self) -> string ![] {
         return match self {
-            OperationStatus.Completed => "completed",
-            OperationStatus.Pending => "pending",
-            OperationStatus.Unknown => "unknown"
+            OperationStatus::Completed => "completed",
+            OperationStatus::Pending => "pending",
+            OperationStatus::Unknown => "unknown"
         };
     }
 
     public flow parse(raw: string) -> OperationStatus ![] {
         return match raw {
-            "completed" => OperationStatus.Completed,
-            "pending" => OperationStatus.Pending,
-            "unknown" => OperationStatus.Unknown,
+            "completed" => OperationStatus::Completed,
+            "pending" => OperationStatus::Pending,
+            "unknown" => OperationStatus::Unknown,
             _ => abort("invalid OperationStatus spelling: " + raw)
         };
     }
@@ -874,15 +874,15 @@ public enum ReferencePhase {
 impl ReferencePhase {
     public flow wire(self) -> string ![] {
         return match self {
-            ReferencePhase.Request => "request",
-            ReferencePhase.Outcome => "outcome"
+            ReferencePhase::Request => "request",
+            ReferencePhase::Outcome => "outcome"
         };
     }
 
     public flow parse(raw: string) -> ReferencePhase ![] {
         return match raw {
-            "request" => ReferencePhase.Request,
-            "outcome" => ReferencePhase.Outcome,
+            "request" => ReferencePhase::Request,
+            "outcome" => ReferencePhase::Outcome,
             _ => abort("invalid ReferencePhase spelling: " + raw)
         };
     }
@@ -897,17 +897,17 @@ public enum MetadataPhase {
 impl MetadataPhase {
     public flow wire(self) -> string ![] {
         return match self {
-            MetadataPhase.Pending => "pending",
-            MetadataPhase.Published => "published",
-            MetadataPhase.Continuing => "continuing"
+            MetadataPhase::Pending => "pending",
+            MetadataPhase::Published => "published",
+            MetadataPhase::Continuing => "continuing"
         };
     }
 
     public flow parse(raw: string) -> MetadataPhase ![] {
         return match raw {
-            "pending" => MetadataPhase.Pending,
-            "published" => MetadataPhase.Published,
-            "continuing" => MetadataPhase.Continuing,
+            "pending" => MetadataPhase::Pending,
+            "published" => MetadataPhase::Published,
+            "continuing" => MetadataPhase::Continuing,
             _ => abort("invalid MetadataPhase spelling: " + raw)
         };
     }
@@ -922,17 +922,17 @@ public enum DemoClaimPhase {
 impl DemoClaimPhase {
     public flow wire(self) -> string ![] {
         return match self {
-            DemoClaimPhase.Claimed => "claimed",
-            DemoClaimPhase.Ready => "ready",
-            DemoClaimPhase.ContinueClaimed => "continue-claimed"
+            DemoClaimPhase::Claimed => "claimed",
+            DemoClaimPhase::Ready => "ready",
+            DemoClaimPhase::ContinueClaimed => "continue-claimed"
         };
     }
 
     public flow parse(raw: string) -> DemoClaimPhase ![] {
         return match raw {
-            "claimed" => DemoClaimPhase.Claimed,
-            "ready" => DemoClaimPhase.Ready,
-            "continue-claimed" => DemoClaimPhase.ContinueClaimed,
+            "claimed" => DemoClaimPhase::Claimed,
+            "ready" => DemoClaimPhase::Ready,
+            "continue-claimed" => DemoClaimPhase::ContinueClaimed,
             _ => abort("invalid DemoClaimPhase spelling: " + raw)
         };
     }
@@ -940,17 +940,17 @@ impl DemoClaimPhase {
 
 public flow wire_reference(input: EventReference) -> JsonValue ![] {
     let updates: Array<(string, JsonValue)> = match input {
-        EventReference.Unbound => [("operation", JsonValue.String("")), ("phase", JsonValue.String(""))],
-        EventReference.Bound(operation, phase) => [
-            ("operation", JsonValue.String(operation)),
-            ("phase", JsonValue.String(phase.wire()))
+        EventReference::Unbound => [("operation", JsonValue::String("")), ("phase", JsonValue::String(""))],
+        EventReference::Bound(operation, phase) => [
+            ("operation", JsonValue::String(operation)),
+            ("phase", JsonValue::String(phase.wire()))
         ]
     };
-    return json_fields(JsonValue.Object(Map.new()), updates);
+    return json_fields(JsonValue::Object(Map::new()), updates);
 }
 
 public flow wire_operation(input: SessionOperation) -> JsonValue ![] {
-    return json_fields(json_value(input), [("status", JsonValue.String(input.status.wire()))]);
+    return json_fields(json_value(input), [("status", JsonValue::String(input.status.wire()))]);
 }
 
 public flow wire_snapshot(input: SessionSnapshot) -> JsonValue ![] {
@@ -958,10 +958,10 @@ public flow wire_snapshot(input: SessionSnapshot) -> JsonValue ![] {
         json_value(input),
         [
             ("history", wire_state(input.history)),
-            ("mode", JsonValue.String(input.mode.wire())),
-            ("lifecycle", JsonValue.String(input.lifecycle.wire())),
-            ("references", JsonValue.Array(input.references.iter().map(reference => wire_reference(reference)).collect())),
-            ("operations", JsonValue.Array(input.operations.iter().map(operation => wire_operation(operation)).collect()))
+            ("mode", JsonValue::String(input.mode.wire())),
+            ("lifecycle", JsonValue::String(input.lifecycle.wire())),
+            ("references", JsonValue::Array(input.references.iter().map(reference => wire_reference(reference)).collect())),
+            ("operations", JsonValue::Array(input.operations.iter().map(operation => wire_operation(operation)).collect()))
         ]
     );
 }
@@ -971,10 +971,10 @@ public flow wire_projection(input: Projection) -> JsonValue ![] {
         json_value(input),
         [
             ("history", wire_state(input.history)),
-            ("mode", JsonValue.String(input.mode.wire())),
-            ("disposition", JsonValue.String(input.disposition.wire())),
-            ("references", JsonValue.Array(input.references.iter().map(reference => wire_reference(reference)).collect())),
-            ("operations", JsonValue.Array(input.operations.iter().map(operation => wire_operation(operation)).collect()))
+            ("mode", JsonValue::String(input.mode.wire())),
+            ("disposition", JsonValue::String(input.disposition.wire())),
+            ("references", JsonValue::Array(input.references.iter().map(reference => wire_reference(reference)).collect())),
+            ("operations", JsonValue::Array(input.operations.iter().map(operation => wire_operation(operation)).collect()))
         ]
     );
 }
@@ -982,10 +982,10 @@ public flow wire_projection(input: Projection) -> JsonValue ![] {
 public flow wire_session_metadata(input: StoredSessionMetadata) -> JsonValue ![] {
     return json_fields(
         json_value(input),
-        [("phase", JsonValue.String(input.phase.wire())), ("snapshot", wire_snapshot(input.snapshot))]
+        [("phase", JsonValue::String(input.phase.wire())), ("snapshot", wire_snapshot(input.snapshot))]
     );
 }
 
 public flow wire_demo_claim(input: DemoSessionClaim) -> JsonValue ![] {
-    return json_fields(json_value(input), [("phase", JsonValue.String(input.phase.wire()))]);
+    return json_fields(json_value(input), [("phase", JsonValue::String(input.phase.wire()))]);
 }

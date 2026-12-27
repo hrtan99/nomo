@@ -1,5 +1,6 @@
 module nomo.application.transfer.migration;
 
+import std.memory.{MemoryConflict, StorageError};
 import nomo.application.conversation.ports.ResultPublication;
 import nomo.application.resources.MigrationRoot;
 import nomo.application.transfer.ports.{
@@ -21,7 +22,7 @@ import std.text.{from_i64, from_usize, parse_i64, strip_prefix};
 // A failure leaves that destination incomplete; nothing switches the live state.
 public flow native_state_migrate<S ~ NativeStateSource, D ~ NativeStateDestination>(source: S, destination: D) -> MigrationReport
 ![
-    Fs.read<MigrationRoot>,
+    Fs::read<MigrationRoot>,
     Memory,
     Error<fs_IOError>,
     Error<ReadLimitError>,
@@ -50,7 +51,7 @@ flow migrate_edit<D ~ NativeStateDestination, E ~ HistoricalEvents>(
     var steps: i64 = 0;
     for saved in edit.paths {
         destination.insert(
-            NativeRecord.FileStep(
+            NativeRecord::FileStep(
                 edit.id + "/" + from_i64(steps),
                 FileStep {
                     phase = step_phase,
@@ -61,7 +62,7 @@ flow migrate_edit<D ~ NativeStateDestination, E ~ HistoricalEvents>(
         steps = steps + 1;
     }
     destination.insert(
-        NativeRecord.FileJournal(
+        NativeRecord::FileJournal(
             edit.id,
             FileJournal {
                 id = edit.id,
@@ -104,7 +105,7 @@ public flow project_state_migrate<
     publication: P
 ) -> MigrationReport
 ![
-    Fs.read<MigrationRoot>,
+    Fs::read<MigrationRoot>,
     Memory,
     Error<fs_IOError>,
     Error<ReadLimitError>,
@@ -127,7 +128,7 @@ public flow project_state_migrate<
             context_bytes = 0
         };
         destination.insert(
-            NativeRecord.Session(
+            NativeRecord::Session(
                 old.id,
                 SavedSession {
                     id = old.id,
@@ -162,7 +163,7 @@ public flow project_state_migrate<
             publication.select_summary(old.id, index, through);
         }
         if !selected.iter().any(workspace => workspace == old.workspace) {
-            destination.insert(NativeRecord.Selected(old.workspace, old.id));
+            destination.insert(NativeRecord::Selected(old.workspace, old.id));
             selected = selected.push(old.workspace);
         }
         if !projects.iter().any(workspace => workspace == old.workspace) {
@@ -182,10 +183,10 @@ public flow project_state_migrate<
         rows = rows + 1;
     }
     for job in image.jobs {
-        destination.insert(NativeRecord.ArchivedProcessJob(job.record.id, job.record));
+        destination.insert(NativeRecord::ArchivedProcessJob(job.record.id, job.record));
         var part: usize = 0;
         for data in job.chunks {
-            destination.insert(NativeRecord.ArchivedPart(job.record.id + "/" + from_usize(part), data));
+            destination.insert(NativeRecord::ArchivedPart(job.record.id + "/" + from_usize(part), data));
             part = part + 1;
         }
         if !projects.iter().any(workspace => workspace == job.record.workspace) {
@@ -193,8 +194,8 @@ public flow project_state_migrate<
         }
         rows = rows + 1;
     }
-    destination.insert(NativeRecord.Counter("session", next_id));
-    destination.insert(NativeRecord.Projects("folders", projects));
+    destination.insert(NativeRecord::Counter("session", next_id));
+    destination.insert(NativeRecord::Projects("folders", projects));
     return MigrationReport {
         source_sha256 = image.source_sha256,
         rows
@@ -208,7 +209,7 @@ public flow relocated_state_migrate<S ~ RelocatedStateSource, D ~ RelocatedState
     destination: D
 ) -> MigrationReport
 ![
-    Fs.read<MigrationRoot>,
+    Fs::read<MigrationRoot>,
     Memory,
     Error<fs_IOError>,
     Error<ReadLimitError>,

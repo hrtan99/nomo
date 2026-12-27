@@ -4,7 +4,7 @@ import nomo.domain.sessions.chain.{ChainEditPhase};
 import nomo.domain.editing.{Binding, selector_error};
 import nomo.domain.sessions.chain.{CapturedChainEdit, invalid as chain_invalid};
 import nomo.domain.sessions.user_context_chain_v4.{RootBoundChainJournal, RootIdentity, identity_error};
-import std.memory.{MemoryEntry, MemoryVersion, MemoryWriteChange, Missing, StorageDurability, WriteCondition, WriteOutcome};
+import std.memory.{MemoryEntry, MemoryRegion, MemoryVersion, MemoryWriteChange, Missing, StorageDurability, StorageError, Store, WriteCondition, WriteOutcome};
 
 public type Ticket = {
     row: RootBoundChainJournal,
@@ -55,13 +55,13 @@ flow write(row: RootBoundChainJournal, condition: WriteCondition) -> Result<Memo
     let intent = UserContextJournal.Rows.prepare_put(selected, row, condition);
     let operation = intent.operation_ref();
     let receipt = match intent.commit() {
-        WriteOutcome.Unknown(_) => {
+        WriteOutcome::Unknown(_) => {
             return Err("v4 edit journal commit unknown; no retry");
         },
-        WriteOutcome.NotCommitted(_, _) => {
+        WriteOutcome::NotCommitted(_, _) => {
             return Err("v4 edit journal commit refused; no retry");
         },
-        WriteOutcome.Committed(value) => value,
+        WriteOutcome::Committed(value) => value,
     };
     if receipt.operation.key != operation.key || receipt.operation.fingerprint != operation.fingerprint
         || receipt.target.key != selected || receipt.target.region != "nomo-user-context-edit-v4"
@@ -69,14 +69,14 @@ flow write(row: RootBoundChainJournal, condition: WriteCondition) -> Result<Memo
         return Err("v4 edit journal receipt mismatch; no retry");
     }
     let durable = match receipt.durability {
-        StorageDurability.Durable() => true,
+        StorageDurability::Durable() => true,
         _ => false
     };
     if !durable {
         return Err("durable SQLite v4 edit receipt required");
     }
     let version = match receipt.change {
-        MemoryWriteChange.Written(value) => value,
+        MemoryWriteChange::Written(value) => value,
         _ => {
             return Err("v4 edit written-version receipt required");
         }
@@ -112,7 +112,7 @@ public flow begin(chain: string, turn: i32, root: RootIdentity, binding: Binding
         format = 4,
         chain,
         turn,
-        phase = ChainEditPhase.Intent,
+        phase = ChainEditPhase::Intent,
         root,
         binding
     };
@@ -143,7 +143,7 @@ public flow complete(ticket: Ticket) -> Result<bool, string> ![Memory, Error<Sto
     if error != "" {
         return Err(error);
     }
-    if ticket.row.phase != ChainEditPhase.Intent {
+    if ticket.row.phase != ChainEditPhase::Intent {
         return Err("v4 edit completion requires the exact intent");
     }
     let before = match read(ticket.row.turn) {
@@ -160,11 +160,11 @@ public flow complete(ticket: Ticket) -> Result<bool, string> ![Memory, Error<Sto
         format = 4,
         chain = ticket.row.chain,
         turn = ticket.row.turn,
-        phase = ChainEditPhase.Completed,
+        phase = ChainEditPhase::Completed,
         root = ticket.row.root,
         binding = ticket.row.binding
     };
-    let version = match write(row, WriteCondition.Match(before.version)) {
+    let version = match write(row, WriteCondition::Match(before.version)) {
         Ok(value) => value,
         Err(error) => {
             return Err(error);

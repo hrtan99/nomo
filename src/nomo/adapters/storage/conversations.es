@@ -1,6 +1,7 @@
 module nomo.adapters.storage.conversations;
 
 import nomo.adapters.storage.prompts.{PromptRecord, Inputs};
+import nomo.adapters.codec.{ConversationCacheBytes, CachedMessageOverhead};
 import nomo.domain.archives.{CopyKind, CopyPhase};
 import nomo.application.conversation.ports.{ConversationCatalog, TranscriptReader, TranscriptPage, TranscriptMessage, ConversationReader, ConversationWriter, GenerationReservation, ResultPublication};
 import nomo.application.editing.ports.MutationHistoryStore;
@@ -10,7 +11,7 @@ import nomo.domain.archives.ConversationCopy;
 import nomo.domain.conversation.{ChatMessage, ConversationLedger, PendingRequest, SavedSession, StoredEvent};
 import nomo.domain.wire.encode;
 import std.json.JsonValue;
-import std.memory.{MemoryCursor, MemoryEntry};
+import std.memory.{MemoryConflict, MemoryCursor, MemoryEntry, MemoryRegion, StorageError, Store};
 import std.text.{TextBuilder, from_i64, from_usize, parse_i64, split_once, strip_prefix};
 
 alias TitleSchema = MemoryRegion<{ Manual: Store<string, bool> }>;
@@ -50,8 +51,8 @@ enum StoredMessage { Chunked(StoredEvent), Prompt(PromptRecord) }
 
 flow stored_message(slot: string) -> Option<StoredMessage> {
     return match Data.Events.get(slot) {
-        Some(event) => Some(StoredMessage.Chunked(event)),
-        None() => Inputs.Prompts.get(slot).map(prompt => StoredMessage.Prompt(prompt)),
+        Some(event) => Some(StoredMessage::Chunked(event)),
+        None() => Inputs.Prompts.get(slot).map(prompt => StoredMessage::Prompt(prompt)),
     };
 }
 
@@ -67,20 +68,19 @@ flow sent_time(slot: string) -> Option<i128> {
 }
 
 flow timed_message(id: string, event: StoredEvent, message: ChatMessage, sent_at: Option<i128>) -> TranscriptMessage {
-    let reply_to = if event.call >= 0 && (event.role == "assistant" || event.role == "error" || event.role == "tool" || event.role == "team_result") {
+    let reply_to = if event.call >= 0 && (event.role == "assistant" || event.role == "error" || event.role == "tool"
+        || event.role == "team_result" || event.role == "agent") {
         Some(std.text.parse_usize(from_i64(event.call)).unwrap())
     } else { None() };
-    let elapsed = match (reply_to, sent_at, event.role != "tool") {
+    let elapsed = match (reply_to, sent_at, event.role != "tool" && event.role != "agent") {
         (Some(_), Some(end), true) => sent_time(key(id, event.call)).filter(start => start <= end)
-            .map(start => std.runtime.time.Duration.from_millis(std.text.parse_u128(std.text.from_i128(end - start)).unwrap())),
+            .map(start => std.runtime.time.Duration::from_millis(std.text.parse_u128(std.text.from_i128(end - start)).unwrap())),
         _ => None(),
     };
     return TranscriptMessage { reply_to, elapsed, message, sent_at };
 }
 
-flow tool_event(role: string) -> bool {
-    return role == "tool" || role == "tool_call" || role == "observation_call";
-}
+flow tool_event(role: string) -> bool = role == "tool" || role == "tool_call" || role == "observation_call";
 
 flow tool_failure(role: string, name: string) -> bool {
     return role == "error" && (name == "command" || name == "count_file");
@@ -100,27 +100,27 @@ flow tool_summary(event_key: string, event: StoredEvent) -> string {
     let chunk = Data.Chunks.get(event_key + ":0").unwrap_or("");
     if chunk.length > 4096 { return event.name; }
     let detail = match std.json.parse(chunk) {
-        Ok(JsonValue.String(value)) => if path { value } else { "" },
-        Ok(JsonValue.Object(fields)) => match (event.role, fields.get("program"), fields.get("exit_code")) {
-            ("observation_call", Some(JsonValue.String(_)), _) => match fields.get("arguments") {
-                Some(JsonValue.Array(args)) => match args.iter().last() {
-                    Some(JsonValue.String(file)) => std.text.strip_prefix(file, "./").unwrap_or(file),
+        Ok(JsonValue::String(value)) => if path { value } else { "" },
+        Ok(JsonValue::Object(fields)) => match (event.role, fields.get("program"), fields.get("exit_code")) {
+            ("observation_call", Some(JsonValue::String(_)), _) => match fields.get("arguments") {
+                Some(JsonValue::Array(args)) => match args.iter().last() {
+                    Some(JsonValue::String(file)) => std.text.strip_prefix(file, "./").unwrap_or(file),
                     _ => "",
                 },
                 _ => "",
             },
-            ("tool_call", Some(JsonValue.String(program)), _) => {
+            ("tool_call", Some(JsonValue::String(program)), _) => {
                 let arguments = match fields.get("arguments") {
-                    Some(JsonValue.Array(values)) => std.text.join(values.iter().map(value => match value {
-                        JsonValue.String(text) => text,
+                    Some(JsonValue::Array(values)) => std.text.join(values.iter().map(value => match value {
+                        JsonValue::String(text) => text,
                         _ => std.json.stringify(value).unwrap(),
                     }).collect(), " "),
                     _ => "",
                 };
                 program + (if arguments == "" { "" } else { " " + arguments })
             },
-            ("tool", _, Some(JsonValue.Number(code))) => {
-                let number = std.json.stringify(JsonValue.Number(code)).unwrap();
+            ("tool", _, Some(JsonValue::Number(code))) => {
+                let number = std.json.stringify(JsonValue::Number(code)).unwrap();
                 "exit " + std.text.strip_suffix(number, ".0").unwrap_or(number)
             },
             _ => "",
@@ -145,8 +145,19 @@ impl ConversationCache {
     flow prefix(self, session: string, first: i64, stop: i64) -> Option<HistoryPrefix> {
         return self.history.filter(old => old.session == session && old.first == first && old.end <= stop);
     }
-    flow retain_history(var self, prefix: HistoryPrefix) -> unit { self.history = Some(prefix); }
+    flow retain_history(var self, prefix: HistoryPrefix) -> unit {
+        if prefix.bytes + self.slot.length + self.text.length <= ConversationCacheBytes {
+            self.history = Some(prefix);
+        }
+    }
     flow remember(var self, slot: string, text: string) -> unit {
+        // The reply and prefix share one agent. The reply is already durable
+        // and can be read from its chunks if it doesn't fit here.
+        let bytes = slot.length + text.length;
+        if bytes > ConversationCacheBytes { return; }
+        if bytes + self.history.map(prefix => prefix.bytes).unwrap_or(0) > ConversationCacheBytes {
+            self.history = None();
+        }
         self.slot = slot;
         self.text = text;
     }
@@ -196,8 +207,8 @@ impl NativeHistory ~ ResultPublication {
 
     flow completed_role(self, id: string, index: i64) -> Option<string> {
         return match stored_message(key(id, index)) {
-            Some(StoredMessage.Prompt(_)) => Some("user"),
-            Some(StoredMessage.Chunked(event)) => if event.complete { Some(event.role) } else { None() },
+            Some(StoredMessage::Prompt(_)) => Some("user"),
+            Some(StoredMessage::Chunked(event)) => if event.complete { Some(event.role) } else { None() },
             None() => None(),
         };
     }
@@ -218,7 +229,7 @@ impl NativeHistory ~ ResultPublication {
     ] {
         handle tool_finished("command", call, "recorded result retained")
         with {
-            SessionContext.current() => id;
+            SessionContext::current() => id;
         };
     }
 
@@ -239,9 +250,7 @@ flow entry(id: string) -> MemoryEntry<string, SavedSession> {
     };
 }
 
-flow key(id: string, index: i64) -> string {
-    return id + ":" + from_i64(index);
-}
+flow key(id: string, index: i64) -> string = id + ":" + from_i64(index);
 
 flow allocate() -> string {
     let counter = Data.Counters.get_entry("session");
@@ -281,24 +290,22 @@ flow empty_session(id: string, workspace: string, title: string) -> SavedSession
 }
 
 impl NativeHistory ~ ConversationReader {
-    flow load(self, id: string) -> SavedSession {
-        return entry(id).value;
-    }
+    flow load(self, id: string) -> SavedSession = entry(id).value;
 
     flow messages(self, id: string, after: i64, end: Option<i64>) -> Array<ChatMessage> {
         let stop = match end { Some(index) => index, None() => self.load(id).next_event };
         let prefix = self.reply.and_then(cache => cache.prefix(id, after, stop));
         var result: Array<ChatMessage> = prefix.map(old => old.messages).unwrap_or([]);
         var index = prefix.map(old => old.end).unwrap_or(after);
-        var size = prefix.map(old => old.bytes).unwrap_or(0);
+        var size = prefix.map(old => old.bytes).unwrap_or(id.length);
         var cacheable = self.reply.is_some();
         @limits([Iterations(2147483647)]) while index < stop {
             let message = read_message(id, index);
             result = result.push(message);
             index = index + 1;
             if cacheable {
-                size = size + message.text.length + message.name.length + message.role.length + 64;
-                cacheable = size <= 4194304 && !(message.role == "system" && message.name == "archive_interrupted");
+                size = size + message.id.length + message.text.length + message.name.length + message.role.length + CachedMessageOverhead;
+                cacheable = size <= ConversationCacheBytes && !(message.role == "system" && message.name == "archive_interrupted");
                 if cacheable && index == stop {
                     self.reply.unwrap().retain_history(HistoryPrefix { session = id, first = after, end = stop, bytes = size, messages = result });
                 }
@@ -307,9 +314,7 @@ impl NativeHistory ~ ConversationReader {
         return result;
     }
 
-    flow message(self, id: string, index: i64) -> ChatMessage {
-        return read_message(id, index);
-    }
+    flow message(self, id: string, index: i64) -> ChatMessage = read_message(id, index);
 }
 
 impl NativeHistory ~ TranscriptReader {
@@ -344,11 +349,11 @@ impl NativeHistory ~ TranscriptReader {
             earlier = earlier - 1;
             let event_key = key(id, earlier);
             match stored_message(event_key) {
-                Some(StoredMessage.Prompt(prompt)) => {
+                Some(StoredMessage::Prompt(prompt)) => {
                     messages = messages.push(TranscriptMessage { message = prompt_message(prompt, earlier),
                         sent_at = prompt.sent_at(), reply_to = None(), elapsed = None() });
                 },
-                Some(StoredMessage.Chunked(event)) => {
+                Some(StoredMessage::Chunked(event)) => {
                     if event.complete && visible_message(event.role, event.name) {
                         let message = if tool_event(event.role) {
                             ChatMessage { id = from_i64(earlier), role = event.role, name = event.name,
@@ -404,9 +409,7 @@ impl NativeHistory ~ ConversationCatalog {
         return session;
     }
 
-    flow selected(self, workspace: string) -> Option<string> {
-        return Data.Selected.get(workspace);
-    }
+    flow selected(self, workspace: string) -> Option<string> = Data.Selected.get(workspace);
 
     flow select(self, workspace: string, id: string) -> SavedSession ![Memory, Error<StorageError>] {
         let value = self.load(id);
@@ -415,7 +418,7 @@ impl NativeHistory ~ ConversationCatalog {
         }
         match copy_status(id) {
             Some(job) => {
-                if job.phase != CopyPhase.Ready {
+                if job.phase != CopyPhase::Ready {
                     abort("conversation copy is " + job.phase.wire() + "; use /resume-copy or /discard-copy");
                 }
             },
@@ -425,13 +428,9 @@ impl NativeHistory ~ ConversationCatalog {
         return value;
     }
 
-    flow sessions(self, workspace: string) -> Array<SavedSession> {
-        return stored_sessions(Some(workspace));
-    }
+    flow sessions(self, workspace: string) -> Array<SavedSession> = stored_sessions(Some(workspace));
 
-    flow all_sessions(self) -> Array<SavedSession> {
-        return stored_sessions(None());
-    }
+    flow all_sessions(self) -> Array<SavedSession> = stored_sessions(None());
 }
 
 flow stored_sessions(workspace: Option<string>) -> Array<SavedSession> {
@@ -491,10 +490,10 @@ flow reserve_event(id: string, role: string, name: string, call: i64, live: bool
             Data.Sessions.put_versioned(id, value { next_event = index + 1, first_user = first, pending, ledger }, before.version);
             true
         } with {
-            Error<MemoryConflict>.raise(_) => finish false;
-            Error<StorageError>.raise(error) => {
+            Error<MemoryConflict>::raise(_) => finish false;
+            Error<StorageError>::raise(error) => {
                 if error.code == "condition_conflict" { finish false; }
-                perform Error.raise<StorageError>(error);
+                perform Error::raise<StorageError>(error);
             };
         };
         if reserved { return index; }
@@ -548,7 +547,7 @@ flow append_event(id: string, role: string, name: string, text: string, call: i6
     let index = reserve_event(id, role, name, call, live);
     let sent_at = if live && visible_message(role, name) { message_time() } else { None() };
     if live && role == "user" && name == "" && call == -1 && text.length <= 65536 {
-        Inputs.Prompts.insert(key(id, index), PromptRecord.new(text, sent_at));
+        Inputs.Prompts.insert(key(id, index), PromptRecord::new(text, sent_at));
     } else {
         write_event(id, index, role, name, text, call, sent_at);
     }
@@ -567,8 +566,8 @@ public flow read_message(id: string, index: i64) -> ChatMessage ![
 ] {
     let event_key = key(id, index);
     let event = match stored_message(event_key) {
-        Some(StoredMessage.Prompt(prompt)) => { return prompt_message(prompt, index); },
-        Some(StoredMessage.Chunked(value)) => value,
+        Some(StoredMessage::Prompt(prompt)) => { return prompt_message(prompt, index); },
+        Some(StoredMessage::Chunked(value)) => value,
         None() => {
             return ChatMessage {
                 id = from_i64(index),
@@ -596,7 +595,7 @@ flow materialize(event_key: string, index: i64, event: StoredEvent) -> ChatMessa
                 Some(value) => value, None() => abort("native archive content chunk is missing"),
             } };
     }
-    var text = TextBuilder.new();
+    var text = TextBuilder::new();
     var part: usize = 0;
     @limits([Iterations(2147483647)]) while part < event.chunks {
         text.append(
@@ -669,8 +668,8 @@ public flow acknowledge_command(id: string, call: i64, note: string) -> i64
 }
 
 public flow record<T>(role: string, name: string, value: T, call: i64) -> i64
-![SessionContext.current, Memory, Error<StorageError>, Error<MemoryConflict>, Error<BudgetExceeded>] {
-    let id = perform SessionContext.current();
+![SessionContext::current, Memory, Error<StorageError>, Error<MemoryConflict>, Error<BudgetExceeded>] {
+    let id = perform SessionContext::current();
     let text = match encode(value, "history conversion failed", "history encoding failed") {
         Ok(value) => value,
         Err(error) => abort(error),
@@ -680,8 +679,8 @@ public flow record<T>(role: string, name: string, value: T, call: i64) -> i64
 }
 
 public flow tool_finished<T>(name: string, call: i64, result: T) -> unit
-![SessionContext.current, Memory, Error<StorageError>, Error<MemoryConflict>, Error<BudgetExceeded>] {
-    let id = perform SessionContext.current();
+![SessionContext::current, Memory, Error<StorageError>, Error<MemoryConflict>, Error<BudgetExceeded>] {
+    let id = perform SessionContext::current();
     let current = entry(id).value;
     if current.pending != key(id, call) + " " + name {
         abort("native completion does not match the pending request");
@@ -881,7 +880,7 @@ public flow advance_copy(id: string, cursor: i64, phase: CopyPhase) -> Conversat
 
 public flow ensure_copy_session(id: string) -> unit ![Memory, Error<StorageError>, Error<MemoryConflict>] {
     let job = copy_job(id);
-    if job.phase == CopyPhase.Discarded {
+    if job.phase == CopyPhase::Discarded {
         abort("conversation copy was discarded; retained content is historical only");
     }
     match Data.Sessions.get(id) {
@@ -910,7 +909,7 @@ public flow prepare_copy(
         digest,
         total,
         cursor = 0,
-        phase = CopyPhase.Staging
+        phase = CopyPhase::Staging
     };
     // The durable job precedes its session. Neither creation selects the copy.
     Copies.Jobs.insert(job.id, job);
@@ -942,7 +941,7 @@ public flow copy_event(id: string, index: i64, role: string, name: string, text:
     // events keep their reserved gaps; they are never replayed by this path.
     let sent_at = if visible_message(role, name) && index > 0 {
         let job = copy_job(id);
-        if job.kind == CopyKind.Fork { sent_time(key(job.source, index - 1)) } else { None() }
+        if job.kind == CopyKind::Fork { sent_time(key(job.source, index - 1)) } else { None() }
     } else { None() };
     write_event(id, index, role, name, text, -1, sent_at);
 }
@@ -953,8 +952,8 @@ public flow sealed_copy_source(id: string) -> Option<string> ![
     Error<BudgetExceeded>
 ] {
     match stored_message(key(id, 0)) {
-        Some(StoredMessage.Prompt(prompt)) => { return Some(prompt.text); },
-        Some(StoredMessage.Chunked(event)) => {
+        Some(StoredMessage::Prompt(prompt)) => { return Some(prompt.text); },
+        Some(StoredMessage::Chunked(event)) => {
             if event.complete {
                 return Some(read_message(id, 0).text);
             }
@@ -975,15 +974,15 @@ public flow copy_summary(id: string, slot: i64) -> unit ![Memory, Error<StorageE
 
 public flow copy_record_complete(id: string, index: i64) -> bool ![Memory, Error<StorageError>] {
     return match stored_message(key(id, index)) {
-        Some(StoredMessage.Prompt(_)) => true,
-        Some(StoredMessage.Chunked(value)) => value.complete,
+        Some(StoredMessage::Prompt(_)) => true,
+        Some(StoredMessage::Chunked(value)) => value.complete,
         None() => abort("fork source record is incomplete"),
     };
 }
 
 impl NativeHistory ~ MutationHistoryStore {
     flow record(self, role: string, name: string, value: JsonValue, call: i64) -> i64 ![
-        SessionContext.current,
+        SessionContext::current,
         Memory,
         Error<StorageError>,
         Error<MemoryConflict>,
@@ -993,7 +992,7 @@ impl NativeHistory ~ MutationHistoryStore {
     }
 
     flow finish(self, name: string, call: i64, value: JsonValue) -> unit ![
-        SessionContext.current,
+        SessionContext::current,
         Memory,
         Error<StorageError>,
         Error<MemoryConflict>,
@@ -1002,9 +1001,7 @@ impl NativeHistory ~ MutationHistoryStore {
         tool_finished(name, call, value);
     }
 
-    flow pending(self, id: string) -> Option<PendingRequest> ![Memory, Error<StorageError>] {
-        return pending_request(id);
-    }
+    flow pending(self, id: string) -> Option<PendingRequest> ![Memory, Error<StorageError>] = pending_request(id);
 
     flow published(self, id: string, call: i64, name: string) -> bool ![
         Memory,
@@ -1016,9 +1013,7 @@ impl NativeHistory ~ MutationHistoryStore {
 }
 
 impl NativeHistory ~ CopyRepository {
-    flow lookup(self, id: string) -> Option<ConversationCopy> ![Memory, Error<StorageError>] {
-        return copy_status(id);
-    }
+    flow lookup(self, id: string) -> Option<ConversationCopy> ![Memory, Error<StorageError>] = copy_status(id);
 
     flow list(self, workspace: string) -> Array<ConversationCopy> ![
         Memory,

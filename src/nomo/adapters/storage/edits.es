@@ -9,7 +9,7 @@ import nomo.application.sessions.persistence.commit_once;
 import nomo.application.sessions.ports.{CasRows, EditJournal, Submission, Target};
 import nomo.domain.editing.{Binding, LiteralEditRecord, Selector, same_binding, same_record, selector_error};
 import nomo.domain.sessions.work.{CapturedWork, confirm, same_record as work_same_record, validate};
-import std.memory.{MemoryEntry, MemoryVersion, Missing, WriteCondition};
+import std.memory.{MemoryEntry, MemoryRegion, MemoryVersion, Missing, StorageError, Store, WriteCondition};
 
 public type FirstEditJournal = {};
 
@@ -36,15 +36,11 @@ impl FirstEditJournal ~ CasRows<LiteralEditRecord> {
         return Ok(EditOperations.Rows.get_entry("operation"));
     }
 
-    flow same(self, left: LiteralEditRecord, right: LiteralEditRecord) -> bool ![] {
-        return same_record(left, right);
-    }
+    flow same(self, left: LiteralEditRecord, right: LiteralEditRecord) -> bool ![] = same_record(left, right);
 }
 
 impl FirstEditJournal ~ EditJournal {
-    flow available(self) -> Result<bool, string> {
-        return available(self);
-    }
+    flow available(self) -> Result<bool, string> = available(self);
 
     flow begin(self, binding: Binding) -> Result<ports_Ticket, string> ![
         Memory,
@@ -90,15 +86,11 @@ impl FollowupEditJournal ~ CasRows<LiteralEditRecord> {
         return Ok(FollowupEditOperations.Rows.get_entry("operation"));
     }
 
-    flow same(self, left: LiteralEditRecord, right: LiteralEditRecord) -> bool ![] {
-        return same_record(left, right);
-    }
+    flow same(self, left: LiteralEditRecord, right: LiteralEditRecord) -> bool ![] = same_record(left, right);
 }
 
 impl FollowupEditJournal ~ EditJournal {
-    flow available(self) -> Result<bool, string> {
-        return available(self);
-    }
+    flow available(self) -> Result<bool, string> = available(self);
 
     flow begin(self, binding: Binding) -> Result<ports_Ticket, string> ![
         Memory,
@@ -197,13 +189,9 @@ public flow history_followup_edit_store_inspect(id: string, workspace: string, p
     });
 }
 
-flow key(id: string) -> string {
-    return "work:" + id;
-}
+flow key(id: string) -> string = "work:" + id;
 
-flow read(id: string) -> Option<MemoryEntry<string, CapturedWork>> {
-    return WorkRecords.Rows.get_entry(key(id));
-}
+flow read(id: string) -> Option<MemoryEntry<string, CapturedWork>> = WorkRecords.Rows.get_entry(key(id));
 
 public flow work_record_store_available(id: string, workspace: string, path: string) -> Result<bool, string> {
     let error = selector_error(id, workspace, path);
@@ -241,9 +229,7 @@ impl RecordRows ~ CasRows<CapturedWork> {
         return Ok(WorkRecords.Rows.get_entry(self.name));
     }
 
-    flow same(self, left: CapturedWork, right: CapturedWork) -> bool ![] {
-        return work_same_record(left, right);
-    }
+    flow same(self, left: CapturedWork, right: CapturedWork) -> bool ![] = work_same_record(left, right);
 }
 
 flow write(row: CapturedWork, condition: WriteCondition) -> Result<MemoryVersion, string> ![
@@ -270,7 +256,7 @@ public flow publish(row: CapturedWork) -> Result<Ticket, string> ![
     Error<IndexError>,
     Error<BudgetExceeded>
 ] {
-    if row.phase != StoredWorkPhase.SummaryUnconfirmed {
+    if row.phase != StoredWorkPhase::SummaryUnconfirmed {
         return Err("initial work record must leave summary unconfirmed");
     }
     let version = match write(row, Missing) {
@@ -291,7 +277,7 @@ public flow work_record_store_complete(ticket: Ticket, summary: string) -> Resul
     Error<IndexError>,
     Error<BudgetExceeded>
 ] {
-    if ticket.row.phase != StoredWorkPhase.SummaryUnconfirmed {
+    if ticket.row.phase != StoredWorkPhase::SummaryUnconfirmed {
         return Err("work update requires the original partial ticket");
     }
     let row = match confirm(ticket.row, summary) {
@@ -310,7 +296,7 @@ public flow work_record_store_complete(ticket: Ticket, summary: string) -> Resul
         || before.version.opaque != ticket.version.opaque {
         return Err("partial work record binding or version changed; no retry");
     }
-    let version = match write(row, WriteCondition.Match(before.version)) {
+    let version = match write(row, WriteCondition::Match(before.version)) {
         Ok(value) => value,
         Err(error) => {
             return Err(error);
@@ -358,7 +344,7 @@ public flow work_record_store_inspect(id: string, workspace: string, path: strin
             return Err(error);
         }
     };
-    if journal.phase != LiteralEditPhase.Completed || !same_binding(journal.binding, captured.binding) {
+    if journal.phase != LiteralEditPhase::Completed || !same_binding(journal.binding, captured.binding) {
         return Err("work record confirmed edit binding mismatch");
     }
     let after = match read(id) {

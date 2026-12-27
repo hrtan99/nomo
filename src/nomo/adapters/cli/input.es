@@ -33,24 +33,24 @@ public enum Request {
 impl Request {
     public flow is_help(self) -> bool ![] {
         return match self {
-            Request.Help => true,
+            Request::Help => true,
             _ => false
         };
     }
 
     public flow is_new(self) -> bool ![] {
         return match self {
-            Request.New(_) => true,
+            Request::New(_) => true,
             _ => false
         };
     }
 
     public flow once(self) -> Option<string> ![] {
         return match self {
-            Request.Help => None(),
-            Request.New(value) => value,
-            Request.ResumeLatest(value) => value,
-            Request.ResumeId(_, value) => value
+            Request::Help => None(),
+            Request::New(value) => value,
+            Request::ResumeLatest(value) => value,
+            Request::ResumeId(_, value) => value
         };
     }
 }
@@ -62,21 +62,21 @@ public enum LineCommand {
 impl LineCommand {
     public flow is_help(self) -> bool ![] {
         return match self {
-            LineCommand.Help => true,
+            LineCommand::Help => true,
             _ => false
         };
     }
 
     public flow is_exit(self) -> bool ![] {
         return match self {
-            LineCommand.Exit => true,
+            LineCommand::Exit => true,
             _ => false
         };
     }
 
     public flow prompt(self) -> string ![] {
         return match self {
-            LineCommand.Prompt(value) => value,
+            LineCommand::Prompt(value) => value,
             _ => abort("prompt command required")
         };
     }
@@ -91,7 +91,7 @@ public flow cli_request_parse_args(args: Array<string>) -> Result<Request, strin
         if args.len() != 1 {
             return Err("help must be used alone");
         }
-        return Ok(Request.Help);
+        return Ok(Request::Help);
     }
     if verb != "new" && verb != "resume" {
         return Err("expected new, resume or help");
@@ -166,12 +166,12 @@ public flow cli_request_parse_args(args: Array<string>) -> Result<Request, strin
     };
     return Ok(
         if verb == "new" {
-            Request.New(once)
+            Request::New(once)
         } else {
             if latest {
-                Request.ResumeLatest(once)
+                Request::ResumeLatest(once)
             } else {
-                Request.ResumeId(session_id, once)
+                Request::ResumeId(session_id, once)
             }
         }
     );
@@ -195,16 +195,16 @@ public flow cli_request_parse_line(raw: string) -> Result<LineCommand, string> {
     }
     let command = trim(body);
     if command == "/help" {
-        return Ok(LineCommand.Help);
+        return Ok(LineCommand::Help);
     }
     if command == "/exit" {
-        return Ok(LineCommand.Exit);
+        return Ok(LineCommand::Exit);
     }
     let invalid = input_error(command);
     if invalid != "" {
         return Err(invalid);
     }
-    return Ok(LineCommand.Prompt(command));
+    return Ok(LineCommand::Prompt(command));
 }
 
 public type Config = {
@@ -228,9 +228,7 @@ flow invalid(message: string) -> Config {
 }
 
 // Arguments are configuration; no file, environment or secret access is needed.
-public flow load(args: Array<string>) -> Config {
-    return load_for(args, "stub");
-}
+public flow load(args: Array<string>) -> Config = load_for(args, "stub");
 
 public flow load_for(args: Array<string>, provider: string) -> Config {
     if args.len() > 9 {
@@ -348,7 +346,7 @@ flow prompt_error(value: string) -> string {
 
 public flow read_cli_parse_args(args: Array<string>) -> Result<Request, string> {
     if args.len() == 1 && (args[0] == "help" || args[0] == "--help") {
-        return Ok(Request.Help);
+        return Ok(Request::Help);
     }
     if args.len() != 3 || args[0] != "new" || args[1] != "--once" {
         return Err("expected new --once TEXT");
@@ -357,7 +355,7 @@ public flow read_cli_parse_args(args: Array<string>) -> Result<Request, string> 
     if invalid != "" {
         return Err(invalid);
     }
-    return Ok(Request.New(Some(args[2])));
+    return Ok(Request::New(Some(args[2])));
 }
 
 public flow read_cli_parse_line(raw: string) -> Result<LineCommand, string> {
@@ -376,16 +374,16 @@ public flow read_cli_parse_line(raw: string) -> Result<LineCommand, string> {
     }
     let command = trim(body);
     if command == "/help" {
-        return Ok(LineCommand.Help);
+        return Ok(LineCommand::Help);
     }
     if command == "/exit" {
-        return Ok(LineCommand.Exit);
+        return Ok(LineCommand::Exit);
     }
     let invalid = prompt_error(command);
     if invalid != "" {
         return Err(invalid);
     }
-    return Ok(LineCommand.Prompt(command));
+    return Ok(LineCommand::Prompt(command));
 }
 
 flow argv(raw: string) -> Argv {
@@ -393,9 +391,9 @@ flow argv(raw: string) -> Argv {
         Ok(value) => value,
         Err(_) => abort("use a JSON argv array, for example [\"/usr/bin/git\",\"status\"]"),
     };
-    let decoded: Option<Message<Array<string>>> = Message.new(parsed).cast<Array<string>>();
+    let decoded: Option<Message<Array<string>>> = Message::new(parsed).cast<Array<string>>();
     let values = match decoded {
-        Some(value) => value.body,
+        Some(value) => value.content,
         None() => abort("command argv must be a JSON array of strings"),
     };
     let program = match values.iter().nth(0) {
@@ -426,13 +424,13 @@ flow event_index(raw: string) -> i64 {
 
 flow process(operation: string, argument: string) -> ProcessRequest {
     if operation == "/exec" {
-        return ProcessRequest.Exec(argv(argument));
+        return ProcessRequest::Exec(argv(argument));
     }
     if operation == "/spawn" {
-        return ProcessRequest.Spawn(argv(argument));
+        return ProcessRequest::Spawn(argv(argument));
     }
     if operation == "/jobs" {
-        return ProcessRequest.Jobs;
+        return ProcessRequest::Jobs;
     }
     if operation == "/archived-output" {
         let (job, part) = match split_once(argument, " ") {
@@ -443,7 +441,7 @@ flow process(operation: string, argument: string) -> ProcessRequest {
             Ok(value) => value,
             Err(_) => abort("expected an archived output part number"),
         };
-        return ProcessRequest.ArchivedOutput(job, index);
+        return ProcessRequest::ArchivedOutput(job, index);
     }
     if operation == "/poll" {
         let (job, bytes) = match split_once(argument, " ") {
@@ -454,7 +452,7 @@ flow process(operation: string, argument: string) -> ProcessRequest {
             Ok(value) => value,
             Err(_) => abort("expected a read byte count"),
         };
-        return ProcessRequest.Poll(job, count);
+        return ProcessRequest::Poll(job, count);
     }
     if operation == "/send" {
         let (job, input) = match split_once(argument, " ") {
@@ -465,69 +463,69 @@ flow process(operation: string, argument: string) -> ProcessRequest {
             Ok(value) => value,
             Err(_) => abort("input must be a JSON string; use \\n for a newline"),
         };
-        let converted: Option<Message<string>> = Message.new(parsed).cast<string>();
+        let converted: Option<Message<string>> = Message::new(parsed).cast<string>();
         let text = match converted {
-            Some(value) => value.body,
+            Some(value) => value.content,
             None() => abort("input must be a JSON string"),
         };
-        return ProcessRequest.Send(job, text);
+        return ProcessRequest::Send(job, text);
     }
     if operation == "/close-input" {
-        return ProcessRequest.CloseInput(argument);
+        return ProcessRequest::CloseInput(argument);
     }
     if operation == "/stop" {
-        return ProcessRequest.Stop(argument);
+        return ProcessRequest::Stop(argument);
     }
-    return ProcessRequest.Output(argument);
+    return ProcessRequest::Output(argument);
 }
 
 public flow command(request: string) -> commands_Command {
     match strip_prefix(request, "/prompt ") {
         Some(encoded) => {
             let parsed = parse(encoded).unwrap();
-            let value: Option<Message<string>> = Message.new(parsed).cast<string>();
-            return commands_Command.Ask(value.unwrap().body);
+            let value: Option<Message<string>> = Message::new(parsed).cast<string>();
+            return commands_Command::Ask(value.unwrap().content);
         },
         None() => (),
     }
     if request == "/terminal" {
-        return commands_Command.Terminal(TerminalRequest.List);
+        return commands_Command::Terminal(TerminalRequest::List);
     }
     match strip_prefix(request, "/terminal ") {
         Some(value) => {
-            return commands_Command.Terminal(terminal(value));
+            return commands_Command::Terminal(terminal(value));
         },
         None() => ()
     }
     if request == "" {
-        return commands_Command.Empty;
+        return commands_Command::Empty;
     }
     if request == "/quit" || request == "/exit" {
-        return commands_Command.Quit;
+        return commands_Command::Quit;
     }
     if request == "/help" {
-        return commands_Command.Help;
+        return commands_Command::Help;
     }
     if request == "/projects" {
-        return commands_Command.Projects;
+        return commands_Command::Projects;
     }
     if request == "/open" {
-        return commands_Command.Open("");
+        return commands_Command::Open("");
     }
     match strip_prefix(request, "/open ") {
         Some(value) => {
-            return commands_Command.Open(value);
+            return commands_Command::Open(value);
         }
         None() => (),
     }
-    if request == "/diff" { return commands_Command.Git(git_parse("diff")); }
-    if std.text.starts_with(request, "/diff ") { return commands_Command.Git(git_parse(std.text.strip_prefix(request, "/").unwrap())); }
+    if request == "/diff" { return commands_Command::Git(git_parse("diff")); }
+    if std.text.starts_with(request, "/diff ") { return commands_Command::Git(git_parse(std.text.strip_prefix(request, "/").unwrap())); }
     if request == "/git" {
-        return commands_Command.Git(git_parse("status"));
+        return commands_Command::Git(git_parse("status"));
     }
     match strip_prefix(request, "/git ") {
         Some(value) => {
-            return commands_Command.Git(git_parse(value));
+            return commands_Command::Git(git_parse(value));
         }
         None() => (),
     }
@@ -538,142 +536,142 @@ public flow command(request: string) -> commands_Command {
     if operation == "/exec" || operation == "/spawn" || operation == "/jobs" || operation == "/poll"
         || operation == "/send" || operation == "/close-input" || operation == "/stop"
         || operation == "/job-output" || operation == "/archived-output" {
-        return commands_Command.Process(process(operation, trim(argument)));
+        return commands_Command::Process(process(operation, trim(argument)));
     }
     if request == "/tree" {
-        return commands_Command.Tree(".");
+        return commands_Command::Tree(".");
     }
     match strip_prefix(request, "/tree ") {
         Some(value) => {
-            return commands_Command.Tree(trim(value));
+            return commands_Command::Tree(trim(value));
         }
         None() => (),
     }
     match strip_prefix(request, "/glob ") {
         Some(value) => {
-            return commands_Command.Glob(trim(value));
+            return commands_Command::Glob(trim(value));
         }
         None() => (),
     }
     match strip_prefix(request, "/search ") {
         Some(value) => {
-            return commands_Command.Search(trim(value));
+            return commands_Command::Search(trim(value));
         }
         None() => (),
     }
     if request == "/history" || request == "/events" {
-        return commands_Command.History("", 0, -1);
+        return commands_Command::History("", 0, -1);
     }
     match strip_prefix(request, "/history ") {
         Some(value) => {
-            return commands_Command.History(trim(value), 0, -1);
+            return commands_Command::History(trim(value), 0, -1);
         }
         None() => (),
     }
     match strip_prefix(request, "/page ") {
         Some(value) => {
-            return commands_Command.History("", event_index(value), 50);
+            return commands_Command::History("", event_index(value), 50);
         }
         None() => (),
     }
     if request == "/fork" {
-        return commands_Command.Fork(None());
+        return commands_Command::Fork(None());
     }
     match strip_prefix(request, "/fork ") {
         Some(value) => {
-            return commands_Command.Fork(Some(event_index(value)));
+            return commands_Command::Fork(Some(event_index(value)));
         }
         None() => (),
     }
     match strip_prefix(request, "/read ") {
         Some(value) => {
-            return commands_Command.Read(trim(value));
+            return commands_Command::Read(trim(value));
         }
         None() => (),
     }
     match strip_prefix(request, "/recover ") {
         Some(value) => {
-            return commands_Command.Recover(trim(value));
+            return commands_Command::Recover(trim(value));
         }
         None() => (),
     }
     if request == "/edits" {
-        return commands_Command.Edits;
+        return commands_Command::Edits;
     }
     if request == "/undo" {
-        return commands_Command.Undo("");
+        return commands_Command::Undo("");
     }
     match strip_prefix(request, "/undo ") {
         Some(value) => {
-            return commands_Command.Undo(trim(value));
+            return commands_Command::Undo(trim(value));
         }
         None() => (),
     }
     match strip_prefix(request, "/rollback ") {
         Some(value) => {
-            return commands_Command.Rollback(trim(value));
+            return commands_Command::Rollback(trim(value));
         }
         None() => (),
     }
     if request == "/sessions" {
-        return commands_Command.Sessions(false);
+        return commands_Command::Sessions(false);
     }
     if request == "/sessions all" {
-        return commands_Command.Sessions(true);
+        return commands_Command::Sessions(true);
     }
     if request == "/new" {
-        return commands_Command.New("New conversation");
+        return commands_Command::New("New conversation");
     }
     match strip_prefix(request, "/new ") {
         Some(value) => {
-            return commands_Command.New(trim(value));
+            return commands_Command::New(trim(value));
         }
         None() => (),
     }
     if request == "/resume" {
-        return commands_Command.Resume(None());
+        return commands_Command::Resume(None());
     }
     match strip_prefix(request, "/resume ") {
         Some(value) => {
-            return commands_Command.Resume(Some(trim(value)));
+            return commands_Command::Resume(Some(trim(value)));
         }
         None() => (),
     }
     match strip_prefix(request, "/rename ") {
         Some(value) => {
-            return commands_Command.Rename(trim(value));
+            return commands_Command::Rename(trim(value));
         }
         None() => (),
     }
     match strip_prefix(request, "/export ") {
         Some(value) => {
-            return commands_Command.Export(trim(value));
+            return commands_Command::Export(trim(value));
         }
         None() => (),
     }
     match strip_prefix(request, "/import ") {
         Some(value) => {
-            return commands_Command.Import(trim(value));
+            return commands_Command::Import(trim(value));
         }
         None() => (),
     }
     if request == "/copies" {
-        return commands_Command.Copies;
+        return commands_Command::Copies;
     }
     match strip_prefix(request, "/resume-copy ") {
         Some(value) => {
-            return commands_Command.ResumeCopy(trim(value));
+            return commands_Command::ResumeCopy(trim(value));
         }
         None() => (),
     }
     match strip_prefix(request, "/discard-copy ") {
         Some(value) => {
-            return commands_Command.DiscardCopy(trim(value));
+            return commands_Command::DiscardCopy(trim(value));
         }
         None() => (),
     }
     if request == "/runs" {
-        return commands_Command.Runs;
+        return commands_Command::Runs;
     }
     match strip_prefix(request, "/resolve-run ") {
         Some(value) => {
@@ -681,23 +679,28 @@ public flow command(request: string) -> commands_Command {
                 Some(parts) => parts,
                 None() => (trim(value), "")
             };
-            return commands_Command.ResolveRun(id, trim(note));
+            return commands_Command::ResolveRun(id, trim(note));
         }
         None() => (),
     }
     if request == "/compact" {
-        return commands_Command.Compact;
+        return commands_Command::Compact;
+    }
+    if request == "/permissions" { return commands_Command::Permissions(""); }
+    match strip_prefix(request, "/permissions ") {
+        Some(value) => { return commands_Command::Permissions(value); },
+        None() => (),
     }
     if request == "/config" {
-        return commands_Command.Config;
+        return commands_Command::Config;
     }
     if request == "/check" {
-        return commands_Command.Check;
+        return commands_Command::Check;
     }
     if request == "/status" {
-        return commands_Command.Status;
+        return commands_Command::Status;
     }
-    return commands_Command.Ask(request);
+    return commands_Command::Ask(request);
 }
 
 type CommitRequest = {
@@ -713,9 +716,9 @@ flow json_paths(raw: string) -> Array<string> {
         Ok(value) => value,
         Err(_) => abort("provide paths as a JSON string array"),
     };
-    let converted: Option<Message<Array<string>>> = Message.new(parsed).cast<Array<string>>();
+    let converted: Option<Message<Array<string>>> = Message::new(parsed).cast<Array<string>>();
     return match converted {
-        Some(value) => value.body,
+        Some(value) => value.content,
         None() => abort("paths must be a JSON string array"),
     };
 }
@@ -728,19 +731,19 @@ public flow git_parse(raw: string) -> GitRequest {
     };
     let argument = trim(rest);
     if operation == "status" {
-        return GitRequest.Status;
+        return GitRequest::Status;
     }
     if operation == "branches" {
-        return GitRequest.Branches;
+        return GitRequest::Branches;
     }
     if operation == "init" {
-        return GitRequest.Init;
+        return GitRequest::Init;
     }
     if operation == "branch" {
-        return GitRequest.Branch(argument);
+        return GitRequest::Branch(argument);
     }
     if operation == "switch" {
-        return GitRequest.Switch(argument);
+        return GitRequest::Switch(argument);
     }
     if operation == "log" {
         let count = if argument == "" {
@@ -751,7 +754,7 @@ public flow git_parse(raw: string) -> GitRequest {
                 Err(_) => abort("expected a Git log count"),
             }
         };
-        return GitRequest.Log(count);
+        return GitRequest::Log(count);
     }
     if operation == "diff" {
         var staged = false;
@@ -769,26 +772,26 @@ public flow git_parse(raw: string) -> GitRequest {
                 None() => (),
             }
         }
-        return GitRequest.Diff(staged, json_paths(selected));
+        return GitRequest::Diff(staged, json_paths(selected));
     }
     if operation == "commit" {
         let parsed = match parse(argument) {
             Ok(value) => value,
             Err(_) => abort("use /git commit with JSON containing message and paths"),
         };
-        let converted: Option<Message<CommitRequest>> = Message.new(parsed).cast<CommitRequest>();
+        let converted: Option<Message<CommitRequest>> = Message::new(parsed).cast<CommitRequest>();
         let request = match converted {
-            Some(value) => value.body,
+            Some(value) => value.content,
             None() => abort("commit JSON requires message:string and paths:Array<string>"),
         };
-        return GitRequest.Commit(request.message, request.paths);
+        return GitRequest::Commit(request.message, request.paths);
     }
     abort("Git command: status, diff [--staged] [JSON_PATHS], log [COUNT], branches, init, branch NAME, switch NAME, commit JSON");
 }
 
 public flow options_parse(args: Array<string>) -> Options ![Error<IndexError>, Error<BudgetExceeded>] {
     var workspace = "";
-    var selection = SessionSelection.Current;
+    var selection = SessionSelection::Current;
     var once: Option<string> = None();
     var open_project: Option<string> = None();
     var projects = false;
@@ -808,11 +811,11 @@ public flow options_parse(args: Array<string>) -> Options ![Error<IndexError>, E
         };
         index = index + 1;
         if option == "--new" {
-            selection = SessionSelection.Fresh;
+            selection = SessionSelection::Fresh;
             continue;
         }
         if option == "--latest" {
-            selection = SessionSelection.Existing;
+            selection = SessionSelection::Existing;
             continue;
         }
         if option == "--projects" {
@@ -871,9 +874,9 @@ public flow options_parse(args: Array<string>) -> Options ![Error<IndexError>, E
             }
             else {
                 selection = if selected == "" {
-                    SessionSelection.Choose
+                    SessionSelection::Choose
                 } else {
-                    SessionSelection.Exact(selected)
+                    SessionSelection::Exact(selected)
                 };
             }
             continue;
@@ -893,7 +896,7 @@ public flow options_parse(args: Array<string>) -> Options ![Error<IndexError>, E
             workspace = value;
         }
         else if option == "--id" {
-            selection = SessionSelection.Exact(value);
+            selection = SessionSelection::Exact(value);
         }
         else if option == "--once" {
             once = Some(value);
@@ -937,13 +940,13 @@ flow terminal(argument: string) -> TerminalRequest {
         None() => (argument, "")
     };
     if operation == "start" {
-        return TerminalRequest.Start(argv(rest), TerminalSize {
+        return TerminalRequest::Start(argv(rest), TerminalSize {
             cols = 80,
             rows = 24
         });
     }
     if operation == "list" {
-        return TerminalRequest.List;
+        return TerminalRequest::List;
     }
     let (name, tail) = match split_once(rest, " ") {
         Some(parts) => parts,
@@ -957,24 +960,24 @@ flow terminal(argument: string) -> TerminalRequest {
             Ok(value) => value,
             Err(_) => abort("use /terminal write ID JSON_STRING")
         };
-        let text: Option<Message<string>> = Message.new(value).cast<string>();
-        return TerminalRequest.Write(
+        let text: Option<Message<string>> = Message::new(value).cast<string>();
+        return TerminalRequest::Write(
             id,
             match text {
-                Some(value) => value.body,
+                Some(value) => value.content,
                 None() => abort("terminal input must be a JSON string")
             }
         );
     }
     if operation == "stop" {
-        return TerminalRequest.Stop(id);
+        return TerminalRequest::Stop(id);
     }
     if operation == "resize" {
         let (cols, rows) = match split_once(tail, " ") {
             Some(parts) => parts,
             None() => abort("use /terminal resize ID COLS ROWS")
         };
-        return TerminalRequest.Resize(
+        return TerminalRequest::Resize(
             id,
             TerminalSize {
                 cols = match parse_usize(cols) {
@@ -997,7 +1000,7 @@ flow terminal(argument: string) -> TerminalRequest {
                 tail
             }, "65536")
         };
-        return TerminalRequest.Read(
+        return TerminalRequest::Read(
             id,
             match parse_usize(offset) {
                 Ok(value) => value,

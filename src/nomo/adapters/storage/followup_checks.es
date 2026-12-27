@@ -17,14 +17,12 @@ import nomo.application.sessions.admission.{history_check_store_finish, history_
 import nomo.application.sessions.ports.{CasRows, CheckAccess, HistoricalFollowupTicket, HistoryCheckRows, Submission, Target};
 import nomo.domain.sessions.event_codec.Policy;
 import nomo.domain.sessions.work.{CapturedCheckAttempt, CheckAttempt, WorkAttempt};
-import std.memory.{MemoryEntry, MemoryVersion, WriteCondition};
+import std.memory.{MemoryEntry, MemoryRegion, MemoryVersion, StorageError, Store, WriteCondition};
 
 type FollowupCheckRows = {};
 
 impl FollowupCheckRows ~ HistoryCheckRows {
-    flow read(self) -> Option<MemoryEntry<string, CheckAttempt>> {
-        return FollowupChecks.Rows.get_entry("check");
-    }
+    flow read(self) -> Option<MemoryEntry<string, CheckAttempt>> = FollowupChecks.Rows.get_entry("check");
 
     flow write(self, row: CheckAttempt, condition: WriteCondition) -> Result<MemoryVersion, string> ![
         Memory,
@@ -51,7 +49,7 @@ impl FollowupCheckRows ~ HistoryCheckRows {
                 return "completed work record required";
             }
         };
-        if work.phase != FollowupPhase.Complete || work.id != id {
+        if work.phase != FollowupPhase::Complete || work.id != id {
             return "completed work identity required";
         }
         let edit = match history_followup_edit_store_inspect(work.id, work.workspace, work.path) {
@@ -60,7 +58,7 @@ impl FollowupCheckRows ~ HistoryCheckRows {
                 return "completed edit record required";
             }
         };
-        return if edit.phase == LiteralEditPhase.Completed {
+        return if edit.phase == LiteralEditPhase::Completed {
             ""
         } else {
             "completed edit record required"
@@ -74,9 +72,7 @@ impl FollowupCheckRows ~ HistoryCheckRows {
         };
     }
 
-    flow allow_abandoned(self) -> bool ![] {
-        return false;
-    }
+    flow allow_abandoned(self) -> bool ![] = false;
 }
 
 public flow history_followup_check_guard_plan(ticket: HistoricalFollowupTicket, digest: string) -> Result<
@@ -136,9 +132,7 @@ impl FollowupCheckAdapter ~ CasRows<CapturedCheckAttempt> {
         return load(self.redaction, self.binding);
     }
 
-    flow same(self, left: CapturedCheckAttempt, right: CapturedCheckAttempt) -> bool ![] {
-        return left == right;
-    }
+    flow same(self, left: CapturedCheckAttempt, right: CapturedCheckAttempt) -> bool ![] = left == right;
 }
 
 impl FollowupCheckAdapter ~ CheckAccess {
@@ -157,7 +151,7 @@ impl FollowupCheckAdapter ~ CheckAccess {
                 return "completed edit required";
             }
         };
-        return if edit.phase == LiteralEditPhase.Completed {
+        return if edit.phase == LiteralEditPhase::Completed {
             ""
         } else {
             "completed edit required"

@@ -1,5 +1,7 @@
 module nomo.application.conversation.ports;
 
+import std.host.sandbox.DefaultCommandSandbox;
+import std.memory.{MemoryConflict, StorageError};
 import nomo.application.signal.Signal;
 
 import nomo.application.editing.ports.ChangeOperations;
@@ -58,24 +60,23 @@ public spec CodingModel {
         WorkspaceObservations,
         ChangeOperations,
         ProcessOperations,
-        TerminalOperations.start,
-        TerminalOperations.read,
-        TerminalOperations.write,
-        TerminalOperations.resize,
-        TerminalOperations.stop,
-        TerminalOperations.list,
+        TerminalOperations::start,
+        TerminalOperations::read,
+        TerminalOperations::write,
+        TerminalOperations::resize,
+        TerminalOperations::stop,
+        TerminalOperations::list,
         Memory,
-        Command.run<DefaultCommandSandbox>,
-        Command.start<DefaultCommandSandbox>,
-        Command.reconnect<DefaultCommandSandbox>,
-        Command.read<DefaultCommandSandbox>,
-        Command.write<DefaultCommandSandbox>,
-        Command.stop<DefaultCommandSandbox>,
+        Command::run<DefaultCommandSandbox>,
+        Command::start<DefaultCommandSandbox>,
+        Command::read<DefaultCommandSandbox>,
+        Command::write<DefaultCommandSandbox>,
+        Command::stop<DefaultCommandSandbox>,
         Console,
-        Fs.read<ProjectRoot>,
-        Fs.list<ProjectRoot>,
-        Fs.stat<ProjectRoot>,
-        Fs.atomic_replace<ProjectRoot>,
+        Fs::read<ProjectRoot>,
+        Fs::list<ProjectRoot>,
+        Fs::stat<ProjectRoot>,
+        Fs::atomic_replace<ProjectRoot>,
         Error<StorageError>,
         Error<MemoryConflict>,
         Error<fs_IOError>,
@@ -198,9 +199,9 @@ public spec ConversationService {
         CommandOperations,
         Memory,
         Console,
-        Command.run<DefaultCommandSandbox>,
-        Fs.read<ProjectRoot>,
-        Fs.list<ProjectRoot>,
+        Command::run<DefaultCommandSandbox>,
+        Fs::read<ProjectRoot>,
+        Fs::list<ProjectRoot>,
         Error<StorageError>,
         Error<MemoryConflict>,
         Error<IOError>,
@@ -216,24 +217,23 @@ public spec ConversationService {
         WorkspaceObservations,
         ChangeOperations,
         ProcessOperations,
-        TerminalOperations.start,
-        TerminalOperations.read,
-        TerminalOperations.write,
-        TerminalOperations.resize,
-        TerminalOperations.stop,
-        TerminalOperations.list,
+        TerminalOperations::start,
+        TerminalOperations::read,
+        TerminalOperations::write,
+        TerminalOperations::resize,
+        TerminalOperations::stop,
+        TerminalOperations::list,
         Memory,
         Console,
-        Command.run<DefaultCommandSandbox>,
-        Command.start<DefaultCommandSandbox>,
-        Command.reconnect<DefaultCommandSandbox>,
-        Command.read<DefaultCommandSandbox>,
-        Command.write<DefaultCommandSandbox>,
-        Command.stop<DefaultCommandSandbox>,
-        Fs.read<ProjectRoot>,
-        Fs.list<ProjectRoot>,
-        Fs.stat<ProjectRoot>,
-        Fs.atomic_replace<ProjectRoot>,
+        Command::run<DefaultCommandSandbox>,
+        Command::start<DefaultCommandSandbox>,
+        Command::read<DefaultCommandSandbox>,
+        Command::write<DefaultCommandSandbox>,
+        Command::stop<DefaultCommandSandbox>,
+        Fs::read<ProjectRoot>,
+        Fs::list<ProjectRoot>,
+        Fs::stat<ProjectRoot>,
+        Fs::atomic_replace<ProjectRoot>,
         Error<StorageError>,
         Error<MemoryConflict>,
         Error<fs_IOError>,
@@ -247,8 +247,8 @@ public spec ConversationService {
         Console,
         Error<IOError>,
         Memory,
-        Fs.read<ProjectRoot>,
-        Fs.list<ProjectRoot>,
+        Fs::read<ProjectRoot>,
+        Fs::list<ProjectRoot>,
         Error<StorageError>,
         Error<MemoryConflict>,
         Error<fs_IOError>,
@@ -264,9 +264,9 @@ public spec ConversationConfiguration {
         CommandOperations,
         Memory,
         Console,
-        Command.run<DefaultCommandSandbox>,
-        Fs.read<ProjectRoot>,
-        Fs.list<ProjectRoot>,
+        Command::run<DefaultCommandSandbox>,
+        Fs::read<ProjectRoot>,
+        Fs::list<ProjectRoot>,
         Error<StorageError>,
         Error<MemoryConflict>,
         Error<IOError>,
@@ -335,7 +335,7 @@ public enum ApplicationEvent {
 }
 
 // The UI and the active generation share this agent by identity within one Host.
-public enum ToolProgress { Preparing, ReadingHistory, EncodingContext, Reserving, Compacting, AwaitingModel, Requested(string), ProcessingReply }
+public enum ToolProgress { Preparing, ReadingHistory, EncodingContext, Reserving, Compacting, AwaitingModel, RetryingModel(string), Requested(string), ProcessingReply }
 
 // One workbench conversation shares its commit section across model turns.
 public type ReceivingReply = { session: string, lane: usize, message: TranscriptMessage };
@@ -372,7 +372,7 @@ impl TurnGroup {
         self.history_pending = true;
         return self.updates;
     }
-    public flow changes(self) -> bool { return self.history_pending; }
+    public flow changes(self) -> bool = self.history_pending;
     public flow acknowledge_changes(var self) -> unit { self.history_pending = false; }
     public flow publish_reply(var self, reply: ReceivingReply) -> unit { self.replies = self.replies.push(reply); }
     public flow take_replies(var self) -> Array<ReceivingReply> {
@@ -417,7 +417,7 @@ impl TurnGroup {
         self.owner = Some(lane);
         return true;
     }
-    public flow held(self, lane: usize) -> bool { return self.owner == Some(lane); }
+    public flow held(self, lane: usize) -> bool = self.owner == Some(lane);
     flow release(var self, lane: usize) -> Array<TurnWait> {
         if self.owner != Some(lane) { return []; }
         self.owner = None();
@@ -427,32 +427,32 @@ impl TurnGroup {
         self.live = self.live.push(id);
     }
     public flow remove(var self, id: string) -> unit { self.live = self.live.retain(item => item != id); }
-    public flow owns(self, id: string) -> bool { return self.live.iter().any(item => item == id); }
+    public flow owns(self, id: string) -> bool = self.live.iter().any(item => item == id);
 }
 
-public agent TurnControl = { terminal_collectors: usize, workbench: Option<(string, i64)>, group: TurnGroup, lane: usize, scheduled: bool, attempt: string, model: string, stopped: bool, permission_error: Option<string>, activity: ToolProgress };
+public agent TurnControl = { terminal_collectors: usize, workbench: Option<(string, i64)>, group: TurnGroup, lane: usize, scheduled: bool, attempt: string, model: string, stopped: bool, tool_error: Option<string>, activity: ToolProgress };
 
 public flow new_control(group: TurnGroup, model: string, scheduled: bool = false) -> TurnControl {
     return TurnControl { terminal_collectors = 0, workbench = None(), group, lane = group.allocate(), scheduled, attempt = "", model,
-        stopped = false, permission_error = None(), activity = ToolProgress.Preparing };
+        stopped = false, tool_error = None(), activity = ToolProgress::Preparing };
 }
 
 impl TurnControl {
     public flow opened_terminal(var self) -> unit { self.terminal_collectors = self.terminal_collectors + 1; }
     public flow collected_terminal(var self) -> unit { self.terminal_collectors = self.terminal_collectors - 1; }
-    public flow has_live_terminal(self) -> bool { return self.terminal_collectors > 0; }
-    public flow workbench_cursor(self) -> Option<(string, i64)> { return self.workbench; }
+    public flow has_live_terminal(self) -> bool = self.terminal_collectors > 0;
+    public flow workbench_cursor(self) -> Option<(string, i64)> = self.workbench;
     public flow displayed(var self, session: string, through: i64) -> unit { self.workbench = Some((session, through)); }
 
     public flow receiving(self, session: string, message: TranscriptMessage) -> unit {
         self.group.publish_reply(ReceivingReply { session, lane = self.lane, message });
         self.group.updated();
     }
-    public flow owns_section(self) -> bool { return self.group.held(self.lane); }
-    public flow scheduling(self) -> bool { return self.scheduled; }
-    public flow peers(self) -> TurnGroup { return self.group; }
-    public flow number(self) -> usize { return self.lane; }
-    public flow current_attempt(self) -> string { return self.attempt; }
+    public flow owns_section(self) -> bool = self.group.held(self.lane);
+    public flow scheduling(self) -> bool = self.scheduled;
+    public flow peers(self) -> TurnGroup = self.group;
+    public flow number(self) -> usize = self.lane;
+    public flow current_attempt(self) -> string = self.attempt;
     public flow dispatched(var self, id: string) -> unit { self.attempt = id; self.group.add(id); mark_history_changed(self.group); }
     public flow history_changed(var self) -> unit { mark_history_changed(self.group); }
     public flow settled(var self, id: string) -> unit {
@@ -460,37 +460,37 @@ impl TurnControl {
         if self.attempt == id { self.attempt = ""; }
     }
     public flow select_model(var self, model: string) -> unit { self.model = model; }
-    public flow selected_model(self) -> string { return self.model; }
+    public flow selected_model(self) -> string = self.model;
     public flow tools_requested(var self, label: string) -> unit {
-        self.activity = ToolProgress.Requested(label);
+        self.activity = ToolProgress::Requested(label);
         mark_history_changed(self.group);
     }
 
     public flow waiting_for_model(var self) -> unit {
-        if match self.activity { ToolProgress.Requested(_) => true, _ => false } {
+        if match self.activity { ToolProgress::Requested(_) => true, _ => false } {
             mark_history_changed(self.group);
         }
         self.group.begin_step(self.lane);
-        self.activity = ToolProgress.AwaitingModel;
+        self.activity = ToolProgress::AwaitingModel;
         self.group.updated();
     }
 
     public flow model_returned(var self, usage: Option<std.agent.Usage> = None()) -> unit {
         self.group.measured(self.lane, usage);
-        self.activity = ToolProgress.ProcessingReply;
+        self.activity = ToolProgress::ProcessingReply;
         self.group.updated();
     }
 
-    public flow clear_activity(var self) -> unit { self.activity = ToolProgress.Preparing; }
+    public flow clear_activity(var self) -> unit { self.activity = ToolProgress::Preparing; }
     public flow prepare(var self, stage: ToolProgress) -> unit { self.activity = stage; self.group.updated(); }
-    public flow progress(self) -> ToolProgress { return self.activity; }
-    public flow deny(var self, reason: string) -> unit { self.permission_error = Some(reason); }
-    public flow reset_permission(var self) -> unit { self.permission_error = None(); }
-    public flow denial(self) -> Option<string> { return self.permission_error; }
+    public flow progress(self) -> ToolProgress = self.activity;
+    public flow fail_tool(var self, reason: string) -> unit { self.tool_error = Some(reason); }
+    public flow reset_tool_error(var self) -> unit { self.tool_error = None(); }
+    public flow tool_failure(self) -> Option<string> = self.tool_error;
     public flow set(var self, stopped: bool) -> unit {
         self.stopped = stopped;
     }
-    public flow requested(self) -> bool { return self.stopped; }
+    public flow requested(self) -> bool = self.stopped;
 }
 
 public flow mark_history_changed(group: TurnGroup) -> unit {

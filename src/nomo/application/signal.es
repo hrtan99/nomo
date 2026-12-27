@@ -9,20 +9,20 @@ public type Signal = { private owner: Scheduler, private tx: Sender<unit>, priva
 
 impl Signal {
     public flow new(owner: Scheduler) -> Signal {
-        let channels: ![ChannelOps => []] = Channel.handlers(owner);
-        let (tx, rx) = handle { Channel.bounded<unit>(1).unwrap() } with channels;
+        let channels: ![ChannelOps => []] = Channel::handlers(owner);
+        let (tx, rx) = handle { Channel::bounded<unit>(1).unwrap() } with channels;
         return Signal { owner, tx, rx };
     }
 
-    public flow another(self) -> Signal { return Signal.new(self.owner); }
+    public flow another(self) -> Signal = Signal::new(self.owner);
 
     public flow notify(self) -> unit {
-        let channels: ![ChannelOps => []] = Channel.handlers(self.owner);
+        let channels: ![ChannelOps => []] = Channel::handlers(self.owner);
         let sent = handle { self.tx.try_send(()) } with channels;
     }
 
     public flow wait(self) -> unit {
-        let channels: ![ChannelOps => []] = Channel.handlers(self.owner);
+        let channels: ![ChannelOps => []] = Channel::handlers(self.owner);
         handle { self.rx.recv().unwrap().unwrap() } with channels
     }
 }

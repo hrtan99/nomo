@@ -28,13 +28,13 @@ public enum CheckpointLifecycle {
 impl CheckpointLifecycle {
     public flow wire(self) -> string ![] {
         return match self {
-            CheckpointLifecycle.Completed => "completed"
+            CheckpointLifecycle::Completed => "completed"
         };
     }
 
     public flow parse(raw: string) -> CheckpointLifecycle ![] {
         return match raw {
-            "completed" => CheckpointLifecycle.Completed,
+            "completed" => CheckpointLifecycle::Completed,
             _ => abort("invalid CheckpointLifecycle spelling: " + raw)
         };
     }
@@ -47,13 +47,13 @@ public enum SuccessorLifecycle {
 impl SuccessorLifecycle {
     public flow wire(self) -> string ![] {
         return match self {
-            SuccessorLifecycle.Completed => "completed"
+            SuccessorLifecycle::Completed => "completed"
         };
     }
 
     public flow parse(raw: string) -> SuccessorLifecycle ![] {
         return match raw {
-            "completed" => SuccessorLifecycle.Completed,
+            "completed" => SuccessorLifecycle::Completed,
             _ => abort("invalid SuccessorLifecycle spelling: " + raw)
         };
     }
@@ -69,19 +69,19 @@ public enum CheckpointRecordPhase {
 impl CheckpointRecordPhase {
     public flow wire(self) -> string ![] {
         return match self {
-            CheckpointRecordPhase.Ready => "ready",
-            CheckpointRecordPhase.Claimed => "claimed",
-            CheckpointRecordPhase.Pending => "pending",
-            CheckpointRecordPhase.Published => "published"
+            CheckpointRecordPhase::Ready => "ready",
+            CheckpointRecordPhase::Claimed => "claimed",
+            CheckpointRecordPhase::Pending => "pending",
+            CheckpointRecordPhase::Published => "published"
         };
     }
 
     public flow parse(raw: string) -> CheckpointRecordPhase ![] {
         return match raw {
-            "ready" => CheckpointRecordPhase.Ready,
-            "claimed" => CheckpointRecordPhase.Claimed,
-            "pending" => CheckpointRecordPhase.Pending,
-            "published" => CheckpointRecordPhase.Published,
+            "ready" => CheckpointRecordPhase::Ready,
+            "claimed" => CheckpointRecordPhase::Claimed,
+            "pending" => CheckpointRecordPhase::Pending,
+            "published" => CheckpointRecordPhase::Published,
             _ => abort("invalid CheckpointRecordPhase spelling: " + raw)
         };
     }
@@ -98,21 +98,21 @@ public enum SuccessorRecordPhase {
 impl SuccessorRecordPhase {
     public flow wire(self) -> string ![] {
         return match self {
-            SuccessorRecordPhase.Admitted => "admitted",
-            SuccessorRecordPhase.Failed => "failed",
-            SuccessorRecordPhase.Settled => "settled",
-            SuccessorRecordPhase.Pending => "pending",
-            SuccessorRecordPhase.Published => "published"
+            SuccessorRecordPhase::Admitted => "admitted",
+            SuccessorRecordPhase::Failed => "failed",
+            SuccessorRecordPhase::Settled => "settled",
+            SuccessorRecordPhase::Pending => "pending",
+            SuccessorRecordPhase::Published => "published"
         };
     }
 
     public flow parse(raw: string) -> SuccessorRecordPhase ![] {
         return match raw {
-            "admitted" => SuccessorRecordPhase.Admitted,
-            "failed" => SuccessorRecordPhase.Failed,
-            "settled" => SuccessorRecordPhase.Settled,
-            "pending" => SuccessorRecordPhase.Pending,
-            "published" => SuccessorRecordPhase.Published,
+            "admitted" => SuccessorRecordPhase::Admitted,
+            "failed" => SuccessorRecordPhase::Failed,
+            "settled" => SuccessorRecordPhase::Settled,
+            "pending" => SuccessorRecordPhase::Pending,
+            "published" => SuccessorRecordPhase::Published,
             _ => abort("invalid SuccessorRecordPhase spelling: " + raw)
         };
     }
@@ -158,7 +158,7 @@ public flow checkpoint_validate(saved: Checkpoint, requested: Identity) -> Resul
     if saved.identity != requested {
         return Err("checkpoint identity or workspace binding mismatch");
     }
-    if saved.format != 1 || saved.admitted != 1 || saved.lifecycle != CheckpointLifecycle.Completed
+    if saved.format != 1 || saved.admitted != 1 || saved.lifecycle != CheckpointLifecycle::Completed
         || !saved.resolved {
         return Err("checkpoint is not a completed settled first turn");
     }
@@ -217,9 +217,9 @@ public flow checkpoint_validate(saved: Checkpoint, requested: Identity) -> Resul
     if record_error != "" {
         return Err(record_error);
     }
-    if !same(records[0], TraceRole.User, TraceKind.Request, "", saved.request)
-        || !same(records[1], TraceRole.Main, TraceKind.Plan, "", records[1].text)
-        || !same(records[2], TraceRole.Main, TraceKind.Delegate, "child-1", saved.task) {
+    if !same(records[0], TraceRole::User, TraceKind::Request, "", saved.request)
+        || !same(records[1], TraceRole::Main, TraceKind::Plan, "", records[1].text)
+        || !same(records[2], TraceRole::Main, TraceKind::Delegate, "child-1", saved.task) {
         return Err("invalid checkpoint planning records");
     }
     let task = match text_decode_plan(records[1].text) {
@@ -273,14 +273,14 @@ public flow checkpoint_validate(saved: Checkpoint, requested: Identity) -> Resul
         return Err("checkpoint child records and selected result disagree");
     }
     let consumed = 3 + child_count;
-    if !same(records[consumed], TraceRole.Main, TraceKind.Consume, "child-1", saved.result)
-        || !same(records[record_count - 1], TraceRole.Main, TraceKind.Answer, "", saved.answer) {
+    if !same(records[consumed], TraceRole::Main, TraceKind::Consume, "child-1", saved.result)
+        || !same(records[record_count - 1], TraceRole::Main, TraceKind::Answer, "", saved.answer) {
         return Err("invalid checkpoint consumption records");
     }
     if tools == 1 && !same(
         records[consumed + 1],
-        TraceRole.Main,
-        TraceKind.Tool,
+        TraceRole::Main,
+        TraceKind::Tool,
         tool_name(saved.tool),
         saved.outcome
     ) {
@@ -322,7 +322,7 @@ public flow checkpoint_from_turn(identity: Identity, turn: TurnResult) -> Result
         usage = turn.state.usage,
         maximum = turn.state.maximum,
         admitted = 1,
-        lifecycle = CheckpointLifecycle.Completed,
+        lifecycle = CheckpointLifecycle::Completed,
         resolved = true
     };
     return checkpoint_validate(saved, identity);
@@ -618,8 +618,8 @@ public flow checkpoint_decode(raw: string) -> Result<Checkpoint, string> {
         let offset = 25 + index * 4;
         records = records.push(
             TraceEvent {
-                role = TraceRole.parse(fields[offset]),
-                kind = TraceKind.parse(fields[offset + 1]),
+                role = TraceRole::parse(fields[offset]),
+                kind = TraceKind::parse(fields[offset + 1]),
                 name = fields[offset + 2],
                 text = fields[offset + 3]
             }
@@ -639,7 +639,7 @@ public flow checkpoint_decode(raw: string) -> Result<Checkpoint, string> {
         usage,
         maximum,
         admitted = 1,
-        lifecycle = CheckpointLifecycle.Completed,
+        lifecycle = CheckpointLifecycle::Completed,
         resolved = true
     };
     return checkpoint_validate(saved, identity);
@@ -724,7 +724,7 @@ public flow successor_validate(saved: Successor, requested: Identity, predecesso
         || !text_printable(saved.predecessor_version) || trim(saved.predecessor_version) == "" {
         return Err("invalid predecessor version");
     }
-    if saved.format != 1 || saved.admitted != 2 || saved.lifecycle != SuccessorLifecycle.Completed
+    if saved.format != 1 || saved.admitted != 2 || saved.lifecycle != SuccessorLifecycle::Completed
         || !saved.resolved {
         return Err("successor is not a completed settled second turn");
     }
@@ -769,9 +769,9 @@ public flow successor_validate(saved: Successor, requested: Identity, predecesso
     if record_error != "" {
         return Err(record_error);
     }
-    if !same(records[0], TraceRole.User, TraceKind.Request, "", saved.request)
-        || !same(records[1], TraceRole.Main, TraceKind.Plan, "", records[1].text)
-        || !same(records[2], TraceRole.Main, TraceKind.Delegate, "child-1", saved.task) {
+    if !same(records[0], TraceRole::User, TraceKind::Request, "", saved.request)
+        || !same(records[1], TraceRole::Main, TraceKind::Plan, "", records[1].text)
+        || !same(records[2], TraceRole::Main, TraceKind::Delegate, "child-1", saved.task) {
         return Err("invalid successor planning records");
     }
     let task = match text_decode_plan(records[1].text) {
@@ -840,21 +840,21 @@ public flow successor_validate(saved: Successor, requested: Identity, predecesso
         return Err("successor child records and selected result disagree");
     }
     let consumed = 3 + child_count;
-    if !same(records[consumed], TraceRole.Main, TraceKind.Consume, "child-1", saved.result)
-        || !same(records[record_count - 1], TraceRole.Main, TraceKind.Answer, "", saved.answer) {
+    if !same(records[consumed], TraceRole::Main, TraceKind::Consume, "child-1", saved.result)
+        || !same(records[record_count - 1], TraceRole::Main, TraceKind::Answer, "", saved.answer) {
         return Err("invalid successor consumption records");
     }
     if tools == 1 && !same(
         records[consumed + 1],
-        TraceRole.Main,
-        TraceKind.Tool,
+        TraceRole::Main,
+        TraceKind::Tool,
         tool_name(saved.tool),
         saved.outcome
     ) {
         return Err("successor completed tool record mismatch");
     }
     let plan = Context {
-        phase = ChatStage.Plan,
+        phase = ChatStage::Plan,
         request = saved.request,
         task = "",
         result = "",
@@ -864,7 +864,7 @@ public flow successor_validate(saved: Successor, requested: Identity, predecesso
         prior = restored.prior
     };
     let aggregate = Context {
-        phase = ChatStage.Aggregate,
+        phase = ChatStage::Aggregate,
         request = saved.request,
         task = saved.task,
         result = saved.result,
@@ -944,7 +944,7 @@ public flow successor_from_turn(
         usage = turn.state.usage,
         maximum = turn.state.maximum,
         admitted = 2,
-        lifecycle = SuccessorLifecycle.Completed,
+        lifecycle = SuccessorLifecycle::Completed,
         resolved = true
     };
     return successor_validate(saved, identity, predecessor.identity);
@@ -1085,8 +1085,8 @@ public flow successor_decode(raw: string) -> Result<Successor, string> {
         let offset = 27 + index * 4;
         records = records.push(
             TraceEvent {
-                role = TraceRole.parse(fields[offset]),
-                kind = TraceKind.parse(fields[offset + 1]),
+                role = TraceRole::parse(fields[offset]),
+                kind = TraceKind::parse(fields[offset + 1]),
                 name = fields[offset + 2],
                 text = fields[offset + 3]
             }
@@ -1108,7 +1108,7 @@ public flow successor_decode(raw: string) -> Result<Successor, string> {
         usage,
         maximum,
         admitted = 2,
-        lifecycle = SuccessorLifecycle.Completed,
+        lifecycle = SuccessorLifecycle::Completed,
         resolved = true
     };
     return successor_validate(saved, identity, predecessor.identity);

@@ -52,7 +52,7 @@ import nomo.domain.sessions.work.{CheckOutput, WorkFacts, WorkRequest, selection
 import std.effects.Fs;
 import std.fs.IOError as fs_IOError;
 import std.io.{IOError, println};
-import std.memory.MemoryEntry;
+import std.memory.{MemoryEntry, StorageError};
 
 flow refused(error: string) -> i32 {
     println("REFUSED " + error);
@@ -65,10 +65,10 @@ public flow history_followup_run(args: Array<string>) -> i32 ![
     Console,
     Memory,
     Approval,
-    Fs.read<ReadOnlyRoot>,
-    Fs.stat<EditableRoot>,
-    Fs.read<EditableRoot>,
-    Fs.atomic_replace<EditableRoot>,
+    Fs::read<ReadOnlyRoot>,
+    Fs::stat<EditableRoot>,
+    Fs::read<EditableRoot>,
+    Fs::atomic_replace<EditableRoot>,
     Error<StorageError>,
     Error<IndexError>,
     Error<IOError>,
@@ -111,7 +111,7 @@ public flow history_followup_run(args: Array<string>) -> i32 ![
             if !value.phase.is_complete() {
                 return refused("first check outcome unresolved");
             }
-            let saved = match load(CheckSlot.First, value.id, value.digest) {
+            let saved = match load(CheckSlot::First, value.id, value.digest) {
                 Ok(found) => found,
                 Err(error) => {
                     return refused(error);
@@ -164,13 +164,13 @@ public flow history_followup_run(args: Array<string>) -> i32 ![
     }
     println("RESERVED history-followup; failure or interruption cannot be retried automatically.");
     let checked = match ticket.record.parent.check {
-        Some(value) => CheckSummary.recorded(value.phase, first_output),
-        None() => CheckSummary.NotRequested
+        Some(value) => CheckSummary::recorded(value.phase, first_output),
+        None() => CheckSummary::NotRequested
     };
     let prior_work = PriorWork {
         request = ticket.record.parent.work.request,
         summary = ticket.record.parent.work.summary,
-        summary_source = SummarySource.Unknown,
+        summary_source = SummarySource::Unknown,
         selection = None(),
         check = checked,
         history = []
@@ -373,11 +373,11 @@ public flow recoverable_history_followup_run(args: Array<string>) -> i32 ![
     Console,
     Memory,
     Approval,
-    Fs.read<PolicyRoot>,
-    Fs.read<ReadOnlyRoot>,
-    Fs.stat<EditableRoot>,
-    Fs.read<EditableRoot>,
-    Fs.atomic_replace<EditableRoot>,
+    Fs::read<PolicyRoot>,
+    Fs::read<ReadOnlyRoot>,
+    Fs::stat<EditableRoot>,
+    Fs::read<EditableRoot>,
+    Fs::atomic_replace<EditableRoot>,
     Error<StorageError>,
     Error<IndexError>,
     Error<IOError>,
@@ -422,7 +422,7 @@ public flow recoverable_history_followup_run(args: Array<string>) -> i32 ![
             return simple_refused(error);
         }
     };
-    if history.value.chat.phase == ChatPhase.Running {
+    if history.value.chat.phase == ChatPhase::Running {
         return simple_refused("chat turn unresolved");
     }
     let first_work = match recoverable_work_store_load(policy, binding) {
@@ -431,7 +431,7 @@ public flow recoverable_history_followup_run(args: Array<string>) -> i32 ![
             return simple_refused("completed first work required");
         }
     };
-    if first_work.value.work.phase != WorkPhase.Complete && first_work.value.work.phase != WorkPhase.Abandoned {
+    if first_work.value.work.phase != WorkPhase::Complete && first_work.value.work.phase != WorkPhase::Abandoned {
         return simple_refused("first work unresolved");
     }
     match followup_load(policy, binding) {
@@ -468,13 +468,13 @@ public flow recoverable_history_followup_run(args: Array<string>) -> i32 ![
         }
     };
     var first_output: Option<CheckOutput> = None();
-    var checked = CheckSummary.NotRequested;
+    var checked = CheckSummary::NotRequested;
     match first_check {
-        Some(value) => if value.value.check.phase == CheckState.Abandoned {
-            checked = CheckSummary.Abandoned;
-        } else if first_work.value.work.phase == WorkPhase.Abandoned
-            && value.value.check.phase == CheckState.Planned {
-            checked = CheckSummary.NotStartedAfterAbandoned;
+        Some(value) => if value.value.check.phase == CheckState::Abandoned {
+            checked = CheckSummary::Abandoned;
+        } else if first_work.value.work.phase == WorkPhase::Abandoned
+            && value.value.check.phase == CheckState::Planned {
+            checked = CheckSummary::NotStartedAfterAbandoned;
         } else {
             if !value.value.check.phase.is_complete() {
                 return simple_refused("first check outcome unresolved");
@@ -499,7 +499,7 @@ public flow recoverable_history_followup_run(args: Array<string>) -> i32 ![
                     stderr_truncated = value.value.stderr_truncated
                 }
             );
-            checked = CheckSummary.recorded(value.value.check.phase, first_output);
+            checked = CheckSummary::recorded(value.value.check.phase, first_output);
         },
         None() => (),
     }
@@ -569,13 +569,13 @@ public flow recoverable_history_followup_run(args: Array<string>) -> i32 ![
     let previous = history.value.chat.invocation.prior;
     let prior_work = PriorWork {
         request = first_work.value.work.request,
-        summary = if first_work.value.work.phase == WorkPhase.Abandoned {
+        summary = if first_work.value.work.phase == WorkPhase::Abandoned {
             "User abandoned interrupted work; its effect is unknown. Inspect the file before a new edit."
         } else {
             first_work.value.work.summary
         },
-        summary_source = if first_work.value.work.phase == WorkPhase.Abandoned {
-            SummarySource.System
+        summary_source = if first_work.value.work.phase == WorkPhase::Abandoned {
+            SummarySource::System
         } else {
             origin
         },
@@ -633,7 +633,7 @@ public flow recoverable_history_followup_run(args: Array<string>) -> i32 ![
 public flow abandon(args: Array<string>) -> i32 ![
     Console,
     Memory,
-    Fs.read<PolicyRoot>,
+    Fs::read<PolicyRoot>,
     Error<StorageError>,
     Error<IndexError>,
     Error<IOError>,
@@ -668,7 +668,7 @@ public flow abandon(args: Array<string>) -> i32 ![
                     return simple_refused("interrupted followup missing");
                 }
             };
-            if work.value.work.phase == WorkPhase.Complete {
+            if work.value.work.phase == WorkPhase::Complete {
                 followup_checks_abandon(args[1], policy, args[0])
             } else {
                 followup_abandon(args[1], policy, args[0])

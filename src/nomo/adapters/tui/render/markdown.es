@@ -5,7 +5,7 @@ import std.text.TextBuilder;
 import std.text.get_byte_slice;
 import nomo.adapters.tui.render.markdown_table as table;
 
-public enum Block { Prose, QuoteContinuation, Verbatim, Opening, Closing, Inline, Table(table.RowKind, Array<table.Column>) }
+public enum Block { Prose, ThematicBreak, QuoteContinuation, Verbatim, Opening, Closing, Inline, Table(table.RowKind, Array<table.Column>) }
 
 public enum Ink { Body, Heading, Quote, Marker, Strong, Emphasis, Code, Link, Fence }
 
@@ -13,9 +13,7 @@ public type Entry = { at: usize, block: Block, controls: bool };
 
 public type Fence = { byte: u8, count: usize };
 
-public flow byte_at(input: bytes, at: usize) -> u8 {
-    return input.get(at).unwrap_or(0);
-}
+public flow byte_at(input: bytes, at: usize) -> u8 = input.get(at).unwrap_or(0);
 
 public flow repeat_end(input: bytes, at: usize, byte: u8, stop: usize) -> usize ![Error<std.runtime.error.IndexError>] {
     var end = at;
@@ -23,11 +21,15 @@ public flow repeat_end(input: bytes, at: usize, byte: u8, stop: usize) -> usize 
     return end;
 }
 
-public flow fence_line(input: bytes, at: usize, end: usize, open: Option<Fence>) -> (Block, Option<Fence>) {
-    let normal = if open == None() { Block.Prose } else { Block.Verbatim };
+flow block_line(input: bytes, at: usize, end: usize, open: Option<Fence>) -> (Block, Option<Fence>) {
+    let normal = if open == None() { Block::Prose } else { Block::Verbatim };
     var i = at;
     while i < end && i - at < 3 && byte_at(input, i) == 32 { i = i + 1; }
     let marker = byte_at(input, i);
+    if open == None() && (marker == 45 || marker == 42 || marker == 95)
+        && (end == input.length || byte_at(input, end) == 10) && thematic_break(input, i, end, marker) {
+        return (Block::ThematicBreak, None());
+    }
     if marker != 96 && marker != 126 { return (normal, open); }
     let after = repeat_end(input, i, marker, end)?.unwrap();
     let count = after - i;
@@ -41,9 +43,9 @@ public flow fence_line(input: bytes, at: usize, end: usize, open: Option<Fence>)
                 if byte != 32 && byte != 9 && byte != 13 { return (normal, open); }
                 tail = tail + 1;
             }
-            return (Block.Closing, None());
+            return (Block::Closing, None());
         },
-        None() => { return (Block.Opening, Some(Fence { byte = marker, count })); },
+        None() => { return (Block::Opening, Some(Fence { byte = marker, count })); },
     }
 }
 
@@ -59,8 +61,22 @@ public flow quote_prefix(input: bytes, start: usize, end: usize) -> usize {
     return at - start;
 }
 
+// A break ends a lazy quote continuation and takes precedence over list markers.
+flow thematic_break(input: bytes, start: usize, stop: usize, marker: u8) -> bool {
+    let end = if stop > start && byte_at(input, stop - 1) == 13 { stop - 1 } else { stop };
+    var at = start;
+    var count: usize = 0;
+    while at < end {
+        let byte = byte_at(input, at);
+        if byte == marker { count = count + 1; }
+        else if byte != 32 && byte != 9 { return false; }
+        at = at + 1;
+    }
+    return count >= 3;
+}
+
 public flow quote_line(input: bytes, start: usize, stop: usize, block: Block, previous: bool) -> (Block, bool) {
-    if block != Block.Prose { return (block, false); }
+    if block != Block::Prose { return (block, false); }
     let end = if stop > start && byte_at(input, stop - 1) == 13 { stop - 1 } else { stop };
     let prefix = quote_prefix(input, start, end);
     if prefix == 0 && !previous { return (block, false); }
@@ -70,7 +86,7 @@ public flow quote_line(input: bytes, start: usize, stop: usize, block: Block, pr
     if prefix > 0 { return (block, true); }
     let first = byte_at(input, at);
     if first == 35 || ((first == 45 || first == 42 || first == 43) && byte_at(input, at + 1) == 32) { return (block, false); }
-    return (Block.QuoteContinuation, true);
+    return (Block::QuoteContinuation, true);
 }
 
 public type Indexer = {
@@ -104,27 +120,27 @@ impl Indexer {
             .extend(scanned.entries.iter().skip(1).collect());
         var first = last;
         let previous_table = first > 0 && match entries[first - 1]?.unwrap().block {
-            Block.Table(_, _) => true, _ => false,
+            Block::Table(_, _) => true, _ => false,
         };
-        if scanned.tables || previous_table || match self.entries[last]?.unwrap().block { Block.Table(_, _) => true, _ => false } {
+        if scanned.tables || previous_table || match self.entries[last]?.unwrap().block { Block::Table(_, _) => true, _ => false } {
             // After four complete body rows the width sample is sealed. Only
             // the previous bottom border and the appended rows can change.
             let sample: Array<Entry> = if previous_table && last >= 4 { entries[last - 4, last)?.unwrap() } else { [] };
             if sample.length == 4 && sample.iter().all(entry =>
-                match entry.block { Block.Table(table.RowKind.Body, _) => true, _ => false }) {
-                let active = match entries[last - 1]?.unwrap().block { Block.Table(_, columns) => columns, _ => [] };
+                match entry.block { Block::Table(table.RowKind::Body, _) => true, _ => false }) {
+                let active = match entries[last - 1]?.unwrap().block { Block::Table(_, columns) => columns, _ => [] };
                 var scan = TableScan { entries, next = last, active };
                 while scan.next < entries.length { scan = scan.advance(input); }
                 return (scanned { entries = scan.entries }, last - 1);
             }
             if first > 0 { first = first - 1; }
             while first > 0 && match entries[first]?.unwrap().block {
-                Block.Table(table.RowKind.Header, _) => false, Block.Table(_, _) => true, _ => false,
+                Block::Table(table.RowKind::Header, _) => false, Block::Table(_, _) => true, _ => false,
             } { first = first - 1; }
             var i = first;
             while i < last {
                 let old = entries[i]?.unwrap();
-                match old.block { Block.Table(_, _) => { entries = entries.set(i, old { block = Block.Prose })?.unwrap(); }, _ => () }
+                match old.block { Block::Table(_, _) => { entries = entries.set(i, old { block = Block::Prose })?.unwrap(); }, _ => () }
                 i = i + 1;
             }
             var scan = TableScan { entries, next = first, active = [] };
@@ -138,7 +154,7 @@ impl Indexer {
     // viewport only needs to distinguish a fence opener from normal prose.
     public flow opening(self, input: bytes) -> Entry {
         match self.entries.get(0) { Some(first) => { return first; }, None() => () }
-        let (block, _) = fence_line(input, 0, std.math.min(6, self.offset), None());
+        let (block, _) = block_line(input, 0, std.math.min(6, self.offset), None());
         return Entry { at = 0, block, controls = self.controls };
     }
 
@@ -151,8 +167,8 @@ impl Indexer {
             let both: usize = 128;
             let marked = both * both;
             // Reuse the byte classes across the background worker's slices.
-            let flags: Array<usize> = Array.repeat(32, marked).extend(Array.repeat(95, 0)).push(marked)
-                .extend(Array.repeat(32, both)).extend(Array.repeat(96, 0))
+            let flags: Array<usize> = Array::repeat(32, marked).extend(Array::repeat(95, 0)).push(marked)
+                .extend(Array::repeat(32, both)).extend(Array::repeat(96, 0))
                 .set(194, 1)?.unwrap().set(226, 1)?.unwrap();
             index = self { flags };
         }
@@ -191,10 +207,10 @@ impl Indexer {
                 let byte = input[at];
                 if byte < 32 || byte >= 127 {
                     if byte == 10 {
-                        let (kind, next) = fence_line(input, start, at, open);
+                        let (kind, next) = block_line(input, start, at, open);
                         let (block, next_quoted) = quote_line(input, start, at, kind, quoted);
                         quoted = next_quoted;
-                        if !tables && block == Block.Prose { tables = table.possible_rule(input, start, at); }
+                        if !tables && block == Block::Prose { tables = table.possible_rule(input, start, at); }
                         entries = entries.push(Entry { at = start, block, controls });
                         open = next;
                         start = at + 1;
@@ -213,9 +229,9 @@ impl Indexer {
             }
         }
         if end == input.length {
-            let (kind, _) = fence_line(input, start, end, open);
+            let (kind, _) = block_line(input, start, end, open);
             let (block, _) = quote_line(input, start, end, kind, quoted);
-            if !tables && block == Block.Prose { tables = table.possible_rule(input, start, end); }
+            if !tables && block == Block::Prose { tables = table.possible_rule(input, start, end); }
             entries = entries.push(Entry { at = start, block, controls });
         }
         if entries.is_empty() { return self { offset = end, start, open, quoted, controls, tables }; }
@@ -241,14 +257,14 @@ impl TableScan {
         while i < limit {
             let row = entries[i]?.unwrap();
             let end = entries.get(i + 1).map(item => item.at - 1).unwrap_or(input.length);
-            if row.block == Block.Prose && !active.is_empty() && table.has_divider(input, row.at, end)?.unwrap() {
-                entries = entries.set(i, row { block = Block.Table(table.RowKind.Body, active) })?.unwrap();
+            if row.block == Block::Prose && !active.is_empty() && table.has_divider(input, row.at, end)?.unwrap() {
+                entries = entries.set(i, row { block = Block::Table(table.RowKind::Body, active) })?.unwrap();
                 i = i + 1;
                 continue;
             }
             active = [];
             let rule = entries.get(i + 1);
-            if row.block != Block.Prose || rule == None() || rule.unwrap().block != Block.Prose {
+            if row.block != Block::Prose || rule == None() || rule.unwrap().block != Block::Prose {
                 i = i + 1;
                 continue;
             }
@@ -265,14 +281,14 @@ impl TableScan {
             while sample < std.math.min(entries.length, i + 6) {
                 let body = entries[sample]?.unwrap();
                 let last = entries.get(sample + 1).map(item => item.at - 1).unwrap_or(input.length);
-                if body.block != Block.Prose || last - body.at > 1024 { break; }
+                if body.block != Block::Prose || last - body.at > 1024 { break; }
                 let cells = table.cells(input, body.at, last)?.unwrap();
                 if cells.is_empty() { break; }
                 active = size_columns(input, cells, active);
                 sample = sample + 1;
             }
-            entries = entries.set(i, row { block = Block.Table(table.RowKind.Header, active) })?.unwrap();
-            entries = entries.set(i + 1, delimiter { block = Block.Table(table.RowKind.Rule, active) })?.unwrap();
+            entries = entries.set(i, row { block = Block::Table(table.RowKind::Header, active) })?.unwrap();
+            entries = entries.set(i + 1, delimiter { block = Block::Table(table.RowKind::Rule, active) })?.unwrap();
             i = i + 2;
         }
         return TableScan { entries, active, next = i };
@@ -285,7 +301,7 @@ public flow size_columns(input: bytes, cells: Array<table.Cell>, columns: Array<
         let n = cell.last - cell.first;
         let width = if n <= 256 {
             let raw = std.codec.text.utf8_decode(input[cell.first, cell.last)?.unwrap(), std.codec.text.Strict).unwrap();
-            let display = project(raw, Block.Inline).text;
+            let display = project(raw, Block::Inline).text;
             std.text.display_width(display).unwrap_or(n)
         } else { n };
         let column = result[i]?.unwrap();
@@ -387,7 +403,7 @@ public type Pairing = {
 
 impl Pairing {
     public flow empty() -> Pairing {
-        return Pairing { slots = Array.repeat(5, None()), longer_code = Map.new(), closing = [], destination = None(), label = None() };
+        return Pairing { slots = Array::repeat(5, None()), longer_code = Map::new(), closing = [], destination = None(), label = None() };
     }
     public flow page(self, items: Array<Token>, input: bytes) -> (Pairing, Array<Option<Pair>>) {
         var slots = self.slots;
@@ -412,7 +428,7 @@ impl Pairing {
             } else if key == "[" {
                 match label {
                     Some((close, end)) => if close.at > token.end {
-                        pair = Some(Pair { content = token.end, until = close.at, end, ink = Ink.Link });
+                        pair = Some(Pair { content = token.end, until = close.at, end, ink = Ink::Link });
                     } else { () },
                     None() => (),
                 }
@@ -423,7 +439,7 @@ impl Pairing {
                 match next {
                     Some(close) => if token.end < close.at && (code || byte_at(input, token.end) != 32) {
                         pair = Some(Pair { content = token.end, until = close.at, end = close.end,
-                            ink = if code { Ink.Code } else if token.end - token.at == 2 { Ink.Strong } else { Ink.Emphasis } });
+                            ink = if code { Ink::Code } else if token.end - token.at == 2 { Ink::Strong } else { Ink::Emphasis } });
                     } else { () },
                     None() => (),
                 }
@@ -442,32 +458,32 @@ impl Pairing {
 public type Lead = { start: usize, ink: Ink, writer: Writer };
 
 public flow lead(raw: string, block: Block, input: bytes, end: usize) -> Result<Lead, Line> {
-    var writer = Writer { text = TextBuilder.new(), pieces = [], base = 0 };
-    var ink = Ink.Body;
+    var writer = Writer { text = TextBuilder::new(), pieces = [], base = 0 };
+    var ink = Ink::Body;
     var start: usize = 0;
     var prefix = "";
-    if block == Block.Verbatim { return Err(Line { text = slice(raw, 0, end), pieces = [], ink = Ink.Code }); }
-    if block == Block.Opening || block == Block.Closing {
+    if block == Block::Verbatim { return Err(Line { text = slice(raw, 0, end), pieces = [], ink = Ink::Code }); }
+    if block == Block::Opening || block == Block::Closing {
         var at: usize = 0;
         while at < end && byte_at(input, at) == 32 { at = at + 1; }
         let label = std.text.trim(slice(raw, repeat_end(input, at, byte_at(input, at), end)?.unwrap(), end));
-        let text = if block == Block.Closing { "─" } else if label == "" { "code" } else { label };
-        writer.add(text, 0, 0, end, Ink.Fence, true);
-        return Err(Line { text, pieces = writer.pieces, ink = Ink.Fence });
+        let text = if block == Block::Closing { "─" } else if label == "" { "code" } else { label };
+        writer.add(text, 0, 0, end, Ink::Fence, true);
+        return Err(Line { text, pieces = writer.pieces, ink = Ink::Fence });
     }
     let first = byte_at(input, 0);
-    if block == Block.Inline { return Ok(Lead { start, ink, writer }); }
+    if block == Block::Inline { return Ok(Lead { start, ink, writer }); }
     let quote = quote_prefix(input, 0, end);
-    if quote > 0 || block == Block.QuoteContinuation {
+    if quote > 0 || block == Block::QuoteContinuation {
         start = quote;
-        ink = Ink.Quote;
+        ink = Ink::Quote;
     } else if first == 35 {
         let n = repeat_end(input, 0, 35, end)?.unwrap();
-        if n <= 6 && byte_at(input, n) == 32 { start = n + 1; ink = Ink.Heading; }
+        if n <= 6 && byte_at(input, n) == 32 { start = n + 1; ink = Ink::Heading; }
     } else if byte_at(input, 1) == 32 {
         if first == 45 || first == 43 || first == 42 { start = 2; prefix = "• "; }
     }
-    if prefix != "" { writer.add(prefix, 0, 0, start, Ink.Marker, true); }
+    if prefix != "" { writer.add(prefix, 0, 0, start, Ink::Marker, true); }
     return Ok(Lead { start, ink, writer });
 }
 
@@ -526,7 +542,7 @@ public flow inline_page(raw: string, input: bytes, line_start: usize, size: usiz
             let b = next_token(input, line_start, size, at, close_limit);
             if b.key == "]" && b.at > token.end && b.end < close_limit && byte_at(input, b.end) == 40 {
                 let d = next_token(input, line_start, size, b.end + 1, close_limit);
-                if d.key == ")" { Some(Pair { content = token.end, until = b.at, end = d.end, ink = Ink.Link }) } else { None() }
+                if d.key == ")" { Some(Pair { content = token.end, until = b.at, end = d.end, ink = Ink::Link }) } else { None() }
             } else { None() }
         } else {
             let code = input[token.at] == 96;
@@ -540,7 +556,7 @@ public flow inline_page(raw: string, input: bytes, line_start: usize, size: usiz
             }
             if close.key == key && close.at > token.end && (code || byte_at(input, close.at - 1) != 32) {
                 Some(Pair { content = token.end, until = close.at, end = close.end,
-                            ink = if code { Ink.Code } else if token.end - token.at == 2 { Ink.Strong } else { Ink.Emphasis } })
+                            ink = if code { Ink::Code } else if token.end - token.at == 2 { Ink::Strong } else { Ink::Emphasis } })
             } else { None() }
         };
         if token.at > cursor { writer.add(piece_text(raw, input, cursor, token.at), cursor, cursor, token.at, ink); }
@@ -589,7 +605,7 @@ public flow project(raw: string, block: Block, openers: Array<usize> = []) -> Li
         return Line { text, pieces, ink = head.ink };
     }
     let page = tokens(input, head.start, end, direct.next, end)?.unwrap();
-    let (_, matched) = Pairing.empty().page(page.tokens, input);
+    let (_, matched) = Pairing::empty().page(page.tokens, input);
     let (output, _) = emit(raw, input, page, matched, direct.writer, direct.next, head.ink);
     return Line { text = output.text.build(), pieces = output.pieces, ink = head.ink };
 }
@@ -622,10 +638,10 @@ public flow paired_suffix(input: bytes, start: usize, first: usize) -> List<Matc
         let page = tokens(input, start, input.length, at, std.math.min(at + 256, input.length))?.unwrap();
         pages = page :: pages;
         at = page.end;
-        perform std.task.Async.yield();
+        perform std.task.Async::yield();
     }
     var ready: List<MatchedPage> = [];
-    var stack = Pairing.empty();
+    var stack = Pairing::empty();
     while true {
         match pages {
             [] => { return ready; },
@@ -636,7 +652,7 @@ public flow paired_suffix(input: bytes, start: usize, first: usize) -> List<Matc
                 pages = rest;
             },
         }
-        perform std.task.Async.yield();
+        perform std.task.Async::yield();
     }
     return ready;
 }
@@ -645,7 +661,7 @@ public flow paired_suffix(input: bytes, start: usize, first: usize) -> List<Matc
 // the runtime's byte reduction before allocating any token or span pages.
 
 public flow inline_openers() -> Array<usize> {
-    let flags: Array<usize> = Array.repeat(256, 0);
+    let flags: Array<usize> = Array::repeat(256, 0);
     return flags.set(42, 1)?.unwrap().set(91, 1)?.unwrap().set(92, 1)?.unwrap().set(95, 1)?.unwrap().set(96, 1)?.unwrap();
 }
 
@@ -656,7 +672,7 @@ public flow has_inline_opener(input: bytes) -> bool {
         let stop = std.math.min(at + 4096, input.length);
         if nomo.adapters.tui.render.text_layout.byte_weight(input, flags, at, stop)?.unwrap() > 0 { return true; }
         at = stop;
-        if at < input.length { perform std.task.Async.yield(); }
+        if at < input.length { perform std.task.Async::yield(); }
     }
     return false;
 }
@@ -683,7 +699,7 @@ public flow paged(raw: string, block: Block, minimum: usize,
     var published = false;
     var paired: List<MatchedPage> = [];
     while at < input.length {
-        let local = Writer { base = output.len_bytes(), text = TextBuilder.new(), pieces = [] };
+        let local = Writer { base = output.len_bytes(), text = TextBuilder::new(), pieces = [] };
         let (writer, next) = match paired {
             item :: rest => {
                 paired = rest;
@@ -706,7 +722,7 @@ public flow paged(raw: string, block: Block, minimum: usize,
                 published = true;
                 opening(PagedLine { text = output.build(), pages = spans.reverse().iter().collect(), ends, ink = head.ink });
             }
-            perform std.task.Async.yield();
+            perform std.task.Async::yield();
         }
     }
     return PagedLine { text = output.build(), pages = spans.reverse().iter().collect(), ends, ink = head.ink };
@@ -714,10 +730,10 @@ public flow paged(raw: string, block: Block, minimum: usize,
 
 public flow color(ink: Ink, palette: Palette) -> string {
     return match ink {
-        Ink.Heading => "1;" + palette.accent, Ink.Strong => "1;" + palette.ink,
-        Ink.Emphasis => "3;" + palette.ink, Ink.Link => "4;" + palette.accent,
-        Ink.Code => palette.jade, Ink.Fence => palette.quiet, Ink.Marker => palette.accent,
-        Ink.Quote => "3;" + palette.secondary, Ink.Body => palette.ink,
+        Ink::Heading => "1;" + palette.accent, Ink::Strong => "1;" + palette.ink,
+        Ink::Emphasis => "3;" + palette.ink, Ink::Link => "4;" + palette.accent,
+        Ink::Code => palette.jade, Ink::Fence => palette.quiet, Ink::Marker => palette.accent,
+        Ink::Quote => "3;" + palette.secondary, Ink::Body => palette.ink,
     };
 }
 
@@ -734,7 +750,7 @@ public type Fragment = { text: string, ink: Ink };
 impl SourceRow {
     public flow edge(self, byte: usize, ending: bool) -> usize {
         // Every physical quote row has a display-only gutter.
-        let gutter = if self.ink == Ink.Quote { "│ ".length } else { 0 };
+        let gutter = if self.ink == Ink::Quote { "│ ".length } else { 0 };
         let pos = self.start + byte - std.math.min(byte, gutter);
         if self.visible_size == 0 && ending && byte > 0 { return self.base + self.raw_size; }
         if pos == 0 { return self.base + self.raw_start; }
@@ -751,9 +767,9 @@ impl SourceRow {
     }
 
     public flow fragments(self, text: string) -> Array<Fragment> {
-        if self.ink == Ink.Quote {
+        if self.ink == Ink::Quote {
             let content = slice(text, "│ ".length, text.length);
-            return [Fragment { text = "│ ", ink = Ink.Marker }].extend(self.content_fragments(content));
+            return [Fragment { text = "│ ", ink = Ink::Marker }].extend(self.content_fragments(content));
         }
         return self.content_fragments(text);
     }
@@ -774,8 +790,8 @@ impl SourceRow {
 }
 
 public flow markdown_ansi(source: SourceRow, text: string, colors: Palette) -> string {
-    if source.pieces.is_empty() && source.ink != Ink.Quote { return "\u{1b}[" + "0;" + color(source.ink, colors) + ";49m" + text; }
-    var ansi = TextBuilder.new();
+    if source.pieces.is_empty() && source.ink != Ink::Quote { return "\u{1b}[" + "0;" + color(source.ink, colors) + ";49m" + text; }
+    var ansi = TextBuilder::new();
     for part in source.fragments(text) {
         ansi.append("\u{1b}[" + "0;" + color(part.ink, colors) + ";49m" + part.text);
     }

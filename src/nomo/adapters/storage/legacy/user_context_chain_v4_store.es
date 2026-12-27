@@ -19,7 +19,7 @@ import nomo.domain.sessions.user_context_chain_v4.{
 import nomo.domain.sessions.user_context_chain_v4_context.parent_facts;
 import nomo.domain.sessions.user_context_chain_v4_store.Ticket;
 import nomo.domain.sessions.work.CapturedWork;
-import std.memory.{MemoryEntry, MemoryVersion, MemoryWriteChange, Missing, StorageDurability, WriteCondition, WriteOutcome};
+import std.memory.{MemoryEntry, MemoryRegion, MemoryVersion, MemoryWriteChange, Missing, StorageDurability, StorageError, Store, WriteCondition, WriteOutcome};
 
 flow key(turn: i32) -> string {
     return if turn == 1 {
@@ -51,7 +51,7 @@ flow journal_error(row: RootBoundWorkChain) -> string {
     match journal {
         Some(value) => match base.work {
             Some(work) => {
-                if value.phase != ChainEditPhase.Completed || !same_binding(value.binding, work.binding) {
+                if value.phase != ChainEditPhase::Completed || !same_binding(value.binding, work.binding) {
                     return "v4 work and completed edit journal differ";
                 }
             },
@@ -81,13 +81,13 @@ flow write(row: RootBoundWorkChain, condition: WriteCondition) -> Result<MemoryV
     let intent = UserContextChain.Rows.prepare_put(selected, row, condition);
     let operation = intent.operation_ref();
     let receipt = match intent.commit() {
-        WriteOutcome.Unknown(_) => {
+        WriteOutcome::Unknown(_) => {
             return Err("v4 chain commit unknown; no retry");
         }
-        WriteOutcome.NotCommitted(_, _) => {
+        WriteOutcome::NotCommitted(_, _) => {
             return Err("v4 chain commit refused; no retry");
         }
-        WriteOutcome.Committed(value) => value,
+        WriteOutcome::Committed(value) => value,
     };
     if receipt.operation.key != operation.key || receipt.operation.fingerprint != operation.fingerprint
         || receipt.target.key != selected || receipt.target.region != "nomo-user-context-chain-v4"
@@ -95,14 +95,14 @@ flow write(row: RootBoundWorkChain, condition: WriteCondition) -> Result<MemoryV
         return Err("v4 chain receipt mismatch; no retry");
     }
     let durable = match receipt.durability {
-        StorageDurability.Durable() => true,
+        StorageDurability::Durable() => true,
         _ => false
     };
     if !durable {
         return Err("durable SQLite v4 chain receipt required");
     }
     let version = match receipt.change {
-        MemoryWriteChange.Written(value) => value,
+        MemoryWriteChange::Written(value) => value,
         _ => {
             return Err("v4 chain written-version receipt required");
         }
@@ -139,7 +139,7 @@ public flow read_parent(id: string, workspace: string, path: string, root: RootI
     }
     let row = before.value;
     let base = row.base;
-    if before.key != key(1) || base.turn != 1 || base.phase != ChainPhase.SummaryConfirmed || base.id != id
+    if before.key != key(1) || base.turn != 1 || base.phase != ChainPhase::SummaryConfirmed || base.id != id
         || base.chain != id || base.workspace != workspace || base.path != path || row.root != root {
         return Err("v4 parent or read-root binding mismatch");
     }
@@ -350,7 +350,7 @@ public flow publish_partial(ticket: Ticket, work: CapturedWork) -> Result<Ticket
     if journal != "" {
         return Err(journal);
     }
-    let version = match write(row, WriteCondition.Match(ticket.version)) {
+    let version = match write(row, WriteCondition::Match(ticket.version)) {
         Ok(value) => value,
         Err(error) => {
             return Err(error);
@@ -392,7 +392,7 @@ public flow complete(ticket: Ticket, summary: string) -> Result<bool, string> ![
     if journal != "" {
         return Err(journal);
     }
-    let version = match write(row, WriteCondition.Match(ticket.version)) {
+    let version = match write(row, WriteCondition::Match(ticket.version)) {
         Ok(value) => value,
         Err(error) => {
             return Err(error);

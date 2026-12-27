@@ -1,5 +1,6 @@
 module nomo.application.transfer.ports;
 
+import std.memory.{MemoryConflict, StorageError};
 import nomo.domain.archives.{CopyKind, CopyPhase};
 import nomo.application.resources.{MigrationRoot, ProjectRoot};
 import nomo.domain.archives.{
@@ -20,7 +21,7 @@ import std.io.IOError as io_IOError;
 
 public spec NativeStateSource {
     flow load(self) -> NativeImage ![
-        Fs.read<MigrationRoot>,
+        Fs::read<MigrationRoot>,
         Error<IOError>,
         Error<ReadLimitError>,
         Error<IndexError>
@@ -33,7 +34,7 @@ public spec NativeStateDestination {
 
 public spec ProjectStateSource {
     flow load(self) -> ProjectImage ![
-        Fs.read<MigrationRoot>,
+        Fs::read<MigrationRoot>,
         Error<IOError>,
         Error<ReadLimitError>,
         Error<IndexError>
@@ -129,9 +130,9 @@ public spec CopyRepository {
 
 public spec ArchiveWorkspace {
     flow target(self, path: string) -> WorkspacePath<ProjectRoot> ![];
-    flow read(self, path: string) -> string ![Fs.read<ProjectRoot>, Error<IOError>, Error<ReadLimitError>];
+    flow read(self, path: string) -> string ![Fs::read<ProjectRoot>, Error<IOError>, Error<ReadLimitError>];
     flow replace(self, target: WorkspacePath<ProjectRoot>, text: string) -> bool ![
-        Fs.atomic_replace<ProjectRoot>,
+        Fs::atomic_replace<ProjectRoot>,
         Error<IOError>
     ];
 }
@@ -150,7 +151,7 @@ public spec TransferRenderer {
 
 public spec RelocatedStateSource {
     flow load(self) -> RelocatedImage ![
-        Fs.read<MigrationRoot>,
+        Fs::read<MigrationRoot>,
         Error<IOError>,
         Error<ReadLimitError>,
         Error<IndexError>

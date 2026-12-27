@@ -1,0 +1,18 @@
+{
+  "console": true,
+  "terminal": {
+    "probe": "vt"
+  },
+  "clock": true,
+  "memory_backend": "sqlite",
+  "dirs": {
+    "nomo.application.resources.ProjectRoot": "/project",
+    "nomo.application.resources.LaunchRoot": "/launch"
+  },
+  "writable": [
+    "nomo.application.resources.LaunchRoot"
+  ],
+  "namespace": [
+    "nomo.application.resources.LaunchRoot"
+  ]
+}

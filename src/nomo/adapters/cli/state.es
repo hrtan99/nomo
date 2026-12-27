@@ -22,9 +22,9 @@ import nomo.domain.sessions.state.{
     validate
 };
 import nomo.domain.wire.{ascii_json, encode};
-import std.agent.session.Conversation;
+import std.agent.session.{Conversation, SessionConfig};
 import std.io.println;
-import std.memory.{Missing, WriteCondition};
+import std.memory.{Missing, StorageError, WriteCondition};
 import std.text.from_i32;
 
 // Opt-in entry only. Initialize the fresh project-owned demo store explicitly.
@@ -44,7 +44,7 @@ public flow run_session(args: Array<string>) -> i32 ![
             return 2;
         }
     };
-    if options.verb == SessionVerb.Help {
+    if options.verb == SessionVerb::Help {
         println("Opt-in stub session storage; initialize a fresh project-owned demo store first.");
         println("save --session ID --save SAVE_ID --binding EXPECTED --input TEXT [--steps 1..16] [--budget 1..16]");
         println("show --session ID --save SAVE_ID --binding EXPECTED [--steps 1..16] [--budget 1..16]");
@@ -53,12 +53,12 @@ public flow run_session(args: Array<string>) -> i32 ![
     }
     let requested = Request {
         session_id = options.session_id,
-        mode = SessionMode.Stub,
+        mode = SessionMode::Stub,
         binding = options.binding,
         caps = caps(options.maximum, options.budget)
     };
     var turn_status: i32 = 0;
-    let result = if options.verb == SessionVerb.Show {
+    let result = if options.verb == SessionVerb::Show {
         reload(requested, options.save_id)
     } else {
         let completed = turn(options.input, options.maximum, options.budget, fresh());
@@ -88,7 +88,7 @@ public flow run_session(args: Array<string>) -> i32 ![
     let output = match display(projection) {
         Ok(value) => value,
         Err(error) => {
-            if options.verb == SessionVerb.Save {
+            if options.verb == SessionVerb::Save {
                 println("STORED_DISPLAY_FAILED; do not retry: " + error);
             }
             else {
@@ -98,7 +98,7 @@ public flow run_session(args: Array<string>) -> i32 ![
         }
     };
     // This confirms storage/data validation, not successful work or effect authority.
-    if options.verb == SessionVerb.Save {
+    if options.verb == SessionVerb::Save {
         println("SAVED turn_status=" + from_i32(turn_status) + " " + output);
     }
     else {
@@ -124,7 +124,7 @@ public flow run_continue(options: ContinueOptions) -> i32 ![
         }
     };
     let row = before.value;
-    if row.format != 1 || row.phase != MetadataPhase.Published || row.save_id != input.save_id
+    if row.format != 1 || row.phase != MetadataPhase::Published || row.save_id != input.save_id
         || row.snapshot.session_id != input.session_id
         || row.session_key != session_key(input.session_id, input.save_id) {
         println("REFUSED current checkpoint identity or phase mismatch; no retry");
@@ -146,7 +146,7 @@ public flow run_continue(options: ContinueOptions) -> i32 ![
     };
     let requested = Request {
         session_id = input.session_id,
-        mode = SessionMode.Stub,
+        mode = SessionMode::Stub,
         binding = input.binding,
         caps = caps(input.maximum, input.budget)
     };
@@ -176,17 +176,17 @@ public flow run_continue(options: ContinueOptions) -> i32 ![
         }
     };
     let claim = owner.value;
-    if owner.key != "single-demo" || claim.format != 1 || claim.phase != DemoClaimPhase.Ready
+    if owner.key != "single-demo" || claim.format != 1 || claim.phase != DemoClaimPhase::Ready
         || claim.session_id != input.session_id || claim.save_id != input.save_id
         || claim.binding != input.binding || caps(claim.maximum, claim.budget) != saved.original_caps {
         println("REFUSED predecessor not associated with ready demo claim");
         return 3;
     }
     let consumed = claim {
-        phase = DemoClaimPhase.ContinueClaimed
+        phase = DemoClaimPhase::ContinueClaimed
     };
     // A one-shot fence blocks restart even if the following metadata CAS never commits.
-    let fenced = match write_claim(consumed, WriteCondition.Match(owner.version)) {
+    let fenced = match write_claim(consumed, WriteCondition::Match(owner.version)) {
         Ok(value) => value,
         Err(error) => {
             println("REFUSED continuation fence: " + error);
@@ -206,7 +206,7 @@ public flow run_continue(options: ContinueOptions) -> i32 ![
             return 3;
         }
     };
-    let history = Conversation.load(SessionConfig.continue_or_new(admission.session_key));
+    let history = Conversation::load(SessionConfig::continue_or_new(admission.session_key));
     let terminal = match history.cursor {
         None() => true,
         _ => false
@@ -287,7 +287,7 @@ flow initialize(options: Options) -> Result<bool, string> ![Memory, Error<Storag
         }
         None() => (),
     }
-    let version = match write_claim(claim(options, DemoClaimPhase.Claimed), Missing) {
+    let version = match write_claim(claim(options, DemoClaimPhase::Claimed), Missing) {
         Ok(value) => value,
         Err(error) => {
             return Err(error);
@@ -295,8 +295,8 @@ flow initialize(options: Options) -> Result<bool, string> ![Memory, Error<Storag
     };
     // The only initialization Resolve. A lost acknowledgement leaves the claim
     // fail-closed; no caller can repeat this step through this entry.
-    let history = Conversation.load(
-        SessionConfig.continue_or_new(session_key(options.session_id, options.save_id))
+    let history = Conversation::load(
+        SessionConfig::continue_or_new(session_key(options.session_id, options.save_id))
     );
     let terminal = match history.cursor {
         None() => true,
@@ -309,7 +309,7 @@ flow initialize(options: Options) -> Result<bool, string> ![Memory, Error<Storag
     if history.messages.len() != 0 || !terminal || !no_summary {
         return Err("demo namespace is not empty");
     }
-    let ready = match write_claim(claim(options, DemoClaimPhase.Ready), WriteCondition.Match(version)) {
+    let ready = match write_claim(claim(options, DemoClaimPhase::Ready), WriteCondition::Match(version)) {
         Ok(value) => value,
         Err(error) => {
             return Err(error);
@@ -330,10 +330,10 @@ flow owned(options: Options) -> Result<DemoSessionClaim, string> {
     };
     let owner = entry.value;
     if entry.key != "single-demo" || owner.format != 1 || (
-        owner.phase != DemoClaimPhase.Ready
+        owner.phase != DemoClaimPhase::Ready
             && !(
-            options.verb == SessionVerb.Show
-                && owner.phase == DemoClaimPhase.ContinueClaimed
+            options.verb == SessionVerb::Show
+                && owner.phase == DemoClaimPhase::ContinueClaimed
         )
     ) {
         return Err("demo initialization is incomplete; no retry or repair");
@@ -354,16 +354,16 @@ flow ready(options: Options) -> Result<bool, string> {
             return Err(error);
         }
     };
-    if options.verb == SessionVerb.Save && owner.save_id != options.save_id {
+    if options.verb == SessionVerb::Save && owner.save_id != options.save_id {
         return Err("demo identity or binding mismatch");
     }
-    if options.verb == SessionVerb.Save && (
+    if options.verb == SessionVerb::Save && (
         owner.maximum != options.maximum
             || owner.budget != options.budget
     ) {
         return Err("demo save caps differ from initialization");
     }
-    if options.verb == SessionVerb.Save {
+    if options.verb == SessionVerb::Save {
         match read(options.session_id) {
             Some(_) => {
                 return Err("session metadata already exists");
@@ -377,17 +377,17 @@ flow ready(options: Options) -> Result<bool, string> {
                 return Err("session metadata missing");
             }
         };
-        if row.format != 1 || row.phase != MetadataPhase.Published || row.save_id != options.save_id
+        if row.format != 1 || row.phase != MetadataPhase::Published || row.save_id != options.save_id
             || row.snapshot.session_id != owner.session_id || row.snapshot.binding != owner.binding
-            || row.snapshot.mode != SessionMode.Stub
+            || row.snapshot.mode != SessionMode::Stub
             || row.snapshot.original_caps != caps(owner.maximum, owner.budget)
             || (row.snapshot.generation != 0 && row.snapshot.generation != 1)
             || (
             row.snapshot.generation == 0
-                && (row.save_id != owner.save_id || owner.phase != DemoClaimPhase.Ready)
+                && (row.save_id != owner.save_id || owner.phase != DemoClaimPhase::Ready)
         ) || (
             row.snapshot.generation == 1
-                && (row.save_id == owner.save_id || owner.phase != DemoClaimPhase.ContinueClaimed)
+                && (row.save_id == owner.save_id || owner.phase != DemoClaimPhase::ContinueClaimed)
         ) {
             return Err("current checkpoint is not associated with demo claim; no historical show");
         }
@@ -462,7 +462,7 @@ public flow demo(args: Array<string>) -> i32 ![
             return 2;
         }
     };
-    if options.verb == SessionVerb.Help {
+    if options.verb == SessionVerb::Help {
         println("Dedicated fresh Docker demo only; exclusive directory creation and one writer are required.");
         println("init|show --session ID --save SAVE_ID --binding EXPECTED [--steps 1..16] [--budget 1..16]");
         println("save --session ID --save SAVE_ID --binding EXPECTED --input TEXT [--steps 1..16] [--budget 1..16]");
@@ -490,12 +490,12 @@ public flow demo(args: Array<string>) -> i32 ![
 }
 
 public flow display(projection: Projection) -> Result<string, string> {
-    var lifecycle = SessionLifecycle.Active;
-    if projection.disposition == ValidationDisposition.RecoveryRequired {
-        lifecycle = SessionLifecycle.RecoveryRequired;
+    var lifecycle = SessionLifecycle::Active;
+    if projection.disposition == ValidationDisposition::RecoveryRequired {
+        lifecycle = SessionLifecycle::RecoveryRequired;
     }
     else if projection.history.stopped {
-        lifecycle = SessionLifecycle.Stopped;
+        lifecycle = SessionLifecycle::Stopped;
     }
     let saved = SessionSnapshot {
         format = 1,

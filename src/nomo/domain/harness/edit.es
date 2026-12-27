@@ -19,17 +19,17 @@ public enum EditStage {
 impl EditStage {
     public flow wire(self) -> string ![] {
         return match self {
-            EditStage.Plan => "plan",
-            EditStage.Child => "child",
-            EditStage.Aggregate => "aggregate"
+            EditStage::Plan => "plan",
+            EditStage::Child => "child",
+            EditStage::Aggregate => "aggregate"
         };
     }
 
     public flow parse(raw: string) -> EditStage ![] {
         return match raw {
-            "plan" => EditStage.Plan,
-            "child" => EditStage.Child,
-            "aggregate" => EditStage.Aggregate,
+            "plan" => EditStage::Plan,
+            "child" => EditStage::Child,
+            "aggregate" => EditStage::Aggregate,
             _ => abort("invalid EditStage spelling: " + raw)
         };
     }
@@ -57,7 +57,7 @@ public flow context(phase: EditStage, selector: Selector, request: string, task:
 public flow completed_context(request: string, task: string, before: string, outcome: Confirmed) -> Context {
     let selected = outcome.binding;
     return Context {
-        phase = EditStage.Aggregate,
+        phase = EditStage::Aggregate,
         request,
         task,
         id = selected.id,
@@ -77,7 +77,7 @@ public flow completed_context(request: string, task: string, before: string, out
 // Shared serialization bound for historical model inputs.
 public flow history_bound(converted: Option<Message<JsonValue>>, maximum: usize, kind: string) -> unit {
     let data = match converted {
-        Some(item) => item.body,
+        Some(item) => item.content,
         None() => abort("history " + kind + " context conversion refused"),
     };
     let raw = match stringify(data) {
@@ -188,17 +188,11 @@ flow error_mode(state: EditLedger, wide: bool, large: bool) -> string {
     return "";
 }
 
-public flow ledger_error(state: EditLedger) -> string {
-    return error_mode(state, false, false);
-}
+public flow ledger_error(state: EditLedger) -> string = error_mode(state, false, false);
 
-public flow wide_error(state: EditLedger) -> string {
-    return error_mode(state, true, false);
-}
+public flow wide_error(state: EditLedger) -> string = error_mode(state, true, false);
 
-public flow large_error(state: EditLedger) -> string {
-    return error_mode(state, true, true);
-}
+public flow large_error(state: EditLedger) -> string = error_mode(state, true, true);
 
 public flow bump_mode(state: EditLedger, call: bool, wide: bool, large: bool) -> Result<EditLedger, string> {
     let invalid = error_mode(state, wide, large);
@@ -331,7 +325,7 @@ flow decoded(raw: string, maximum: usize, expected: usize, diagnostic: bool) -> 
     }
     let fields = match decode_fields(raw) {
         Ok(value) => value,
-        Err(FieldError.Json) => {
+        Err(FieldError::Json) => {
             return Err(
                 if diagnostic {
                     response_error(raw, phase, "json", maximum)
@@ -340,7 +334,7 @@ flow decoded(raw: string, maximum: usize, expected: usize, diagnostic: bool) -> 
                 }
             );
         }
-        Err(FieldError.Shape) => {
+        Err(FieldError::Shape) => {
             return Err(
                 if diagnostic {
                     response_error(raw, phase, "shape", maximum)
@@ -442,9 +436,7 @@ flow edit(raw: string, diagnostic: bool, empty: bool) -> Result<EditText, string
     });
 }
 
-public flow decode_plan(raw: string) -> Result<string, string> {
-    return plan(raw, false);
-}
+public flow decode_plan(raw: string) -> Result<string, string> = plan(raw, false);
 
 public type EditProposal = {
     diagnostic: bool,
@@ -452,9 +444,7 @@ public type EditProposal = {
 };
 
 impl EditProposal {
-    public flow decode(self, raw: string) -> Result<EditText, string> {
-        return edit(raw, self.diagnostic, self.empty);
-    }
+    public flow decode(self, raw: string) -> Result<EditText, string> = edit(raw, self.diagnostic, self.empty);
 }
 
 public flow decode_edit(raw: string) -> Result<EditText, string> {
@@ -473,9 +463,7 @@ public flow decode_empty_edit(raw: string) -> Result<EditText, string> {
     return decoder.decode(raw);
 }
 
-public flow decode_work_plan(raw: string) -> Result<string, string> {
-    return plan(raw, true);
-}
+public flow decode_work_plan(raw: string) -> Result<string, string> = plan(raw, true);
 
 public flow decode_work_edit(raw: string) -> Result<EditText, string> {
     let decoder = EditProposal {
@@ -504,7 +492,7 @@ public flow context_error(context: Context) -> string {
     if request != "" {
         return request;
     }
-    if context.task != "" || context.phase != EditStage.Plan {
+    if context.task != "" || context.phase != EditStage::Plan {
         let task = text_error(context.task, "delegated task");
         if task != "" {
             return task;
@@ -523,7 +511,7 @@ public flow context_error(context: Context) -> string {
     if before != context.before_bytes {
         return "edit original byte count mismatch";
     }
-    if context.phase != EditStage.Aggregate {
+    if context.phase != EditStage::Aggregate {
         if context.completed || context.after != "" || context.after_bytes != 0
             || context.request_digest != "" || context.before_digest != "" || context.after_digest != "" {
             return "uncompleted edit context carries outcome";
@@ -594,6 +582,6 @@ public type EditLedger = {
 
 impl Context {
     public flow wire(self) -> JsonValue ![] {
-        return json_fields(json_value(self), [("phase", JsonValue.String(self.phase.wire()))]);
+        return json_fields(json_value(self), [("phase", JsonValue::String(self.phase.wire()))]);
     }
 }

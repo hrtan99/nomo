@@ -1,5 +1,6 @@
 module nomo.application.execution.attempts;
 
+import std.memory.{MemoryConflict, StorageError};
 import nomo.domain.attempts.{AttemptKind, AttemptPhase};
 import nomo.application.conversation.ports.{ConversationReader, ConversationWriter, ResultPublication};
 import nomo.application.execution.ports.AttemptRepository;
@@ -29,11 +30,11 @@ public flow begin<R ~ AttemptRepository>(
     through: i64
 ) -> ExecutionAttempt
 ![Memory, Error<StorageError>, Error<MemoryConflict>, Error<BudgetExceeded>] {
-    if kind == AttemptKind.Coding || kind == AttemptKind.Summary {
+    if kind == AttemptKind::Coding || kind == AttemptKind::Summary {
         turn_available(repository, session);
     }
     let id = repository.allocate(session, false);
-    return repository.create(id, session, kind, label, AttemptPhase.Prepared, input_event, through);
+    return repository.create(id, session, kind, label, AttemptPhase::Prepared, input_event, through);
 }
 
 public flow dispatching<R ~ AttemptRepository>(repository: R, id: string) -> unit ![
@@ -42,7 +43,7 @@ public flow dispatching<R ~ AttemptRepository>(repository: R, id: string) -> uni
     Error<MemoryConflict>
 ] {
     let value = repository.load(id);
-    repository.update(id, next_phase(value, Transition.Dispatch, false), -1, -1);
+    repository.update(id, next_phase(value, Transition::Dispatch, false), -1, -1);
 }
 
 public flow returned<R ~ AttemptRepository, P ~ ResultPublication>(
@@ -56,7 +57,7 @@ public flow returned<R ~ AttemptRepository, P ~ ResultPublication>(
 ) -> i64
 ![Memory, Error<StorageError>, Error<MemoryConflict>, Error<BudgetExceeded>] {
     let value = repository.load(id);
-    let phase = next_phase(value, Transition.Return, false);
+    let phase = next_phase(value, Transition::Return, false);
     let index = publication.prepare_result(value.session, role, name, call);
     repository.update(id, phase, index, -1);
     publication.publish_result(value.session, index, text);
@@ -71,17 +72,17 @@ public flow complete_attempt<R ~ AttemptRepository, P ~ ResultPublication, C ~ C
 ) -> unit
 ![Memory, Error<StorageError>, Error<MemoryConflict>, Error<BudgetExceeded>] {
     let value = repository.load(id);
-    if value.phase == AttemptPhase.Completed {
+    if value.phase == AttemptPhase::Completed {
         return;
     }
     let role = if value.result_event >= 0 {
         publication.completed_role(value.session, value.result_event)
     } else { None() };
-    let phase = next_phase(value, Transition.Complete, role != None());
-    if value.kind == AttemptKind.Summary && role == Some("summary") {
+    let phase = next_phase(value, Transition::Complete, role != None());
+    if value.kind == AttemptKind::Summary && role == Some("summary") {
         publication.select_summary(value.session, value.result_event, value.through);
     }
-    if value.kind == AttemptKind.Command {
+    if value.kind == AttemptKind::Command {
         let binding = value.session + ":" + from_i64(value.input_event) + " command";
         if history.load(value.session).pending == binding {
             publication.finish_command(value.session, value.input_event);
@@ -91,7 +92,7 @@ public flow complete_attempt<R ~ AttemptRepository, P ~ ResultPublication, C ~ C
 }
 
 public flow report_phase<P ~ ResultPublication>(publication: P, value: ExecutionAttempt) -> string {
-    if value.phase == AttemptPhase.Completed && value.result_event >= 0 && publication.completed_role(value.session, value.result_event) == Some("error") {
+    if value.phase == AttemptPhase::Completed && value.result_event >= 0 && publication.completed_role(value.session, value.result_event) == Some("error") {
         return "failed";
     }
     return value.phase.wire();
@@ -122,7 +123,7 @@ public flow resolve<
         + ". Outcome remains unknown; no execution, success, process termination or replay is inferred. Inspection/decision: "
         + note;
     let binding = session + ":" + from_i64(value.input_event) + " command";
-    let recovery_event = if value.kind == AttemptKind.Command && history.load(session).pending == binding {
+    let recovery_event = if value.kind == AttemptKind::Command && history.load(session).pending == binding {
         publication.acknowledge(session, value.input_event, statement)
     }
     else {
@@ -130,7 +131,7 @@ public flow resolve<
     };
     return repository.update(
         id,
-        next_phase(value, Transition.CloseUnknown, false),
+        next_phase(value, Transition::CloseUnknown, false),
         value.result_event,
         recovery_event
     );

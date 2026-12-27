@@ -1,5 +1,7 @@
 module nomo.adapters.codec;
 
+import nomo.domain.permissions.Rules;
+
 import nomo.domain.archives.wire_export_outcome;
 import nomo.domain.archives.wire_metadata;
 import nomo.domain.conversation.wire_model_turn;
@@ -22,18 +24,19 @@ import std.json.{JsonValue, parse};
 public type JsonConfigurationCodec = {};
 
 impl JsonConfigurationCodec ~ EntriesCodec {
-    flow fingerprint(self, raw: string) -> bytes ![] {
-        return configuration_fingerprint(raw);
-    }
+    flow fingerprint(self, raw: string) -> bytes ![] = configuration_fingerprint(raw);
 
-    flow decode_json(self, text: string) -> Settings ![] {
-        return configuration_decode(text);
-    }
+    flow decode_json(self, text: string) -> Settings ![] = configuration_decode(text);
 
-    flow observation(self, text: string) -> ConfigurationOutput ![] {
-        return observation(text);
-    }
+    flow observation(self, text: string) -> ConfigurationOutput ![] = observation(text);
 }
+
+// ABC commits an entire agent in one write (1 MiB). Reserve 256 bytes for
+// record, option, array and string headers outside the individual messages.
+public let ConversationCacheBytes: usize = 1048320;
+// Four length-prefixed strings, up to seven padding bytes each, and one
+// array directory entry. Callers account for the UTF-8 payload separately.
+public let CachedMessageOverhead: usize = 68;
 
 type EncodedHistory = { session: string, messages: Array<ChatMessage>, entries: string };
 public agent RollingContext = { private previous: Option<EncodedHistory> };
@@ -57,7 +60,11 @@ impl RollingContext {
             Some(old) => if suffix == "" { old.entries } else { old.entries + "," + suffix },
             None() => suffix,
         };
-        if !additions.is_empty() && entries.length <= 4194304 {
+        // JSON contains at least the original UTF-8 payload. Account for
+        // both copies without traversing history again. A cache miss must
+        // never change or shorten the context sent to the model.
+        let bytes = session.length + 2 * entries.length + messages.len() * CachedMessageOverhead;
+        if !additions.is_empty() && bytes <= ConversationCacheBytes {
             self.previous = Some(EncodedHistory { session, messages, entries });
         }
         return "[" + entries + "]";
@@ -70,15 +77,15 @@ impl RollingContext ~ ContextProjection {
         let history = self.encoded_history(input.session, input.history);
         // Keep std.json's field order and escaping. Only the unchanged history has a reusable encoding.
         let envelope = match wire_model_turn(input { history = [] }) {
-            JsonValue.Object(fields) => fields,
+            JsonValue::Object(fields) => fields,
             _ => abort("model context must be an object"),
         };
-        var ordered: std.collections.OrderedMap<string, JsonValue> = std.collections.OrderedMap.new();
+        var ordered: std.collections.OrderedMap<string, JsonValue> = std.collections.OrderedMap::new();
         for (name, value) in envelope { ordered = ordered.insert(name, value); }
         var fields: Array<string> = [];
         for (name, value) in ordered.iter() {
             let body = if name == "history" { history } else { json_text(value) };
-            fields = fields.push(json_text(JsonValue.String(name)) + ":" + body);
+            fields = fields.push(json_text(JsonValue::String(name)) + ":" + body);
         }
         return "{" + std.text.join(fields, ",") + "}";
     }
@@ -123,10 +130,10 @@ public flow archive_decode(raw: string) -> Imported {
         Ok(value) => value,
         Err(_) => abort("conversation archive must be JSON"),
     };
-    let native: Option<Message<PortableArchive>> = Message.new(parsed).cast<PortableArchive>();
+    let native: Option<Message<PortableArchive>> = Message::new(parsed).cast<PortableArchive>();
     match native {
         Some(converted) => {
-            let source = converted.body;
+            let source = converted.content;
             if source.format != "nomo-native-conversation-1" {
                 abort("unsupported native conversation format");
             }
@@ -142,9 +149,9 @@ public flow archive_decode(raw: string) -> Imported {
         }
         None() => (),
     }
-    let legacy: Option<Message<LegacyArchive>> = Message.new(parsed).cast<LegacyArchive>();
+    let legacy: Option<Message<LegacyArchive>> = Message::new(parsed).cast<LegacyArchive>();
     let source = match legacy {
-        Some(value) => value.body,
+        Some(value) => value.content,
         None() => abort("unsupported conversation archive shape"),
     };
     if source.format != "nomo-conversation-1" {
@@ -166,28 +173,22 @@ public flow archive_decode(raw: string) -> Imported {
     };
 }
 
-public flow archive_fingerprint(raw: string) -> bytes {
-    return sha256(utf8_encode(raw));
-}
+public flow archive_fingerprint(raw: string) -> bytes = sha256(utf8_encode(raw));
 
 public type JsonArchiveEncoding = {};
 
 impl JsonArchiveEncoding ~ ArchiveEncoding {
     flow encode(self, document: ArchiveDocument) -> string ![] {
         return match document {
-            ArchiveDocument.Metadata(value) => json(wire_metadata(value)),
-            ArchiveDocument.Conversation(value) => json(value),
-            ArchiveDocument.Outcome(value) => json(wire_export_outcome(value))
+            ArchiveDocument::Metadata(value) => json(wire_metadata(value)),
+            ArchiveDocument::Conversation(value) => json(value),
+            ArchiveDocument::Outcome(value) => json(wire_export_outcome(value))
         };
     }
 
-    flow decode(self, raw: string) -> Imported ![] {
-        return archive_decode(raw);
-    }
+    flow decode(self, raw: string) -> Imported ![] = archive_decode(raw);
 
-    flow fingerprint(self, raw: string) -> bytes ![] {
-        return archive_fingerprint(raw);
-    }
+    flow fingerprint(self, raw: string) -> bytes ![] = archive_fingerprint(raw);
 }
 
 type Entry = {
@@ -196,9 +197,9 @@ type Entry = {
 };
 
 flow cast<T>(value: JsonValue, label: string) -> T {
-    let result: Option<Message<T>> = Message.new(value).cast<T>();
+    let result: Option<Message<T>> = Message::new(value).cast<T>();
     return match result {
-        Some(value) => value.body,
+        Some(value) => value.content,
         None() => abort("project configuration has an invalid field type: " + label),
     };
 }
@@ -220,7 +221,13 @@ public flow configuration_decode(text: string) -> Settings {
         None() => root,
     };
     let base = defaults();
+    let permissions: Array<Entry> = field(root, "permissions", []);
     let settings = Settings {
+        permissions = Rules {
+            automatic = field(permissions, "allow", base.permissions.automatic),
+            ask = field(permissions, "ask", base.permissions.ask),
+            deny = field(permissions, "deny", base.permissions.deny)
+        },
         context_window = field(values, "context_window", base.context_window),
         max_output_tokens = field(values, "max_output_tokens", base.max_output_tokens),
         compact_ratio = field(values, "compact_ratio", base.compact_ratio),
@@ -233,9 +240,7 @@ public flow configuration_decode(text: string) -> Settings {
     return validate(settings);
 }
 
-public flow configuration_fingerprint(text: string) -> bytes {
-    return sha256(utf8_encode(text));
-}
+public flow configuration_fingerprint(text: string) -> bytes = sha256(utf8_encode(text));
 
 public flow observation(text: string) -> ConfigurationOutput {
     return match parse(text) {
@@ -286,7 +291,7 @@ impl SuccessorCodec ~ RecordCodec<Successor> {
 
 // Preserve the concrete input and all evidence; only verify its encoded bound.
 public flow bounded_history<T>(value: T, kind: string) -> T {
-    let converted: Option<Message<JsonValue>> = Message.new(value).cast<JsonValue>();
+    let converted: Option<Message<JsonValue>> = Message::new(value).cast<JsonValue>();
     history_bound(converted, 33554432, kind);
     return value;
 }

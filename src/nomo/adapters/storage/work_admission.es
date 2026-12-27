@@ -37,7 +37,7 @@ import nomo.domain.sessions.work.{
     running_record_mode,
     work_data_error
 };
-import std.memory.{MemoryEntry, MemoryVersion, Missing, WriteCondition};
+import std.memory.{MemoryEntry, MemoryRegion, MemoryVersion, Missing, StorageError, Store, WriteCondition};
 
 public flow continuous_work_load(binding: string) -> Result<Option<Stored>, string> {
     let row = ContinuousBooks.Rows.get_entry("latest");
@@ -65,7 +65,7 @@ flow continuous_work_write(book: ContinuousWorkHistory, previous: Option<Stored>
     Error<IndexError>
 ] {
     let condition: WriteCondition = match previous {
-        Some(item) => WriteCondition.Match(item.version),
+        Some(item) => WriteCondition::Match(item.version),
         None() => Missing
     };
     let target = Target {
@@ -127,13 +127,13 @@ public flow continuous_work_admit(
         Some(item) => {
             let last = item.value.current;
             if last.result.phase.is_abandoned() {
-                if last.check.phase != CheckState.NotRequested && last.check.phase != CheckState.Planned {
+                if last.check.phase != CheckState::NotRequested && last.check.phase != CheckState::Planned {
                     return Err("abandoned check unresolved");
                 }
             }
             else if !last.result.phase.is_complete() || (
-                last.check.phase != CheckState.NotRequested
-                    && !last.check.phase.is_complete() && last.check.phase != CheckState.Abandoned
+                last.check.phase != CheckState::NotRequested
+                    && !last.check.phase.is_complete() && last.check.phase != CheckState::Abandoned
             ) {
                 return Err("previous work or check is unfinished");
             }
@@ -171,15 +171,15 @@ public flow continuous_work_admit(
             id,
             request = clean
         },
-        edit = ContinuousEditState.NotStarted,
+        edit = ContinuousEditState::NotStarted,
         result = WorkSummary {
-            phase = SummaryState.Running(if high_input {
-                WorkProfile.HighInputV2
+            phase = SummaryState::Running(if high_input {
+                WorkProfile::HighInputV2
             } else {
                 if wide {
-                    WorkProfile.WideV5
+                    WorkProfile::WideV5
                 } else {
-                    WorkProfile.V2
+                    WorkProfile::V2
                 }
             }),
             summary = "",
@@ -189,9 +189,9 @@ public flow continuous_work_admit(
         },
         check = ContinuousCheckAttempt {
             phase = if digest == "" {
-                CheckState.NotRequested
+                CheckState::NotRequested
             } else {
-                CheckState.Planned
+                CheckState::Planned
             },
             digest,
             stdout = "",
@@ -213,12 +213,12 @@ public flow edit_intent(ticket: Stored, binding: Binding) -> Result<Stored, stri
     Error<IndexError>
 ] {
     let item = ticket.value.current;
-    if !item.result.phase.is_running() || item.edit != ContinuousEditState.NotStarted
+    if !item.result.phase.is_running() || item.edit != ContinuousEditState::NotStarted
         || binding.id != item.core.id {
         return Err("work edit changed");
     }
     return put(ticket, item {
-        edit = ContinuousEditState.Intent(binding)
+        edit = ContinuousEditState::Intent(binding)
     });
 }
 
@@ -235,7 +235,7 @@ public flow edit_complete(ticket: Stored) -> Result<Stored, string> ![
         ticket,
         item {
             edit = match item.edit {
-                ContinuousEditState.Intent(binding) => ContinuousEditState.Completed(binding),
+                ContinuousEditState::Intent(binding) => ContinuousEditState::Completed(binding),
                 _ => {
                     return Err("work edit intent missing");
                 }
@@ -258,19 +258,19 @@ public flow continuous_work_finish(
     }
     if ledger_error(spent) != "" || spent.read.calls + spent.edit.calls != 7 || spent.read.tokens
         + spent.edit.tokens != (
-        if item.result.phase.profile() == WorkProfile.WideV5
-            || item.result.phase.profile() == WorkProfile.WideV4 {
+        if item.result.phase.profile() == WorkProfile::WideV5
+            || item.result.phase.profile() == WorkProfile::WideV4 {
             286720
         } else {
-            if item.result.phase.profile() == WorkProfile.HighInputV2 {
+            if item.result.phase.profile() == WorkProfile::HighInputV2 {
                 917504
             } else {
-                if item.result.phase.profile() == WorkProfile.WideV3
-                    || item.result.phase.profile() == WorkProfile.HighInputV1 {
+                if item.result.phase.profile() == WorkProfile::WideV3
+                    || item.result.phase.profile() == WorkProfile::HighInputV1 {
                     188416
                 } else {
-                    if item.result.phase.profile() == WorkProfile.Wide
-                        || item.result.phase.profile() == WorkProfile.WideV2 {
+                    if item.result.phase.profile() == WorkProfile::Wide
+                        || item.result.phase.profile() == WorkProfile::WideV2 {
                         61440
                     } else {
                         51200
@@ -284,31 +284,31 @@ public flow continuous_work_finish(
     // High-input sources store their 6M configured run ceiling durably;
     // native_budget remains the compatible stage-shape counter, not usage.
     if (
-        item.result.phase.profile() == WorkProfile.WideV5 || item.result.phase.profile() == WorkProfile.WideV4
-            || item.result.phase.profile() == WorkProfile.WideV3
-            || item.result.phase.profile() == WorkProfile.WideV2
-            || item.result.phase.profile() == WorkProfile.V2
-            || item.result.phase.profile() == WorkProfile.HighInputV1
-            || item.result.phase.profile() == WorkProfile.HighInputV2
+        item.result.phase.profile() == WorkProfile::WideV5 || item.result.phase.profile() == WorkProfile::WideV4
+            || item.result.phase.profile() == WorkProfile::WideV3
+            || item.result.phase.profile() == WorkProfile::WideV2
+            || item.result.phase.profile() == WorkProfile::V2
+            || item.result.phase.profile() == WorkProfile::HighInputV1
+            || item.result.phase.profile() == WorkProfile::HighInputV2
     )
-        && (native_budget(spent) != (if item.result.phase.profile() == WorkProfile.HighInputV2 {
+        && (native_budget(spent) != (if item.result.phase.profile() == WorkProfile::HighInputV2 {
         7340032
     } else {
-        if item.result.phase.profile() == WorkProfile.WideV5
-            || item.result.phase.profile() == WorkProfile.WideV4 {
+        if item.result.phase.profile() == WorkProfile::WideV5
+            || item.result.phase.profile() == WorkProfile::WideV4 {
             2811008
         } else {
-            if item.result.phase.profile() == WorkProfile.WideV3
-                || item.result.phase.profile() == WorkProfile.HighInputV1 {
+            if item.result.phase.profile() == WorkProfile::WideV3
+                || item.result.phase.profile() == WorkProfile::HighInputV1 {
                 2073152
             } else {
                 1335296
             }
         }
     }) || !(
-        if item.result.phase.profile() == WorkProfile.WideV5
-            || item.result.phase.profile() == WorkProfile.HighInputV1
-            || item.result.phase.profile() == WorkProfile.HighInputV2 {
+        if item.result.phase.profile() == WorkProfile::WideV5
+            || item.result.phase.profile() == WorkProfile::HighInputV1
+            || item.result.phase.profile() == WorkProfile::HighInputV2 {
             compatible_scan_i32(spent.read.scan)
         } else {
             spent.read.scan == 65540
@@ -329,7 +329,7 @@ public flow continuous_work_finish(
         }
     };
     let result = WorkSummary {
-        phase = SummaryState.Complete(SummaryProvenance.generated(item.result.phase.profile(), source)),
+        phase = SummaryState::Complete(SummaryProvenance::generated(item.result.phase.profile(), source)),
         summary = cleaned,
         calls = spent.read.calls + spent.edit.calls,
         generation = spent.read.tokens + spent.edit.tokens,
@@ -352,12 +352,12 @@ public flow start_check(binding: string, id: string, digest: string) -> Result<S
         }
     };
     let item = row.value.current;
-    if item.core.id != id || !item.result.phase.is_complete() || item.check.phase != CheckState.Planned
+    if item.core.id != id || !item.result.phase.is_complete() || item.check.phase != CheckState::Planned
         || item.check.digest != digest {
         return Err("planned check missing");
     }
     let check = ContinuousCheckAttempt {
-        phase = CheckState.Running,
+        phase = CheckState::Running,
         digest,
         stdout = "",
         stderr = "",
@@ -387,7 +387,7 @@ public flow finish_check(
         }
     };
     let item = row.value.current;
-    if item.core.id != id || item.check.phase != CheckState.Running || item.check.digest != digest {
+    if item.core.id != id || item.check.phase != CheckState::Running || item.check.digest != digest {
         return Err("running check missing");
     }
     let out = match encode_prefix(stdout, out_truncated, policy) {
@@ -403,7 +403,7 @@ public flow finish_check(
         }
     };
     let check = ContinuousCheckAttempt {
-        phase = CheckState.Complete(outcome),
+        phase = CheckState::Complete(outcome),
         digest,
         stdout = out.value,
         stderr = err.value,
@@ -428,13 +428,13 @@ public flow continuous_work_abandon(binding: string, id: string) -> Result<bool,
     };
     let item = row.value.current;
     if item.core.id != id || !item.result.phase.is_running() || (
-        item.check.phase != CheckState.NotRequested
-            && item.check.phase != CheckState.Planned
+        item.check.phase != CheckState::NotRequested
+            && item.check.phase != CheckState::Planned
     ) {
         return Err("interrupted work identity or phase differs");
     }
     let result = item.result {
-        phase = SummaryState.Abandoned(item.result.phase.profile())
+        phase = SummaryState::Abandoned(item.result.phase.profile())
     };
     return match put(row, item {
         result
@@ -456,11 +456,11 @@ public flow abandon_check(binding: string, id: string) -> Result<bool, string> !
         }
     };
     let item = row.value.current;
-    if item.core.id != id || !item.result.phase.is_complete() || item.check.phase != CheckState.Running {
+    if item.core.id != id || !item.result.phase.is_complete() || item.check.phase != CheckState::Running {
         return Err("interrupted check identity or phase differs");
     }
     let check = item.check {
-        phase = CheckState.Abandoned
+        phase = CheckState::Abandoned
     };
     return match put(row, item {
         check
@@ -493,15 +493,11 @@ impl NativeHistoryWork ~ CasRows<WorkAttempt> {
         return Ok(HistoryWorkRuns.Rows.get_entry("work"));
     }
 
-    flow same(self, left: WorkAttempt, right: WorkAttempt) -> bool ![] {
-        return left == right;
-    }
+    flow same(self, left: WorkAttempt, right: WorkAttempt) -> bool ![] = left == right;
 }
 
 impl NativeHistoryWork ~ PriorChatReader {
-    flow load(self) -> Result<Option<Entry>, string> {
-        return chat_history_load();
-    }
+    flow load(self) -> Result<Option<Entry>, string> = chat_history_load();
 }
 
 public flow historical_work_admit(
@@ -584,7 +580,7 @@ flow recoverable_work_store_write(
         return Err(error);
     }
     let condition: WriteCondition = match expected {
-        Some(item) => WriteCondition.Match(item.version),
+        Some(item) => WriteCondition::Match(item.version),
         None() => Missing
     };
     let target = Target {
@@ -686,7 +682,7 @@ flow claimed(ticket: Ticket, policy: Policy, binding: string) -> Result<
     Error<BudgetExceeded>
 ] {
     if ticket.frame.work.history_version != ticket.chat.version.opaque
-        || ticket.frame.work.phase != WorkPhase.Running {
+        || ticket.frame.work.phase != WorkPhase::Running {
         return Err("recoverable work chat binding changed; no retry");
     }
     let current_chat = match matches_version(ticket.chat.version) {
@@ -900,9 +896,9 @@ impl ContinuousPersistence ~ WorkPersistence<Stored, Stored> {
             edited,
             summary.answer,
             if summary.model_generated {
-                SummarySource.Model
+                SummarySource::Model
             } else {
-                SummarySource.System
+                SummarySource::System
             },
             summary.state,
             records,

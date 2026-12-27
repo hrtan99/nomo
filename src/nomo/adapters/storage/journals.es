@@ -5,7 +5,7 @@ import nomo.application.editing.ports.ChangeJournalStore;
 import nomo.application.execution.ports.AttemptRepository;
 import nomo.domain.attempts.{ExecutionAttempt, unresolved as attempts_unresolved};
 import nomo.domain.changes.{FileJournal, FileStep};
-import std.memory.MemoryCursor;
+import std.memory.{MemoryConflict, MemoryCursor, MemoryRegion, StorageError, Store};
 import std.text.from_i64;
 
 alias Schema = MemoryRegion<{
@@ -26,20 +26,20 @@ impl NativeAttempts {
     }
 
     flow track(self, value: ExecutionAttempt) -> unit {
-        if self.host != "" && value.kind == AttemptKind.Command {
+        if self.host != "" && value.kind == AttemptKind::Command {
             match self.control {
                 Some(turn) => {
-                    if value.phase == AttemptPhase.Dispatching { turn.peers().add(value.id); }
-                    else if value.phase == AttemptPhase.Completed { turn.peers().remove(value.id); }
+                    if value.phase == AttemptPhase::Dispatching { turn.peers().add(value.id); }
+                    else if value.phase == AttemptPhase::Completed { turn.peers().remove(value.id); }
                 },
                 None() => (),
             }
         }
-        if self.host != "" && (value.kind == AttemptKind.Coding || value.kind == AttemptKind.Summary) {
+        if self.host != "" && (value.kind == AttemptKind::Coding || value.kind == AttemptKind::Summary) {
             match self.control {
                 Some(turn) => {
-                    if value.phase == AttemptPhase.Dispatching { turn.dispatched(value.id); }
-                    else if value.phase == AttemptPhase.Completed { turn.settled(value.id); }
+                    if value.phase == AttemptPhase::Dispatching { turn.dispatched(value.id); }
+                    else if value.phase == AttemptPhase::Completed { turn.settled(value.id); }
                 },
                 None() => (),
             }
@@ -54,9 +54,9 @@ impl NativeAttempts {
             let page = Data.Attempts.page(cursor, 100);
             @limits([Iterations(100)]) for entry in page.entries {
                 let attempt = entry.value;
-                let matches_kind = if command { attempt.kind == AttemptKind.Command || attempt.kind == AttemptKind.Observation }
-                    else { attempt.kind == AttemptKind.Coding || attempt.kind == AttemptKind.Summary };
-                if attempt.phase == AttemptPhase.Dispatching && matches_kind {
+                let matches_kind = if command { attempt.kind == AttemptKind::Command || attempt.kind == AttemptKind::Observation }
+                    else { attempt.kind == AttemptKind::Coding || attempt.kind == AttemptKind::Summary };
+                if attempt.phase == AttemptPhase::Dispatching && matches_kind {
                     let owner = match Owners.Turns.get(attempt.id) {
                         Some(value) => Some(value),
                         None() => Owners.Turns.get(if command { attempt.session + "/command" } else { attempt.session }),
@@ -76,9 +76,7 @@ impl NativeAttempts {
 }
 
 impl NativeAttempts ~ AttemptRepository {
-    flow running(self, id: string) -> bool {
-        return self.control.map(turn => turn.peers().owns(id)).unwrap_or(false);
-    }
+    flow running(self, id: string) -> bool = self.control.map(turn => turn.peers().owns(id)).unwrap_or(false);
     flow list(self, session: string, unresolved: bool) -> Array<ExecutionAttempt> ![
         Memory,
         Error<StorageError>,
@@ -167,7 +165,7 @@ impl NativeAttempts ~ AttemptRepository {
             recovery_event
         };
         Data.Attempts.put_versioned(id, value, before.version);
-        if self.host != "" && phase == AttemptPhase.Dispatching { self.record_owner(id); }
+        if self.host != "" && phase == AttemptPhase::Dispatching { self.record_owner(id); }
         self.track(value);
         return value;
     }
@@ -188,9 +186,7 @@ impl NativeChangeJournals ~ ChangeJournalStore {
         FileJournals.Journals.put(value.id, value);
     }
 
-    flow step(self, key: string) -> Option<FileStep> ![Memory, Error<StorageError>] {
-        return FileJournals.Steps.get(key);
-    }
+    flow step(self, key: string) -> Option<FileStep> ![Memory, Error<StorageError>] = FileJournals.Steps.get(key);
 
     flow save_step(self, key: string, value: FileStep) -> unit ![
         Memory,

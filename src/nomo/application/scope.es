@@ -11,10 +11,12 @@ public effect SessionContext {
     action current() -> string;
 }
 
-// Application operations release interactive terminal ownership before entering
-// native Host policy/approval, then resume the presentation afterward.
+// A prompting Host owns the terminal between begin/file and end. With a
+// static Host the adapter collects a decision before the operation instead.
 public effect NativeInteraction {
-    action file(preview: FilePreview) -> unit;
-    action begin() -> unit;
+    action access() -> nomo.application.execution.permissions.Access;
+    action review(description: string) -> bool;
+    action file(preview: FilePreview) -> bool;
+    action begin(description: string) -> bool;
     action end() -> unit;
 }

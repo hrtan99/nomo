@@ -61,9 +61,9 @@ public type TranscriptCache = {
 
 impl TranscriptCache {
     public flow layout_job(self) -> Option<LayoutJob> {
-        match self.layout.indexing { Some(job) => { return Some(LayoutJob.Index(job)); }, None() => () }
-        match self.layout.line_page { Some(job) => { return Some(LayoutJob.Lines(job)); }, None() => () }
-        return self.layout.large.map(page => LayoutJob.Wrap(page.job));
+        match self.layout.indexing { Some(job) => { return Some(LayoutJob::Index(job)); }, None() => () }
+        match self.layout.line_page { Some(job) => { return Some(LayoutJob::Lines(job)); }, None() => () }
+        return self.layout.large.map(page => LayoutJob::Wrap(page.job));
     }
     public flow waiting(self) -> bool {
         match self.layout.indexing { Some(job) => { return job.waiting(); }, None() => () }
@@ -71,7 +71,7 @@ impl TranscriptCache {
         return self.layout.large.map(page => page.job.waiting() && (page.published || page.job.available() == 0)).unwrap_or(false);
     }
 
-    public flow previewing(self) -> bool { return self.layout.large.map(page => page.preview > 0).unwrap_or(false); }
+    public flow previewing(self) -> bool = self.layout.large.map(page => page.preview > 0).unwrap_or(false);
     public flow needs_rows(self, size: Size, scroll: usize, height: usize) -> bool {
         return size.columns >= 64 && size.rows >= 18 && (self.catching_up || ((self.layout.remaining_turns > 0 || self.layout.cursor != None())
             && (self.layout.index_preview > 0 || self.previewing() || self.layout.rows.length < size.rows - 8 - height + scroll)));
@@ -165,10 +165,10 @@ impl TranscriptCache {
 
     public flow project(self, latest: Desk, size: Size, scroll: usize, lines: Array<string>,
         partial: string, colors: Palette, height: usize = 1, incremental: bool = false) -> TranscriptCache {
-        if size.columns < 64 || size.rows < 18 || latest.pane == Pane.Graph || latest.picker != Picker.Closed {
+        if size.columns < 64 || size.rows < 18 || latest.pane == Pane::Graph || latest.picker != Picker::Closed {
             return self;
         }
-        let activity = latest.pane == Pane.Activity;
+        let activity = latest.pane == Pane::Activity;
         let compatible = self.columns == size.columns && self.activity == activity && self.ink == colors.ink;
         let needed = size.rows - 8 - height + scroll;
         // Finish the visible page already in flight. All intervening deltas are
@@ -220,7 +220,7 @@ impl TranscriptCache {
         // Every row starts on a UTF-8 boundary. Scroll with a single byte slice
         // and keep the sidebar, title, input field and status line on screen.
         let next_line = escape() + "0;49m" + escape() + "K" + escape() + "1E" + escape() + from_usize(x) + "G";
-        var paint = TextBuilder.new();
+        var paint = TextBuilder::new();
         // Extending the viewport upwards only adds a prefix. Existing rows
         // already have terminal bytes and byte offsets, including their styles.
         let prepend = same && !append_prompt && !changed_preview;
@@ -357,7 +357,7 @@ impl TranscriptCache {
             else { self.painted_rows(first, stop - suffix, x, view.top() + unchanged) };
         let clear = match base.body {
             Some(previous) => if view.align_bottom && previous.x == x && previous.capacity == view.capacity && previous.top() < view.top() {
-                var cleared = TextBuilder.new();
+                var cleared = TextBuilder::new();
                 var y = previous.top();
                 while y < view.top() {
                     cleared.append(escape() + from_usize(y) + ";" + from_usize(x) + "H" + escape() + "0;49m" + escape() + "K");
@@ -516,14 +516,14 @@ public type TranscriptProjector = {
 };
 
 impl TranscriptProjector {
-    public flow occupied(self) -> usize { return self.state.rows.length + self.added.length; }
+    public flow occupied(self) -> usize = self.state.rows.length + self.added.length;
 
     public flow needs_rows(self) -> bool {
         return (self.state.index_preview > 0 || self.occupied() < self.needed)
             && (self.state.remaining_turns > 0 || self.state.cursor != None());
     }
 
-    public flow current(self) -> Turn { return self.turns[self.state.remaining_turns]?.unwrap(); }
+    public flow current(self) -> Turn = self.turns[self.state.remaining_turns]?.unwrap();
 
     public flow reuse_prefix(self) -> Option<TranscriptRows> {
         if self.state.cursor != None() { return None(); }
@@ -559,10 +559,10 @@ impl TranscriptProjector {
                 None() => if projected.incremental && projected.input.length > (if turn.role == "streaming" { 2048 } else { 512 }) {
                     let job = IndexJob { turn, width = projected.width, capacity = projected.needed - projected.occupied(), colors = projected.colors,
                         streamed = projected.was_streaming && projected.state.remaining_turns + 1 == projected.turns.length,
-                        page = None(), started = false, ready = false, opening = [], index = md.Indexer.empty() };
+                        page = None(), started = false, ready = false, opening = [], index = md.Indexer::empty() };
                     projected.state = projected.state { indexing = Some(job) };
                 } else {
-                    scanned = Some(md.Indexer.empty().advance(projected.input, projected.input.length).with_tables(projected.input));
+                    scanned = Some(md.Indexer::empty().advance(projected.input, projected.input.length).with_tables(projected.input));
                 },
             }
         } else {
@@ -589,10 +589,10 @@ impl TranscriptProjector {
                 if !opening.is_empty() {
                     projected.added = projected.added.extend(opening.reverse());
                     projected.state = projected.state { index_preview = opening.length };
-                    return (projected, ProjectionStep.Wait);
+                    return (projected, ProjectionStep::Wait);
                 }
                 scanned = job.result();
-                if scanned == None() { return (projected, ProjectionStep.Wait); }
+                if scanned == None() { return (projected, ProjectionStep::Wait); }
                 prepared = job.formatted();
                 projected.state = projected.state { indexing = None() };
             },
@@ -619,16 +619,16 @@ impl TranscriptProjector {
                             cursor = if page.remaining == 0 { None() } else { Some(page.end) } };
                         if page.remaining == 0 {
                             projected.added = projected.added.push(heading(turn, projected.width, projected.utc_offset));
-                            return (projected, ProjectionStep.NextTurn);
+                            return (projected, ProjectionStep::NextTurn);
                         }
                     },
                     None() => (),
                 }
-                if opening_count == 0 && projected.occupied() >= projected.needed { return (projected, ProjectionStep.Wait); }
+                if opening_count == 0 && projected.occupied() >= projected.needed { return (projected, ProjectionStep::Wait); }
             },
             None() => (),
         }
-        return (projected, ProjectionStep.Shape(opening_count));
+        return (projected, ProjectionStep::Shape(opening_count));
     }
 
     // A line-page result is handed over once, then painted before further work.
@@ -714,7 +714,8 @@ impl TranscriptProjector {
             return (projected, false);
         }
         if paging && projected.formatted_bytes > 0 && projected.formatted_bytes + (end - start) > 256 { return (projected, false); }
-        if projected.incremental && entry != None() && !is_table(entry.unwrap()) && end - start >= 2048 {
+        if projected.incremental && end - start >= 2048 && entry != None()
+            && !is_table(entry.unwrap()) && entry.unwrap().block != md.Block::ThematicBreak {
             let (advanced, completed) = projected.advance_large(turn, entry.unwrap(), start, end, opening_count);
             projected = advanced;
             if !completed { return (projected, false); }
@@ -761,9 +762,9 @@ public flow transcript(desk: Desk, width: usize, needed: usize, colors: Palette,
         let (indexed, step) = projector.consume_index(scanned);
         projector = indexed;
         match step {
-            ProjectionStep.NextTurn => { continue; },
-            ProjectionStep.Wait => { break; },
-            ProjectionStep.Shape(opening) => {
+            ProjectionStep::NextTurn => { continue; },
+            ProjectionStep::Wait => { break; },
+            ProjectionStep::Shape(opening) => {
                 let (paged, consumed) = projector.consume_line_page();
                 projector = paged;
                 if consumed { break; }
@@ -778,7 +779,7 @@ public flow transcript(desk: Desk, width: usize, needed: usize, colors: Palette,
 
 public type TranscriptSurface = { turns: Array<Turn>, rows: Array<nomo.adapters.tui.render.layout.ChatRow>, activity: bool, palette: Palette };
 impl TranscriptSurface ~ nomo.adapters.tui.render.canvas.TextRows {
-    flow id(self, index: usize) -> RowId { return self.rows[index]?.unwrap().id; }
+    flow id(self, index: usize) -> RowId = self.rows[index]?.unwrap().id;
     flow matches(self, index: usize, text: string) -> bool {
         let row = self.rows[index]?.unwrap();
         return fill_text(row.indent, ' ') + row.text == text;

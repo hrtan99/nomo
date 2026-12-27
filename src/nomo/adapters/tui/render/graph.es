@@ -26,6 +26,7 @@ import nomo.adapters.tui.core.session.is_working;
 import nomo.adapters.tui.render.canvas.key;
 import nomo.adapters.tui.render.canvas.rail_width;
 import nomo.adapters.tui.core.session.status_text;
+import nomo.adapters.tui.core.session.team_id;
 
 public type Card = {
     value: Node,
@@ -112,7 +113,8 @@ public flow cards(state: Dashboard, size: Size, selected: string) -> Array<Card>
     let positions = layers(state);
     let columns = positions.iter().map(item => item.column).max().unwrap_or(0) + 1;
     let available = size.columns - 33;
-    let capacity = (available + 8) / 24;
+    let gap: usize = if columns * 28 <= available + 8 { 8 } else if columns * 20 <= available + 4 { 4 } else { 3 };
+    let capacity = (available + gap) / (14 + gap);
     let shown = if columns < capacity {
         columns
     } else {
@@ -127,7 +129,7 @@ public flow cards(state: Dashboard, size: Size, selected: string) -> Array<Card>
     } else {
         0
     };
-    let lane_width = (available - (shown - 1) * 8) / shown;
+    let lane_width = (available - (shown - 1) * gap) / shown;
     let width = if lane_width > 34 { 34 } else { lane_width };
     let height = size.rows - 16;
     let vertical_capacity = height / 7;
@@ -157,7 +159,7 @@ public flow cards(state: Dashboard, size: Size, selected: string) -> Array<Card>
             Card {
                 value = item,
                 at = Point {
-                    x = 32 + (column - first_column) * (lane_width + 8) + (lane_width - width) / 2,
+                    x = 32 + (column - first_column) * (lane_width + gap) + (lane_width - width) / 2,
                     y = 6 + height * (
                         (ordinal - first_row) * 2
                             + 1
@@ -304,15 +306,15 @@ public flow add_route(grid: Map<string, Wire>, points: Array<Point>) -> Map<stri
 // Both workspaces use the same navigation geometry for painting and pointer input.
 
 public flow node_label(node: Node) -> string {
-    return match node.kind { NodeKind.Agent => node.label, NodeKind.Tool(id) => node.label + "  #" + from_usize(id + 1) };
+    return match node.kind { NodeKind::Tool(id) => node.label + "  #" + from_usize(id + 1), _ => node.label };
 }
 
 public flow node_status(node: Node) -> string {
     return match node.kind {
-        NodeKind.Agent => status_text(node.status),
-        NodeKind.Tool(_) => match node.status {
-            Status.Working => "running", Status.Complete => "returned", Status.Waiting => "no result", _ => status_text(node.status),
+        NodeKind::Tool(_) => match node.status {
+            Status::Working => "running", Status::Complete => "returned", Status::Waiting => "no result", _ => status_text(node.status),
         },
+        _ => status_text(node.status),
     };
 }
 
@@ -337,10 +339,11 @@ public flow draw_card(input: Painter, card: Card, selected: string) -> Painter {
     for dy in [1, 2, 3, 4] {
         painter = painter.put(card.at.x, card.at.y + dy, middle, accent, surface);
     }
+    let inset: usize = if card.width < 16 { 1 } else { 2 };
     painter = painter.put(
-        card.at.x + 2,
+        card.at.x + inset,
         card.at.y + 1,
-        clipped(node_label(card.value), card.width - 4),
+        clipped(node_label(card.value), card.width - inset * 2),
         palette.ink,
         surface,
         chosen
@@ -386,9 +389,24 @@ public flow draw_card(input: Painter, card: Card, selected: string) -> Painter {
                 surface
             );
         },
-        None() => (),
+        None() => {
+            if match card.value.kind { NodeKind::Member(_) => true, _ => false } {
+                let brief = std.text.split_iter(std.text.trim(card.value.task), "\n").nth(0).unwrap_or("");
+                let caption = match std.text.strip_prefix(brief, "角色：") {
+                    Some(role) => std.text.split_iter(role, "（").nth(0).unwrap_or(role),
+                    None() => brief,
+                };
+                painter = painter.put(card.at.x + inset, card.at.y + 4, clipped(caption, card.width - inset * 2), palette.quiet, surface);
+            }
+        },
     }
     return painter;
+}
+
+flow dependencies_of(state: Dashboard, selected: string) -> string {
+    let parents: Array<string> = state.links.retain(link => link.target == selected).iter().filter_map(link =>
+        state.nodes.iter().find(parent => parent.id == link.source).map(parent => node_label(parent))).collect();
+    return if parents.is_empty() { "" } else { "From " + std.text.join(parents, ", ") };
 }
 
 public flow dossier(input: Painter, state: Dashboard, size: Size, selected: string) -> Painter {
@@ -403,12 +421,18 @@ public flow dossier(input: Painter, state: Dashboard, size: Size, selected: stri
     painter = painter.put(split + 2, top, "Latest output", palette.quiet);
     match state.nodes.iter().find(item => item.id == selected) {
         Some(item) => {
-            painter = painter.put(x, top, match item.kind { NodeKind.Agent => "Agent details", NodeKind.Tool(_) => "Tool details" }, palette.quiet);
+            painter = painter.put(x, top, match item.kind {
+                NodeKind::Tool(_) => "Tool details", NodeKind::Team(_) => "Team details", _ => "Agent details",
+            }, palette.quiet);
             painter = painter.put(x, top + 2, clipped(node_label(item), left_width), palette.ink, "49", true);
             painter = painter.put(x, top + 3, clipped(item.task, left_width), palette.secondary);
             match item.status {
-                Status.UsingTool(label) => { painter = painter.put(x, top + 4, clipped("Tool · " + label, left_width), palette.accent); },
-                _ => (),
+                Status::UsingTool(label) => { painter = painter.put(x, top + 4, clipped("Tool · " + label, left_width), palette.accent); },
+                _ => {
+                    if team_id(item.kind) != None() {
+                        painter = painter.put(x, top + 4, clipped(dependencies_of(state, selected), left_width), palette.quiet);
+                    }
+                },
             }
             if item.branch != "" { painter = painter.put(x, top + 5, clipped(item.branch, left_width), palette.accent); }
             let skip = if item.output.len() > 3 { item.output.len() - 3 } else { 0 };
@@ -416,7 +440,12 @@ public flow dossier(input: Painter, state: Dashboard, size: Size, selected: stri
                 painter = painter.put(split + 2, top + 2 + index, "│", palette.rule);
                 painter = painter.put(split + 4, top + 2 + index, clipped(line, size.columns - split - 4), palette.secondary);
             }
-            if item.output.is_empty() { painter = painter.put(split + 2, top + 2, "Awaiting output", palette.secondary); }
+            if item.output.is_empty() {
+                let hint = if is_working(item.status) { "Awaiting output" }
+                    else if state.nodes.iter().any(node => team_id(node.kind) != None()) { "Select a member to view its report" }
+                    else { "No output" };
+                painter = painter.put(split + 2, top + 2, clipped(hint, size.columns - split - 2), palette.secondary);
+            }
         },
         None() => (),
     }
@@ -428,7 +457,7 @@ public flow tool_capacity(size: Size) -> usize {
     return if size.columns < 100 || size.rows < 32 { (size.rows - 8) / 2 - 1 } else { (size.rows - 16) / 7 };
 }
 
-// A live conversation has one agent and a lane of calls. Position only the cards in view.
+// Ordinary calls share one lane. Position only the cards in view.
 
 public flow tool_cards(state: Dashboard, desk: Desk, size: Size, selected: string) -> Array<Card> {
     let count = state.nodes.len() - 1;
@@ -467,7 +496,7 @@ public flow tool_routes(input: Painter, visible: Array<Card>) -> (Painter, Array
     let color = painter.palette.rule;
     let branch = fill_text(end - middle - 1, '─') + "›";
     painter = painter.horizontal(start, origin, middle - start, color);
-    var junctions: Map<usize, string> = Map.new();
+    var junctions: Map<usize, string> = Map::new();
     var y = top;
     while y <= bottom {
         let child = visible.iter().skip(1).any(card => card.at.y + 2 == y);
@@ -491,7 +520,7 @@ public flow tool_routes(input: Painter, visible: Array<Card>) -> (Painter, Array
 public flow dependency_routes(input: Painter, state: Dashboard, visible: Array<Card>) -> (Painter, Array<Trail>) {
     var painter = input;
     let palette = input.palette;
-    var grid: Map<string, Wire> = Map.new();
+    var grid: Map<string, Wire> = Map::new();
     var moving: Array<Array<Point>> = [];
     for link in state.links {
         match (
@@ -524,19 +553,50 @@ public flow dependency_routes(input: Painter, state: Dashboard, visible: Array<C
     return (painter, trails);
 }
 
-public flow compose(state: Dashboard, desk: Desk, size: Size, selected: string, palette: Palette, background: Frame, interactive: bool = false) -> Scene {
+flow focused_team(state: Dashboard, selected: string) -> Option<usize> {
+    let focus = if selected == state.nodes.get(0).unwrap().id { state.nodes.get(1) }
+        else { state.nodes.iter().find(item => item.id == selected) };
+    return focus.and_then(item => team_id(item.kind));
+}
+
+// A result can arrive on a newer page than its mission and prerequisites.
+public flow needs_team_history(state: Dashboard, desk: Desk) -> bool {
+    return focused_team(state, desk.graph_node).map(call => call < usize { bits = desk.tool_before.bits }).unwrap_or(false);
+}
+
+// Navigate the full history, but route only the selected team. At the root
+// follow the latest call. The compact list uses the original navigation order.
+flow viewport(state: Dashboard, desk: Desk, selected: string) -> Dashboard {
+    if state.demo { return state; }
+    let root = state.nodes.get(0).unwrap();
+    let group = focused_team(state, selected);
+    let nodes = state.nodes.retain(item => item.id == root.id || team_id(item.kind) == group);
+    if group == None() { return state { nodes, links = [] }; }
+    let links = state.links.retain(link => nodes.iter().any(item => item.id == link.target)
+        && nodes.iter().any(item => item.id == link.source));
+    return state { nodes = nodes.set(0, root { model = desk.model }), links };
+}
+
+public flow compose(history: Dashboard, desk: Desk, size: Size, selected: string, palette: Palette, background: Frame, interactive: bool = false) -> Scene {
     if size.columns < 100 || size.rows < 32 {
-        return compact(state, desk, size, selected, palette, background);
+        return compact(history, desk, size, selected, palette, background);
     }
-    var painter = Painter { palette, prefix = background.ansi, text = TextBuilder.new(), rows = background.layers[0]?.unwrap() };
+    let state = viewport(history, desk, selected);
+    var painter = Painter { palette, prefix = background.ansi, text = TextBuilder::new(), rows = background.layers[0]?.unwrap() };
     let x = rail_width(size) + 3;
     painter = painter.put(x, 4, "Agent topology", palette.ink, "49", true);
-    let active = state.nodes.retain(item => is_working(item.status)).len();
-    let detail = (if state.demo { from_usize(state.nodes.len()) + " nodes" } else { from_usize(state.nodes.len() - 1) + " tool calls" })
-        + "  ·  " + from_usize(active) + " working";
+    let dependencies = state.demo || state.nodes.get(1).and_then(item => team_id(item.kind)) != None();
+    let detail = if dependencies && !state.demo {
+        let members = state.nodes.retain(item => match item.kind { NodeKind::Member(_) => true, _ => false });
+        from_usize(members.len()) + " team members  ·  " + from_usize(members.retain(item => is_working(item.status)).len()) + " working"
+    } else {
+        let active = state.nodes.retain(item => is_working(item.status)).len();
+        (if state.demo { from_usize(state.nodes.len()) + " nodes" } else { from_usize(state.nodes.len() - 1) + " tool calls" })
+            + "  ·  " + from_usize(active) + " working"
+    };
     painter = painter.put(size.columns - display_width(detail).unwrap(), 4, detail, palette.secondary);
-    let visible = if state.demo { cards(state, size, selected) } else { tool_cards(state, desk, size, selected) };
-    let (wires, trails) = if state.demo { dependency_routes(painter, state, visible) } else { tool_routes(painter, visible) };
+    let visible = if dependencies { cards(state, size, selected) } else { tool_cards(state, desk, size, selected) };
+    let (wires, trails) = if dependencies { dependency_routes(painter, state, visible) } else { tool_routes(painter, visible) };
     painter = wires;
     for card in visible {
         if visible.len() == 1 && card.value.id == selected { continue; }
@@ -544,19 +604,19 @@ public flow compose(state: Dashboard, desk: Desk, size: Size, selected: string, 
     }
     if !state.demo && state.nodes.len() == 1 {
         painter = painter.put(x, size.rows - 10, if desk.tool_before > 0 { "Loading tool history…" } else { "No tool calls yet" }, palette.secondary);
-    } else if visible.len() < state.nodes.len() {
-        painter = painter.put(x, size.rows - 10, from_usize(state.nodes.len() - visible.len()) + " more nodes", palette.secondary);
+    } else if visible.len() < history.nodes.len() {
+        painter = painter.put(x, size.rows - 10, from_usize(history.nodes.len() - visible.len()) + " more nodes  ·  ↑↓ browse", palette.secondary);
     }
     painter = footer(painter, size,
         if interactive && state.demo { "Tab back   ↑↓ select   Drag to copy   space pause   ? keys" }
         else if interactive { "Tab conversation   ↑↓ select   Drag to copy" } else { "--agent ID   select" },
         if state.demo { "q quit" } else { "Ctrl+Q quit" });
     let canvas = painter.finish();
-    let surface = Some(Surface { project = state.project, session = desk.session, pane = Pane.Graph, picker = Picker.Closed });
+    let surface = Some(Surface { project = state.project, session = desk.session, pane = Pane::Graph, picker = Picker::Closed });
     return focus(
         Scene {
             shell = background, palette,
-            background = Frame.empty(),
+            background = Frame::empty(),
             canvas = canvas { surface },
             visible,
             trails,
@@ -576,7 +636,7 @@ public flow select(scene: Scene, state: Dashboard, desk: Desk, size: Size, selec
     if scene.selected == selected {
         return scene;
     }
-    if !scene.visible.iter().any(card => card.value.id == selected) {
+    if (!state.demo && selected == "nomo") || !scene.visible.iter().any(card => card.value.id == selected) {
         return compose(state, desk, size, selected, scene.palette, scene.shell, true);
     }
     return focus(scene, state, size, selected);
@@ -586,7 +646,7 @@ public flow focus(scene: Scene, state: Dashboard, size: Size, selected: string) 
     let palette = scene.palette;
     var painter = Painter {
         palette,
-        prefix = "".utf8, text = TextBuilder.new(), rows = []
+        prefix = "".utf8, text = TextBuilder::new(), rows = []
     };
     match scene.visible.iter().find(card => card.value.id == selected) {
         Some(card) => {
@@ -623,19 +683,17 @@ public flow focus(scene: Scene, state: Dashboard, size: Size, selected: string) 
     };
 }
 
-public flow head(trail: Trail, tick: usize) -> usize {
-    return (tick + trail.phase) % (trail.cells.len() + 8);
-}
+public flow head(trail: Trail, tick: usize) -> usize = (tick + trail.phase) % (trail.cells.len() + 8);
 
 impl Scene {
-    public flow animated(self) -> bool { return !self.trails.is_empty() || !self.pulses.is_empty(); }
+    public flow animated(self) -> bool = !self.trails.is_empty() || !self.pulses.is_empty();
 }
 
 public flow animate(scene: Scene, tick: usize) -> Frame {
     let palette = scene.palette;
     var painter = Painter {
         palette,
-        prefix = "".utf8, text = TextBuilder.new(), rows = []
+        prefix = "".utf8, text = TextBuilder::new(), rows = []
     };
     // Restore all trails before painting any new particles, including crossings.
     if tick > 0 {
@@ -686,7 +744,7 @@ public flow animate(scene: Scene, tick: usize) -> Frame {
 public flow compact(state: Dashboard, desk: Desk, size: Size, selected: string, palette: Palette, background: Frame) -> Scene {
     var painter = Painter {
         palette,
-        prefix = "".utf8, text = TextBuilder.new(), rows = []
+        prefix = "".utf8, text = TextBuilder::new(), rows = []
     };
     painter.append(escape() + "0;49m" + escape() + "2J");
     var pulses: Array<Pulse> = [];
@@ -695,14 +753,14 @@ public flow compact(state: Dashboard, desk: Desk, size: Size, selected: string, 
         return Scene {
             shell = background, palette,
             background = painter.finish(),
-            canvas = Frame.empty(),
+            canvas = Frame::empty(),
             visible = [],
             trails = [],
             pulses,
             selected,
         };
     }
-    painter = Painter { palette, prefix = background.ansi, text = TextBuilder.new(), rows = background.layers[0]?.unwrap() };
+    painter = Painter { palette, prefix = background.ansi, text = TextBuilder::new(), rows = background.layers[0]?.unwrap() };
     let x = rail_width(size) + 3;
     let available = size.columns - x;
     let split = x + (if available > 65 { 23 } else { 16 });
@@ -721,7 +779,7 @@ public flow compact(state: Dashboard, desk: Desk, size: Size, selected: string, 
         painter = painter.put(x + 2, y, fitted(node_label(item), split - x - 3),
             if chosen { palette.accent } else { palette.secondary }, surface, chosen);
         match item.status {
-            Status.UsingTool(label) => { painter = painter.put(x + 2, y + 1, clipped(label, split - x - 3), palette.accent, surface); },
+            Status::UsingTool(label) => { painter = painter.put(x + 2, y + 1, clipped(label, split - x - 3), palette.accent, surface); },
             _ => (),
         }
     }
@@ -732,10 +790,8 @@ public flow compact(state: Dashboard, desk: Desk, size: Size, selected: string, 
             painter = painter.put(detail, 9, status_glyph(item.status), status_color(palette, item.status));
             painter = painter.put(detail + 2, 9, clipped(node_status(item), width - 1), status_color(palette, item.status));
             painter = painter.put(detail, 10, clipped(item.task, width), palette.secondary);
-            let parents: Array<string> = state.links.retain(link => link.target == selected).iter().map(link => link.source).collect();
-            if !parents.is_empty() {
-                painter = painter.put(detail, 11, clipped("From " + std.text.join(parents, ", "), width), palette.quiet);
-            }
+            let parents = dependencies_of(state, selected);
+            if parents != "" { painter = painter.put(detail, 11, clipped(parents, width), palette.quiet); }
             painter = painter.put(detail, 13, "Latest output", palette.quiet);
             let shown = size.rows - 15;
             let skip = if item.output.len() > shown { item.output.len() - shown } else { 0 };
@@ -752,11 +808,11 @@ public flow compact(state: Dashboard, desk: Desk, size: Size, selected: string, 
         if state.demo { "Tab back   ↑↓ select   Drag to copy   space pause" } else { "Tab conversation   ↑↓ select" },
         if state.demo { "q quit" } else { "Ctrl+Q quit" });
     let canvas = painter.finish();
-    let surface = Some(Surface { project = state.project, session = desk.session, pane = Pane.Graph, picker = Picker.Closed });
+    let surface = Some(Surface { project = state.project, session = desk.session, pane = Pane::Graph, picker = Picker::Closed });
     return Scene {
         shell = background, palette,
         background = canvas { surface },
-        canvas = Frame.empty(),
+        canvas = Frame::empty(),
         visible = [],
         trails = [],
         pulses,
@@ -784,22 +840,22 @@ public flow agent_at(scene: Scene, state: Dashboard, size: Size, x: usize, y: us
 
 public flow status_color(palette: Palette, status: Status) -> string {
     return match status {
-        Status.Working => palette.accent,
-        Status.UsingTool(_) => palette.accent,
-        Status.Complete => palette.jade,
-        Status.Blocked => palette.blocked,
-        Status.Failed => palette.failed,
-        Status.Waiting => palette.quiet,
+        Status::Working => palette.accent,
+        Status::UsingTool(_) => palette.accent,
+        Status::Complete => palette.jade,
+        Status::Blocked => palette.blocked,
+        Status::Failed => palette.failed,
+        Status::Waiting => palette.quiet,
     };
 }
 
 public flow status_glyph(status: Status) -> string {
     return match status {
-        Status.Complete => "◇",
-        Status.Working => "●",
-        Status.UsingTool(_) => "●",
-        Status.Waiting => "○",
-        Status.Blocked => "!",
-        Status.Failed => "×",
+        Status::Complete => "◇",
+        Status::Working => "●",
+        Status::UsingTool(_) => "●",
+        Status::Waiting => "○",
+        Status::Blocked => "!",
+        Status::Failed => "×",
     };
 }

@@ -38,7 +38,7 @@ public flow approval_panel(rows: Array<string>, first: usize, capacity: usize, s
     // reason and instructions on the two rows above that field.
     let answer = if size.rows > 3 { size.rows - 2 } else { size.rows };
     let top = if answer > visible.len() + 3 { answer - visible.len() - 3 } else { 1 };
-    var painter = Painter { palette = colors, prefix = "".utf8, text = TextBuilder.new(), rows = [] };
+    var painter = Painter { palette = colors, prefix = "".utf8, text = TextBuilder::new(), rows = [] };
     let previous = if answer > previous_height + 3 { answer - previous_height - 3 } else { 1 };
     let clear = if previous < top { previous } else { top };
     painter = painter.fill(x, clear, width, answer - clear + 1, "49");
@@ -63,9 +63,7 @@ public flow boundary(text: string, offset: usize) -> usize {
     return end;
 }
 
-public flow slice(text: string, start: usize, end: usize) -> string {
-    return get_byte_slice(text, [start, end)).unwrap();
-}
+public flow slice(text: string, start: usize, end: usize) -> string = get_byte_slice(text, [start, end)).unwrap();
 
 // Compare native byte slices instead of walking the unchanged lines in the interpreter.
 
@@ -121,7 +119,34 @@ public flow capacity(size: Size) -> usize {
     return if size.rows > 10 { size.rows - 9 } else { 1 };
 }
 
-public flow review_file(terminal: TerminalSession, file: FilePreview, size: Size, colors: Palette) -> bool {
+// Accept only an explicit answer to the current preview. Never borrow the
+// conversation draft or treat a queued Enter as consent.
+flow answer(terminal: TerminalSession, rows: Array<string>, first: usize, size: Size, colors: Palette, initial: string = "") -> bool {
+    var reply = initial;
+    var dimensions = size;
+    while true {
+        let hint = "Type yes to approve, no to decline  › " + reply;
+        std.terminal.write(terminal, approval_panel(rows, first, capacity(dimensions), dimensions, colors, hint));
+        std.terminal.flush(terminal);
+        match std.terminal.read_event(terminal) {
+            Some(TerminalEvent::Key(key)) => {
+                if key.kind == KeyKind::Release { continue; }
+                if key.modifiers.contains(KeyModifier::Ctrl) || key.code == KeyCode::Escape { return false; }
+                match key.code {
+                    KeyCode::Enter => { return reply == "yes"; },
+                    KeyCode::Backspace => if reply != "" { reply = slice(reply, 0, reply.length - 1); } else { () },
+                    KeyCode::Char(ch) => if reply.length < 8 && ch.to_u32() >= 32 && ch.to_u32() <= 126 { reply = reply + std.text.from_char(ch); } else { () },
+                    _ => (),
+                }
+            },
+            Some(TerminalEvent::Resize(value)) => { dimensions = Size { columns = value.cols, rows = value.rows }; },
+            _ => (),
+        }
+    }
+    return false;
+}
+
+public flow review_file(terminal: TerminalSession, file: FilePreview, size: Size, colors: Palette, in_app: bool = false) -> bool {
     var dimensions = size;
     let title = "Write " + shown(file.path);
     let sizes = "Before " + from_usize(file.before.length) + " B   →   After " + from_usize(file.after.length) + " B";
@@ -131,6 +156,7 @@ public flow review_file(terminal: TerminalSession, file: FilePreview, size: Size
         for line in std.text.split_iter(file.after, "\n") { lines = lines.push("+ " + shown(line)); }
         let rows = approval_rows(lines, dimensions);
         if rows.len() <= 8 && rows.len() <= capacity(dimensions) {
+            if in_app { return answer(terminal, rows, 0, dimensions, colors); }
             std.terminal.write(terminal, approval_panel(rows, 0, capacity(dimensions), dimensions, colors));
             std.terminal.flush(terminal);
             return true;
@@ -160,34 +186,40 @@ public flow review_file(terminal: TerminalSession, file: FilePreview, size: Size
             [clipped(title, width), clipped(sizes, width), clipped(location, width)]
                 .extend(excerpt(file.before, start, "- ", width)).extend(excerpt(file.after, start, "+ ", width))
         };
-        let hint = if expanded { "PgUp/PgDn page   Tab before/after   v collapse   Enter to answer" }
-            else { "v full preview   Enter to answer" };
+        let actions = if in_app { "Type yes to approve, no to decline" } else { "Enter to answer" };
+        let hint = if expanded { "PgUp/PgDn page   Tab before/after   v collapse   " + actions }
+            else { "v full preview   " + actions };
         std.terminal.write(terminal, approval_panel(rows, 0, height, dimensions, colors, hint, previous_height));
         std.terminal.flush(terminal);
         previous_height = rows.len();
         while true {
             match std.terminal.read_event(terminal) {
-                Some(TerminalEvent.Key(key)) => {
-                    if key.kind == KeyKind.Release { continue; }
-                    if key.modifiers.contains(KeyModifier.Ctrl) && (key.code == KeyCode.Char('c') || key.code == KeyCode.Char('q')) { return false; }
-                    if key.code == KeyCode.Enter || key.code == KeyCode.Escape {
+                Some(TerminalEvent::Key(key)) => {
+                    if key.kind == KeyKind::Release { continue; }
+                    if key.modifiers.contains(KeyModifier::Ctrl) && (key.code == KeyCode::Char('c') || key.code == KeyCode::Char('q')) { return false; }
+                    if in_app && key.code == KeyCode::Escape { return false; }
+                    if in_app && (key.code == KeyCode::Char('y') || key.code == KeyCode::Char('n') || key.code == KeyCode::Enter) {
+                        let prefix = if key.code == KeyCode::Char('y') { "y" } else if key.code == KeyCode::Char('n') { "n" } else { "" };
+                        return answer(terminal, rows, 0, dimensions, colors, prefix);
+                    }
+                    if key.code == KeyCode::Enter || key.code == KeyCode::Escape {
                         std.terminal.write(terminal, approval_panel(rows, 0, height, dimensions, colors));
                         std.terminal.flush(terminal);
                         return true;
                     }
-                    if key.code == KeyCode.Char('v') || (expanded && key.code == KeyCode.Tab) {
-                        if key.code == KeyCode.Tab { after = !after; } else { expanded = !expanded; after = true; }
+                    if key.code == KeyCode::Char('v') || (expanded && key.code == KeyCode::Tab) {
+                        if key.code == KeyCode::Tab { after = !after; } else { expanded = !expanded; after = true; }
                         starts = [0];
                         first = 0;
                         if expanded { current = block(if after { file.after } else { file.before }, 0, dimensions); }
-                    } else if expanded && (key.code == KeyCode.PageDown || key.code == KeyCode.Down) {
+                    } else if expanded && (key.code == KeyCode::PageDown || key.code == KeyCode::Down) {
                         if first + room < current.rows.len() { first = first + room; }
                         else if current.end < text.length {
                             starts = starts.push(current.end);
                             current = block(text, current.end, dimensions);
                             first = 0;
                         } else { continue; }
-                    } else if expanded && (key.code == KeyCode.PageUp || key.code == KeyCode.Up) {
+                    } else if expanded && (key.code == KeyCode::PageUp || key.code == KeyCode::Up) {
                         if first > 0 { first = first - room; }
                         else if starts.len() > 1 {
                             starts = starts.iter().take(starts.len() - 1).collect();
@@ -196,7 +228,7 @@ public flow review_file(terminal: TerminalSession, file: FilePreview, size: Size
                         } else { continue; }
                     } else { continue; }
                 },
-                Some(TerminalEvent.Resize(value)) => {
+                Some(TerminalEvent::Resize(value)) => {
                     let resized = Size { columns = value.cols, rows = value.rows };
                     if dimensions == resized { continue; }
                     dimensions = resized;
@@ -211,7 +243,7 @@ public flow review_file(terminal: TerminalSession, file: FilePreview, size: Size
     return false;
 }
 
-public flow review(terminal: TerminalSession, lines: Array<string>, size: Size, colors: Palette) -> bool {
+public flow review(terminal: TerminalSession, lines: Array<string>, size: Size, colors: Palette, in_app: bool = false) -> bool {
     var dimensions = size;
     var rows = nomo.adapters.tui.components.approval.approval_rows(lines, size);
     var first: usize = 0;
@@ -219,26 +251,27 @@ public flow review(terminal: TerminalSession, lines: Array<string>, size: Size, 
     while true {
         let capacity = if dimensions.rows > 10 { dimensions.rows - 9 } else { 1 };
         if redraw {
+            if in_app && first + capacity >= rows.len() { return answer(terminal, rows, first, dimensions, colors); }
             std.terminal.write(terminal, nomo.adapters.tui.components.approval.approval_panel(rows, first, capacity, dimensions, colors));
             std.terminal.flush(terminal);
             if first + capacity >= rows.len() { return true; }
             redraw = false;
         }
         match std.terminal.read_event(terminal) {
-            Some(TerminalEvent.Key(key)) => {
-                if key.kind == KeyKind.Release { continue; }
-                if key.modifiers.contains(KeyModifier.Ctrl) && (key.code == KeyCode.Char('c') || key.code == KeyCode.Char('q')) { return false; }
+            Some(TerminalEvent::Key(key)) => {
+                if key.kind == KeyKind::Release { continue; }
+                if key.modifiers.contains(KeyModifier::Ctrl) && (key.code == KeyCode::Char('c') || key.code == KeyCode::Char('q')) { return false; }
                 let next = match key.code {
-                    KeyCode.Escape => rows.len() - capacity,
-                    KeyCode.Enter => std.math.min(first + capacity, rows.len() - capacity),
-                    KeyCode.PageDown => std.math.min(first + capacity, rows.len() - capacity),
-                    KeyCode.PageUp => if first > capacity { first - capacity } else { 0 },
+                    KeyCode::Escape => rows.len() - capacity,
+                    KeyCode::Enter => std.math.min(first + capacity, rows.len() - capacity),
+                    KeyCode::PageDown => std.math.min(first + capacity, rows.len() - capacity),
+                    KeyCode::PageUp => if first > capacity { first - capacity } else { 0 },
                     _ => first,
                 };
                 redraw = next != first;
                 first = next;
             },
-            Some(TerminalEvent.Resize(value)) => {
+            Some(TerminalEvent::Resize(value)) => {
                 let resized = Size { columns = value.cols, rows = value.rows };
                 if dimensions != resized {
                     dimensions = resized;
@@ -258,16 +291,16 @@ public flow review(terminal: TerminalSession, lines: Array<string>, size: Size, 
 public enum InputOwner { Tui, Releasing, NativeApproval, Reacquiring, Closed }
 public type ApprovalCoordinator = { owner: InputOwner };
 impl ApprovalCoordinator {
-    public flow new() -> ApprovalCoordinator { return ApprovalCoordinator { owner = InputOwner.Tui }; }
-    public flow active(self) -> bool { return self.owner == InputOwner.Tui; }
+    public flow new() -> ApprovalCoordinator { return ApprovalCoordinator { owner = InputOwner::Tui }; }
+    public flow active(self) -> bool = self.owner == InputOwner::Tui;
     public flow advance(self, native_requested: bool) -> ApprovalCoordinator {
         return match (self.owner, native_requested) {
-            (InputOwner.Tui, true) => self { owner = InputOwner.Releasing },
-            (InputOwner.NativeApproval, false) => self { owner = InputOwner.Reacquiring },
+            (InputOwner::Tui, true) => self { owner = InputOwner::Releasing },
+            (InputOwner::NativeApproval, false) => self { owner = InputOwner::Reacquiring },
             _ => self,
         };
     }
-    public flow yielded(self) -> ApprovalCoordinator { return self { owner = InputOwner.NativeApproval }; }
-    public flow restored(self) -> ApprovalCoordinator { return self { owner = InputOwner.Tui }; }
-    public flow closed(self) -> ApprovalCoordinator { return self { owner = InputOwner.Closed }; }
+    public flow yielded(self) -> ApprovalCoordinator { return self { owner = InputOwner::NativeApproval }; }
+    public flow restored(self) -> ApprovalCoordinator { return self { owner = InputOwner::Tui }; }
+    public flow closed(self) -> ApprovalCoordinator { return self { owner = InputOwner::Closed }; }
 }

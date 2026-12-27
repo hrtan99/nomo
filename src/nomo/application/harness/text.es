@@ -28,7 +28,7 @@ flow refused(task: ChildTask, used: i32, text: string) -> ChildResult {
     };
     return ChildResult {
         id = task.id,
-        status = DelegationStatus.Refused,
+        status = DelegationStatus::Refused,
         text = safe,
         used
     };
@@ -41,7 +41,7 @@ public flow harness_child_run(task: ChildTask) -> ChildResult {
     if invalid != "" {
         return ChildResult {
             id = task.id,
-            status = DelegationStatus.Refused,
+            status = DelegationStatus::Refused,
             text = invalid,
             used = 0
         };
@@ -49,8 +49,8 @@ public flow harness_child_run(task: ChildTask) -> ChildResult {
     var history: Array<TraceEvent> = [];
     @limits([Iterations(4)]) for text in task.context {
         history = history.push(TraceEvent {
-            role = TraceRole.User,
-            kind = TraceKind.Input,
+            role = TraceRole::User,
+            kind = TraceKind::Input,
             name = "",
             text
         });
@@ -63,21 +63,21 @@ public flow harness_child_run(task: ChildTask) -> ChildResult {
         used = used + 1;
         let reply = next(request, history, has_result, result);
         let (tool, text) = match reply {
-            Reply.Error(text) => {
+            Reply::Error(text) => {
                 return refused(task, used, text);
             },
-            Reply.Final(text) => {
+            Reply::Final(text) => {
                 if !safe_text(text, 1152) {
                     return refused(task, used, "invalid child output");
                 }
                 return ChildResult {
                     id = task.id,
-                    status = DelegationStatus.Completed,
+                    status = DelegationStatus::Completed,
                     text,
                     used
                 };
             },
-            Reply.Tool(tool, text) => (tool, text)
+            Reply::Tool(tool, text) => (tool, text)
         };
         if has_result {
             return refused(task, used, "invalid stub response");
@@ -105,39 +105,39 @@ public flow harness_child_run(task: ChildTask) -> ChildResult {
 public flow text_delegation_run(request: string) -> i32 {
     var state = text_fresh();
     if !bounded(request, message_bytes()) {
-        return perform TextDelegationOutput.refused(
+        return perform TextDelegationOutput::refused(
             state,
             "request requires 1..1048576 printable ASCII characters"
         );
     }
     let plan_context = TextContext {
-        phase = TextStage.Plan,
+        phase = TextStage::Plan,
         request,
         task = "",
         result = ""
     };
     let plan_error = text_context_error(plan_context);
     if plan_error != "" {
-        return perform TextDelegationOutput.refused(state, plan_error);
+        return perform TextDelegationOutput::refused(state, plan_error);
     }
     state = match charge_call(state) {
         Ok(value) => value,
         Err(error) => {
-            return perform TextDelegationOutput.refused(state, error);
+            return perform TextDelegationOutput::refused(state, error);
         }
     };
-    perform TextDelegationOutput.precharged(TextStage.Plan, state);
-    let raw_plan = perform TextDelegationStages.main(plan_context);
+    perform TextDelegationOutput::precharged(TextStage::Plan, state);
+    let raw_plan = perform TextDelegationStages::main(plan_context);
     let task = match text_decode_plan(raw_plan) {
         Ok(value) => value,
         Err(error) => {
-            return perform TextDelegationOutput.refused(state, error);
+            return perform TextDelegationOutput::refused(state, error);
         }
     };
     state = match charge_boundary(state) {
         Ok(value) => value,
         Err(error) => {
-            return perform TextDelegationOutput.refused(state, error);
+            return perform TextDelegationOutput::refused(state, error);
         }
     };
     let child = read_ChildTask {
@@ -146,59 +146,59 @@ public flow text_delegation_run(request: string) -> i32 {
         task,
         request
     };
-    perform TextDelegationOutput.line("EVENT main -> " + child.id + " request " + child.id + ": " + child.task);
+    perform TextDelegationOutput::line("EVENT main -> " + child.id + " request " + child.id + ": " + child.task);
     let child_context = TextContext {
-        phase = TextStage.Child,
+        phase = TextStage::Child,
         request = child.request,
         task = child.task,
         result = ""
     };
     let child_error = text_context_error(child_context);
     if child_error != "" {
-        return perform TextDelegationOutput.refused(state, child_error);
+        return perform TextDelegationOutput::refused(state, child_error);
     }
     state = match charge_call(state) {
         Ok(value) => value,
         Err(error) => {
-            return perform TextDelegationOutput.refused(state, error);
+            return perform TextDelegationOutput::refused(state, error);
         }
     };
-    perform TextDelegationOutput.precharged(TextStage.Child, state);
-    let result = perform TextDelegationStages.child(child_context);
+    perform TextDelegationOutput::precharged(TextStage::Child, state);
+    let result = perform TextDelegationStages::child(child_context);
     if !bounded(result, message_bytes()) {
-        return perform TextDelegationOutput.refused(state, "invalid bounded child result");
+        return perform TextDelegationOutput::refused(state, "invalid bounded child result");
     }
-    perform TextDelegationOutput.line("EVENT " + child.id + " -> main result " + child.id + ": " + result);
+    perform TextDelegationOutput::line("EVENT " + child.id + " -> main result " + child.id + ": " + result);
     state = match charge_boundary(state) {
         Ok(value) => value,
         Err(error) => {
-            return perform TextDelegationOutput.refused(state, error);
+            return perform TextDelegationOutput::refused(state, error);
         }
     };
-    perform TextDelegationOutput.line("EVENT main -> main consume " + child.id + ": " + result);
+    perform TextDelegationOutput::line("EVENT main -> main consume " + child.id + ": " + result);
     let aggregate_context = TextContext {
-        phase = TextStage.Aggregate,
+        phase = TextStage::Aggregate,
         request,
         task = child.task,
         result
     };
     let aggregate_error = text_context_error(aggregate_context);
     if aggregate_error != "" {
-        return perform TextDelegationOutput.refused(state, aggregate_error);
+        return perform TextDelegationOutput::refused(state, aggregate_error);
     }
     state = match charge_call(state) {
         Ok(value) => value,
         Err(error) => {
-            return perform TextDelegationOutput.refused(state, error);
+            return perform TextDelegationOutput::refused(state, error);
         }
     };
-    perform TextDelegationOutput.precharged(TextStage.Aggregate, state);
-    let answer = perform TextDelegationStages.main(aggregate_context);
+    perform TextDelegationOutput::precharged(TextStage::Aggregate, state);
+    let answer = perform TextDelegationStages::main(aggregate_context);
     if !bounded(answer, message_bytes()) {
-        return perform TextDelegationOutput.refused(state, "invalid bounded final answer");
+        return perform TextDelegationOutput::refused(state, "invalid bounded final answer");
     }
-    perform TextDelegationOutput.line("FINAL " + answer);
-    perform TextDelegationOutput.settled(state);
+    perform TextDelegationOutput::line("FINAL " + answer);
+    perform TextDelegationOutput::settled(state);
     return 0;
 }
 
@@ -210,13 +210,13 @@ public flow emit(state: TraceState, role: TraceRole, kind: TraceKind, name: stri
         text
     };
     let updated = add(state, event);
-    perform ConversationOutput.publish(event);
+    perform ConversationOutput::publish(event);
     return updated;
 }
 
 public flow failure(state: TraceState, message: string, status: i32) -> TextTurn {
     return TextTurn {
-        state = emit(state, TraceRole.Error, TraceKind.Error, "", message),
+        state = emit(state, TraceRole::Error, TraceKind::Error, "", message),
         status
     };
 }
@@ -250,7 +250,7 @@ public flow model_turn_controller(raw: string, maximum: i32, budget: i32, previo
     if 2 * (previous.characters + char_count(request)) + 128 * previous.events.len() + 256 > context_bytes() {
         return reject(previous, "model context capacity exhausted");
     }
-    var state = emit(previous, TraceRole.User, TraceKind.Input, "", request);
+    var state = emit(previous, TraceRole::User, TraceKind::Input, "", request);
     if maximum < 1 {
         return failure(state, "step limit exhausted", 4);
     }
@@ -262,8 +262,8 @@ public flow model_turn_controller(raw: string, maximum: i32, budget: i32, previo
         return failure(state, "model token reservation exhausted", 4);
     }
     state = charge(state);
-    state = emit(state, TraceRole.Model, TraceKind.Text, "qwen", "");
-    let response = perform ModelText.infer(Context {
+    state = emit(state, TraceRole::Model, TraceKind::Text, "qwen", "");
+    let response = perform ModelText::infer(Context {
         history = previous.events,
         request
     });
@@ -278,7 +278,7 @@ public flow model_turn_controller(raw: string, maximum: i32, budget: i32, previo
         return failure(state, "model output must be printable ASCII single-line text", 3);
     }
     return TextTurn {
-        state = emit(state, TraceRole.Assistant, TraceKind.Final, "", text),
+        state = emit(state, TraceRole::Assistant, TraceKind::Final, "", text),
         status = 0
     };
 }
@@ -305,7 +305,7 @@ public flow turn_controller(raw: string, maximum: i32, budget: i32, previous: Tr
     if full != "" {
         return failure(stop(previous), full, 4);
     }
-    var state = emit(previous, TraceRole.User, TraceKind.Input, "", request);
+    var state = emit(previous, TraceRole::User, TraceKind::Input, "", request);
     var used: i32 = 0;
     var has_result = false;
     var result = "";
@@ -317,18 +317,18 @@ public flow turn_controller(raw: string, maximum: i32, budget: i32, previous: Tr
         state = charge(state);
         let reply = next(request, previous.events, has_result, result);
         let (tool, text) = match reply {
-            Reply.Error(text) => {
+            Reply::Error(text) => {
                 return failure(state, text, 3);
             },
-            Reply.Final(text) => {
+            Reply::Final(text) => {
                 return TextTurn {
-                    state = emit(state, TraceRole.Assistant, TraceKind.Final, "", text),
+                    state = emit(state, TraceRole::Assistant, TraceKind::Final, "", text),
                     status = 0
                 };
             },
-            Reply.Tool(tool, text) => (tool, text)
+            Reply::Tool(tool, text) => (tool, text)
         };
-        state = emit(state, TraceRole.Model, TraceKind.Request, tool.name, text);
+        state = emit(state, TraceRole::Model, TraceKind::Request, tool.name, text);
         if used >= maximum {
             return failure(state, "step limit exhausted", 4);
         }
@@ -340,11 +340,11 @@ public flow turn_controller(raw: string, maximum: i32, budget: i32, previous: Tr
         let output = dispatch(tool, text);
         if !output.ok {
             return TextTurn {
-                state = emit(state, TraceRole.Tool, TraceKind.Error, tool.name, output.text),
+                state = emit(state, TraceRole::Tool, TraceKind::Error, tool.name, output.text),
                 status = 3
             };
         }
-        state = emit(state, TraceRole.Tool, TraceKind.Complete, tool.name, output.text);
+        state = emit(state, TraceRole::Tool, TraceKind::Complete, tool.name, output.text);
         result = output.text;
         has_result = true;
     }

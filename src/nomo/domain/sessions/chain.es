@@ -24,17 +24,17 @@ public enum ChainPhase {
 impl ChainPhase {
     public flow wire(self) -> string ![] {
         return match self {
-            ChainPhase.Admitted => "admitted",
-            ChainPhase.SummaryUnconfirmed => "summary-unconfirmed",
-            ChainPhase.SummaryConfirmed => "summary-confirmed"
+            ChainPhase::Admitted => "admitted",
+            ChainPhase::SummaryUnconfirmed => "summary-unconfirmed",
+            ChainPhase::SummaryConfirmed => "summary-confirmed"
         };
     }
 
     public flow parse(raw: string) -> ChainPhase ![] {
         return match raw {
-            "admitted" => ChainPhase.Admitted,
-            "summary-unconfirmed" => ChainPhase.SummaryUnconfirmed,
-            "summary-confirmed" => ChainPhase.SummaryConfirmed,
+            "admitted" => ChainPhase::Admitted,
+            "summary-unconfirmed" => ChainPhase::SummaryUnconfirmed,
+            "summary-confirmed" => ChainPhase::SummaryConfirmed,
             _ => abort("invalid ChainPhase spelling: " + raw)
         };
     }
@@ -48,15 +48,15 @@ public enum ChainEditPhase {
 impl ChainEditPhase {
     public flow wire(self) -> string ![] {
         return match self {
-            ChainEditPhase.Intent => "intent",
-            ChainEditPhase.Completed => "completed"
+            ChainEditPhase::Intent => "intent",
+            ChainEditPhase::Completed => "completed"
         };
     }
 
     public flow parse(raw: string) -> ChainEditPhase ![] {
         return match raw {
-            "intent" => ChainEditPhase.Intent,
-            "completed" => ChainEditPhase.Completed,
+            "intent" => ChainEditPhase::Intent,
+            "completed" => ChainEditPhase::Completed,
             _ => abort("invalid ChainEditPhase spelling: " + raw)
         };
     }
@@ -69,13 +69,13 @@ public enum RecoveryChoice {
 impl RecoveryChoice {
     public flow wire(self) -> string ![] {
         return match self {
-            RecoveryChoice.Abandon => "abandon"
+            RecoveryChoice::Abandon => "abandon"
         };
     }
 
     public flow parse(raw: string) -> RecoveryChoice ![] {
         return match raw {
-            "abandon" => RecoveryChoice.Abandon,
+            "abandon" => RecoveryChoice::Abandon,
             _ => abort("invalid RecoveryChoice spelling: " + raw)
         };
     }
@@ -84,9 +84,9 @@ impl RecoveryChoice {
 impl ChainPhase {
     public flow work_phase(self) -> Option<StoredWorkPhase> ![] {
         return match self {
-            ChainPhase.Admitted => None(),
-            ChainPhase.SummaryUnconfirmed => Some(StoredWorkPhase.SummaryUnconfirmed),
-            ChainPhase.SummaryConfirmed => Some(StoredWorkPhase.SummaryConfirmed)
+            ChainPhase::Admitted => None(),
+            ChainPhase::SummaryUnconfirmed => Some(StoredWorkPhase::SummaryUnconfirmed),
+            ChainPhase::SummaryConfirmed => Some(StoredWorkPhase::SummaryConfirmed)
         };
     }
 }
@@ -118,7 +118,7 @@ public flow parent_facts(parent: WorkChain) -> Result<Array<ParentFacts>, string
     if invalid != "" {
         return Err(invalid);
     }
-    if parent.turn != 1 || parent.phase != ChainPhase.SummaryConfirmed {
+    if parent.turn != 1 || parent.phase != ChainPhase::SummaryConfirmed {
         return Err("only a confirmed first v2 parent supplies context");
     }
     let record = match parent.work {
@@ -153,7 +153,7 @@ public flow parent_facts(parent: WorkChain) -> Result<Array<ParentFacts>, string
         }
     ];
     let encoded = match encode(
-        JsonValue.Array(result.iter().map(item => item.wire()).collect()),
+        JsonValue::Array(result.iter().map(item => item.wire()).collect()),
         "parent facts conversion refused",
         "parent facts encoding refused"
     ) {
@@ -180,10 +180,10 @@ public flow combined(current: Context, parent: Array<ParentFacts>) -> Input {
         current,
         parent
     };
-    let message = Message.new(value.wire());
+    let message = Message::new(value.wire());
     let converted: Option<Message<JsonValue>> = message.cast<JsonValue>();
     let data = match converted {
-        Some(item) => item.body,
+        Some(item) => item.content,
         None() => abort("chain context conversion refused"),
     };
     let encoded = match stringify(data) {
@@ -231,25 +231,15 @@ flow caps(value: Array<i32>) -> Caps {
     };
 }
 
-public flow lifetime() -> Caps {
-    return caps([26, 14, 94208, 393216, 2, 8192, 6, 12288, 2, 4096]);
-}
+public flow lifetime() -> Caps = caps([26, 14, 94208, 393216, 2, 8192, 6, 12288, 2, 4096]);
 
-public flow maximum() -> Caps {
-    return lifetime();
-}
+public flow maximum() -> Caps = lifetime();
 
-public flow turn_caps() -> Caps {
-    return caps([13, 7, 47104, 196608, 1, 4096, 3, 6144, 1, 2048]);
-}
+public flow turn_caps() -> Caps = caps([13, 7, 47104, 196608, 1, 4096, 3, 6144, 1, 2048]);
 
-public flow zero() -> Caps {
-    return caps([0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
-}
+public flow zero() -> Caps = caps([0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
 
-public flow summary_reservation() -> Caps {
-    return caps([1, 1, 2048, 65536, 0, 0, 0, 0, 0, 0]);
-}
+public flow summary_reservation() -> Caps = caps([1, 1, 2048, 65536, 0, 0, 0, 0, 0, 0]);
 
 public flow caps_error(value: Caps) -> string {
     let numbers = values(value);
@@ -343,9 +333,7 @@ public flow parse_policy(raw: string) -> Result<Caps, string> {
     return Ok(result);
 }
 
-public flow policy(raw: string) -> Result<Caps, string> {
-    return parse_policy(raw);
-}
+public flow policy(raw: string) -> Result<Caps, string> = parse_policy(raw);
 
 flow serialized(row: WorkChain) -> Result<string, string> {
     let encoded = match encode(
@@ -423,7 +411,7 @@ public flow work_chain_validate(row: WorkChain) -> string {
             return "work-chain second-turn allowance mismatch";
         }
     }
-    if row.phase == ChainPhase.Admitted {
+    if row.phase == ChainPhase::Admitted {
         if row.work != None() || row.reserved != turn_caps() {
             return "invalid work-chain admitted reservation";
         }
@@ -446,7 +434,7 @@ public flow work_chain_validate(row: WorkChain) -> string {
             || captured.evidence.allowed != row.allowed {
             return "work-chain captured work binding mismatch";
         }
-        let expected = if row.phase == ChainPhase.SummaryConfirmed {
+        let expected = if row.phase == ChainPhase::SummaryConfirmed {
             zero()
         } else {
             summary_reservation()
@@ -537,7 +525,7 @@ flow initial_format(
     };
     let row = WorkChain {
         format,
-        phase = ChainPhase.Admitted,
+        phase = ChainPhase::Admitted,
         chain = id,
         turn = 1,
         id,
@@ -599,7 +587,7 @@ public flow successor(
     if parent.format != 2 {
         return Err("user-context work cannot continue or resume");
     }
-    if parent.turn != 1 || parent.phase != ChainPhase.SummaryConfirmed {
+    if parent.turn != 1 || parent.phase != ChainPhase::SummaryConfirmed {
         return Err("only a confirmed first v2 turn can continue; no third turn or v1 upgrade");
     }
     let reservation = match reserve(parent.remaining, policy) {
@@ -616,7 +604,7 @@ public flow successor(
     };
     let row = parent {
         format = 2,
-        phase = ChainPhase.Admitted,
+        phase = ChainPhase::Admitted,
         turn = 2,
         id,
         request,
@@ -651,7 +639,7 @@ public flow linked(parent: WorkChain, parent_version: string, child: WorkChain) 
     if invalid_child != "" {
         return invalid_child;
     }
-    if parent.turn != 1 || parent.phase != ChainPhase.SummaryConfirmed || child.turn != 2
+    if parent.turn != 1 || parent.phase != ChainPhase::SummaryConfirmed || child.turn != 2
         || child.parent_id != parent.id || child.chain != parent.chain || child.workspace != parent.workspace
         || child.region != parent.region || child.path != parent.path || child.allowed != parent.allowed
         || child.parent_version != parent_version || child.id == parent.id {
@@ -709,11 +697,11 @@ public flow publish_partial(row: WorkChain, work: CapturedWork) -> Result<WorkCh
     if invalid != "" {
         return Err(invalid);
     }
-    if row.phase != ChainPhase.Admitted || work.phase != StoredWorkPhase.SummaryUnconfirmed {
+    if row.phase != ChainPhase::Admitted || work.phase != StoredWorkPhase::SummaryUnconfirmed {
         return Err("chain partial requires its original admission and confirmed edit");
     }
     let result = row {
-        phase = ChainPhase.SummaryUnconfirmed,
+        phase = ChainPhase::SummaryUnconfirmed,
         reserved = summary_reservation(),
         work = Some(work)
     };
@@ -729,7 +717,7 @@ public flow confirm(row: WorkChain, summary: string) -> Result<WorkChain, string
     if invalid != "" {
         return Err(invalid);
     }
-    if row.phase != ChainPhase.SummaryUnconfirmed {
+    if row.phase != ChainPhase::SummaryUnconfirmed {
         return Err("chain summary requires an unconfirmed work record");
     }
     let work = match row.work {
@@ -745,7 +733,7 @@ public flow confirm(row: WorkChain, summary: string) -> Result<WorkChain, string
         }
     };
     let result = row {
-        phase = ChainPhase.SummaryConfirmed,
+        phase = ChainPhase::SummaryConfirmed,
         reserved = zero(),
         work = Some(completed)
     };
@@ -828,7 +816,7 @@ public flow journal_error(row: WorkChain, journal: Option<CapturedChainEdit>) ->
             }
             match row.work {
                 Some(work) => {
-                    if value.phase != ChainEditPhase.Completed || !same_binding(value.binding, work.binding) {
+                    if value.phase != ChainEditPhase::Completed || !same_binding(value.binding, work.binding) {
                         return "v2 work and completed edit journal differ";
                     }
                 },
@@ -921,7 +909,7 @@ public flow eligible(view: Snapshot, workspace: string, path: string) -> bool {
         return false;
     }
     return match view.root {
-        Some(value) => value.value.format == 2 && value.value.phase == ChainPhase.SummaryConfirmed
+        Some(value) => value.value.format == 2 && value.value.phase == ChainPhase::SummaryConfirmed
             && view.child == None() && view.child_journal == None(),
         None() => false,
     };
@@ -949,13 +937,13 @@ public flow select(view: Snapshot, workspace: string, path: string, selector: Se
         None() => (),
     }
     return match selector {
-        Selector.All => Ok(rows),
-        Selector.Latest => if rows.len() == 0 {
+        Selector::All => Ok(rows),
+        Selector::Latest => if rows.len() == 0 {
             Ok([])
         } else {
             Ok([rows[rows.len() - 1]])
         },
-        Selector.Exact(id) => {
+        Selector::Exact(id) => {
             let error = selector_error(id, workspace, path);
             if error != "" {
                 return Err(error);
@@ -970,7 +958,7 @@ public flow select(view: Snapshot, workspace: string, path: string, selector: Se
             }
             Err("v2 discovery selected ID missing")
         }
-        Selector.Parent => if eligible(view, workspace, path) {
+        Selector::Parent => if eligible(view, workspace, path) {
             Ok([rows[0]])
         } else {
             Err("latest continuation requires a confirmed first turn and unused second slot; no fallback or replay")
@@ -1088,23 +1076,23 @@ public flow wire_chain(input: WorkChain) -> JsonValue ![] {
     return json_fields(
         json_value(input),
         [
-            ("phase", JsonValue.String(input.phase.wire())),
+            ("phase", JsonValue::String(input.phase.wire())),
             ("work", json_value(input.work.map(item => nomo.domain.sessions.work.wire_stored_work(item))))
         ]
     );
 }
 
 public flow wire_chain_journal(input: ChainEditJournal) -> JsonValue ![] {
-    return json_fields(json_value(input), [("phase", JsonValue.String(input.phase.wire()))]);
+    return json_fields(json_value(input), [("phase", JsonValue::String(input.phase.wire()))]);
 }
 
 public flow wire_recovery(input: RecordedRecovery) -> JsonValue ![] {
-    return json_fields(json_value(input), [("choice", JsonValue.String(input.choice.wire()))]);
+    return json_fields(json_value(input), [("choice", JsonValue::String(input.choice.wire()))]);
 }
 
 impl ParentFacts {
     public flow wire(self) -> JsonValue ![] {
-        return json_fields(json_value(self), [("operation", JsonValue.String(self.operation.wire()))]);
+        return json_fields(json_value(self), [("operation", JsonValue::String(self.operation.wire()))]);
     }
 }
 impl Input {
@@ -1113,7 +1101,7 @@ impl Input {
             json_value(self),
             [
                 ("current", self.current.wire()),
-                ("parent", JsonValue.Array(self.parent.iter().map(item => item.wire()).collect()))
+                ("parent", JsonValue::Array(self.parent.iter().map(item => item.wire()).collect()))
             ]
         );
     }

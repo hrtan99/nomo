@@ -6,7 +6,7 @@ import nomo.domain.processes.{TerminalId, TerminalSize, TerminalRecord, Terminal
 import nomo.application.conversation.ports.SavedJobsReader;
 import nomo.application.execution.ports.{ArchivedJobCatalog, ArchivedJobParts, JobRepository, OutputArchive};
 import nomo.domain.processes.{ArchivedProcessJob, ProcessJob, ProcessOutput};
-import std.memory.MemoryCursor;
+import std.memory.{MemoryConflict, MemoryCursor, MemoryRegion, StorageError, Store};
 import std.text.{from_i64, from_usize};
 
 alias ArchivedSchema = MemoryRegion<{
@@ -22,9 +22,7 @@ public let ArchivedJobs = std.memory.region<ArchivedSchema>(
 public type NativeJobs = {};
 
 impl NativeJobs ~ JobRepository {
-    flow load(self, id: string) -> Option<ProcessJob> ![Memory, Error<StorageError>] {
-        return ProcessJobs.Jobs.get(id);
-    }
+    flow load(self, id: string) -> Option<ProcessJob> ![Memory, Error<StorageError>] = ProcessJobs.Jobs.get(id);
 
     flow insert(self, value: ProcessJob) -> unit ![Memory, Error<StorageError>, Error<MemoryConflict>] {
         ProcessJobs.Jobs.insert(value.id, value);
@@ -155,7 +153,7 @@ impl NativeTerminals ~ TerminalRepository {
             TerminalHead {
                 chunks = 0,
                 total_bytes = 0,
-                state = TerminalState.Starting
+                state = TerminalState::Starting
             }
         );
         Terminals.Sizes.insert(terminal.id.value, terminal.initial_size);

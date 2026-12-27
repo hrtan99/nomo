@@ -106,7 +106,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 set -- ${task_arguments[@]+"${task_arguments[@]}"}
-if [[ -n "${NOMO_MODEL_API_KEY_FILE:-}" ]]; then
+if [[ "$task_gui" == false && -n "${NOMO_MODEL_API_KEY_FILE:-}" ]]; then
   export NOMO_MODEL_API_KEY="$(< "$NOMO_MODEL_API_KEY_FILE")"
 fi
 umask 077
@@ -117,12 +117,13 @@ task_traces="${NOMO_NATIVE_TRACE_ROOT:-$NOMO_NATIVE_STATE/traces}"
 mkdir -p -- "$task_traces"
 task_traces="$(cd -- "$task_traces" && pwd -P)"
 export NOMO_NATIVE_UID="$(id -u)" NOMO_NATIVE_GID="$(id -g)"
-task_cache="${NOMO_APPLICATION_CACHE_DIR:-${NOMO_GUI_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/nomo/etas-0.30.3}}"
+task_cache="${NOMO_APPLICATION_CACHE_DIR:-${NOMO_GUI_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/nomo/etas-0.43.0}}"
 mkdir -p -- "$task_cache"
 export NOMO_APPLICATION_CACHE_DIR="$(cd -- "$task_cache" && pwd -P)"
 task_flow=native_project
 if [[ "$task_gui" == true ]]; then task_flow=native_tui; fi
 "$task_root/scripts/nomo-application" --prepare "$task_flow" "$NOMO_APPLICATION_CACHE_DIR"
+export NOMO_PREPARED_FLOW="$task_flow"
 task_service="${NOMO_MODEL_BASE_URL:-https://api.minimax.cn/v1}"
 task_submit_from=""
 task_default_model="${NOMO_MODEL_NAME:-}"
@@ -132,6 +133,11 @@ if [[ -z "$task_default_model" ]]; then
     https://ark.cn-beijing.volces.com/api/v3) task_default_model=doubao-seed-evolving ;;
     *) task_default_model=MiniMax-M3.1-Flash ;;
   esac
+fi
+if [[ "$task_gui" == true ]]; then
+  source "$task_root/scripts/lib/model-bindings.sh"
+  nomo_bindings_init "$task_service" "$task_root"
+  task_original_choices=${NOMO_MODEL_CHOICES:-}
 fi
 while true; do
   task_arguments=()
@@ -153,13 +159,27 @@ while true; do
   if [[ "$task_project" == "~/"* ]]; then task_project="$HOME/${task_project:2}"; fi
   export NOMO_NATIVE_WORKSPACE="$(cd -- "$task_project" && pwd -P)"
   if [[ "$task_gui" == true ]]; then
+    nomo_binding_open "$NOMO_NATIVE_WORKSPACE" "$NOMO_NATIVE_STATE/provider-preferences"
+    if [[ -z "$binding_key" && -t 0 && -t 1 ]]; then
+      nomo_provider_setup "$binding_service" startup
+      nomo_binding_open "$NOMO_NATIVE_WORKSPACE" "$NOMO_NATIVE_STATE/provider-preferences"
+      if [[ -z "$binding_key" ]]; then exit 0; fi
+    fi
+    task_service=$binding_service
+    export NOMO_MODEL_BASE_URL="$task_service" NOMO_MODEL_API_KEY="$binding_key"
+    NOMO_MODEL_CHOICES=$(nomo_catalog_for "$task_service")
+    if [[ "$task_service" == "$binding_origin" ]]; then NOMO_MODEL_CHOICES="$NOMO_MODEL_CHOICES,$task_original_choices"; fi
+    export NOMO_MODEL_CHOICES
     # Existing project preferences remain the fallback for conversations without
     # a choice. The last Host is only a startup hint; Etas resolves the actual session.
-    task_key="$(printf '%s\0%s' "$NOMO_NATIVE_WORKSPACE" "${task_service%/}" | shasum -a 256)"
+    task_key=$binding_project_key
+    if [[ "${task_service%/}" != "$binding_origin" ]]; then
+      task_key="$(printf '%s\0%s' "$NOMO_NATIVE_WORKSPACE" "${task_service%/}" | nomo_sha256)"
+    fi
     task_preferences="$NOMO_NATIVE_STATE/model-preferences"
     task_preference="$task_preferences/${task_key%% *}"
-    task_fallback="$task_default_model"
-    if [[ -s "$task_preference" ]]; then IFS= read -r task_fallback < "$task_preference"; fi
+    task_fallback="${binding_model:-$task_default_model}"
+    if [[ -z "$binding_model" && -s "$task_preference" ]]; then IFS= read -r task_fallback < "$task_preference"; fi
     task_override=false
     if [[ -n "$task_requested_model" ]]; then
       export NOMO_MODEL_NAME="$task_requested_model"
@@ -170,7 +190,7 @@ while true; do
       task_temp="$(mktemp "$task_preferences/.host-XXXXXXXX")"
       printf '%s\n' "$task_host_model" > "$task_temp"
       mv -f -- "$task_temp" "$task_preference.host"
-    elif [[ -s "$task_preference.host" ]]; then
+    elif [[ -z "$binding_model" && -s "$task_preference.host" ]]; then
       IFS= read -r NOMO_MODEL_NAME < "$task_preference.host"
       export NOMO_MODEL_NAME
     else
@@ -185,7 +205,7 @@ while true; do
   set +e
   task_command=(docker compose --project-name nomo-native --env-file /dev/null \
     --file "$task_root/compose.yaml" \
-    --file "$task_root/config/etas-0303-official-compose.yaml" \
+    --file "$task_root/config/etas-0430-abc-official-compose.yaml" \
     --file "$task_root/config/local-tryout-compose.yaml" \
     --file "$task_root/config/nomo-native-launch-compose.yaml" \
     --file "$task_root/config/nomo-native-compose.yaml" \
@@ -220,7 +240,7 @@ while true; do
     # TUI and core share one Host, one policy profile and one execution trace.
     task_command=(docker --config "$task_docker_config" compose --project-name nomo-gui --env-file /dev/null \
       --file "$task_root/compose.yaml" \
-      --file "$task_root/config/etas-0303-official-compose.yaml" \
+      --file "$task_root/config/etas-0430-abc-official-compose.yaml" \
       --file "$task_root/config/local-tryout-compose.yaml" \
       --file "$task_root/config/nomo-native-launch-compose.yaml" \
       --file "$task_root/config/nomo-native-compose.yaml" \
@@ -232,7 +252,7 @@ while true; do
       --args --workspace "$NOMO_NATIVE_WORKSPACE" "$@" \
       --gui-settings --gui-model "$NOMO_MODEL_NAME" --gui-screen-held --gui-default-model "$task_fallback" --gui-override "$task_override" \
       --gui-utc-offset "$(date +%z)" \
-      --gui-service "$task_service" \
+      --gui-service "$task_service" ${binding_args[@]+"${binding_args[@]}"} \
       --gui-submit-from "$task_submit_from" --gui-host "${NOMO_NATIVE_EVIDENCE##*/}")
     task_submit_from=""
     if [[ -n "$task_notice" ]]; then task_command+=(--gui-error "$task_notice" "$task_failed_host" "$task_denied"); fi
@@ -249,7 +269,8 @@ while true; do
     if [[ "$task_gui" == true ]]; then
       # A wait builtin lets HUP/INT/TERM run the cleanup trap immediately.
       task_started=$(date +%s)
-      "${task_command[@]}" <&0 &
+      # The GUI already resolved the endpoint-specific key. Disable the CLI fallback.
+      MINIMAX_API_KEY="" "${task_command[@]}" <&0 &
       task_transport_pid=$!
       wait "$task_transport_pid"
       task_status=$?
@@ -335,9 +356,26 @@ while true; do
     exit "$task_status"
   fi
   task_notice=""
+  if [[ "$task_gui" == true && -f "$NOMO_NATIVE_EVIDENCE/provider-setup" ]]; then
+    jq -e '.outcome.kind == "completed" and .value == {"kind":"number","type":"i32","value":"2"}' \
+      "$NOMO_NATIVE_EVIDENCE/trace.json" >/dev/null
+    if [[ -n "$task_screen" ]]; then printf '\033[0m\033[?25h\033[?1049l'; task_screen=""; fi
+    nomo_provider_resume "$NOMO_NATIVE_EVIDENCE/provider-setup"
+    while [[ $# -gt 0 && "$1" != --check && "$1" != --check=* ]]; do shift; done
+    set -- --id "$binding_session" "$@"
+    continue
+  fi
   if [[ "$task_gui" == true && -f "$NOMO_NATIVE_EVIDENCE/model-handoff" ]]; then
     # The native entry returns 1 for a model handoff and 0 for ordinary exit.
-    # Interpret only a session and model, never a new project, command or endpoint.
+    # A manual provider switch never replays input or stages an outbox.
+    if jq -e 'type == "array" and length == 3' "$NOMO_NATIVE_EVIDENCE/model-handoff" >/dev/null; then
+      jq -e '.outcome.kind == "completed" and .value == {"kind":"number","type":"i32","value":"1"}' \
+        "$NOMO_NATIVE_EVIDENCE/trace.json" >/dev/null
+      nomo_binding_save "$NOMO_NATIVE_EVIDENCE/model-handoff"
+      while [[ $# -gt 0 && "$1" != --check && "$1" != --check=* ]]; do shift; done
+      set -- --id "$binding_session" --model "$binding_model" "$@"
+      continue
+    fi
     task_route="$NOMO_NATIVE_EVIDENCE/model-route"
     jq -er --slurpfile route "$NOMO_NATIVE_EVIDENCE/model-handoff" '
       select(.outcome.kind == "completed" and .value == {"kind":"number","type":"i32","value":"1"})

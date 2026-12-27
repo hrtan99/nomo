@@ -25,9 +25,7 @@ import std.text.from_usize;
 import std.text.get_byte_slice;
 import std.text.pad_end;
 
-public flow ordered(a: Point, b: Point) -> bool {
-    return a.y < b.y || (a.y == b.y && a.x <= b.x);
-}
+public flow ordered(a: Point, b: Point) -> bool = a.y < b.y || (a.y == b.y && a.x <= b.x);
 
 public flow smaller(a: usize, b: usize) -> usize {
     return if a < b { a } else { b };
@@ -37,17 +35,15 @@ public flow larger(a: usize, b: usize) -> usize {
     return if a > b { a } else { b };
 }
 
-public flow cursor(x: usize, y: usize) -> string {
-    return "\u{1b}[" + from_usize(y) + ";" + from_usize(x) + "H";
-}
+public flow cursor(x: usize, y: usize) -> string = "\u{1b}[" + from_usize(y) + ";" + from_usize(x) + "H";
 
 // When a pane boundary cuts through a wide glyph, keep its physical columns
 // as spaces. Following text must stay at its original screen position.
 
 public flow cells(text: string, start: usize, stop: usize) -> string {
     if start == stop { return ""; }
-    let a = column_to_byte(text, start, ColumnBias.After).unwrap();
-    let b = column_to_byte(text, stop, ColumnBias.Before).unwrap();
+    let a = column_to_byte(text, start, ColumnBias::After).unwrap();
+    let b = column_to_byte(text, stop, ColumnBias::Before).unwrap();
     if a > b { return pad_end("", stop - start, ' '); }
     let first = display_width(get_byte_slice(text, [0, a)).unwrap()).unwrap();
     let last = display_width(get_byte_slice(text, [0, b)).unwrap()).unwrap();
@@ -106,7 +102,7 @@ impl Row {
         }
         var text = "";
         var width: usize = 0;
-        var restore = TextBuilder.new();
+        var restore = TextBuilder::new();
         for span in frame.spans(y) {
             if span.x > right { continue; }
             // A rendered span occupies at most one column per UTF-8 byte.
@@ -155,27 +151,25 @@ public type Pointer = {
 
 impl Pointer {
     public flow idle() -> Pointer {
-        return Pointer { anchor = None(), end = Point { x = 0, y = 0 }, frame = None(), painted = None(), lines = Map.new(), left = 1, right = 1, draft = false };
+        return Pointer { anchor = None(), end = Point { x = 0, y = 0 }, frame = None(), painted = None(), lines = Map::new(), left = 1, right = 1, draft = false };
     }
 
-    public flow dragging(self) -> bool {
-        return self.frame != None();
-    }
+    public flow dragging(self) -> bool = self.frame != None();
 
     public flow interrupted(self, event: TerminalEvent) -> bool {
         if self.anchor == None() { return false; }
         return match event {
-            TerminalEvent.Mouse(mouse) => match mouse.kind { MouseKind.Scroll { columns, rows } => true, _ => false },
-            TerminalEvent.Key(_) => true,
-            TerminalEvent.Resize(_) => true,
-            TerminalEvent.Focus(false) => true,
-            TerminalEvent.Paste(_) => true,
+            TerminalEvent::Mouse(mouse) => match mouse.kind { MouseKind::Scroll { columns, rows } => true, _ => false },
+            TerminalEvent::Key(_) => true,
+            TerminalEvent::Resize(_) => true,
+            TerminalEvent::Focus(false) => true,
+            TerminalEvent::Paste(_) => true,
             _ => false,
         };
     }
 
     public flow needs_frame(self, event: MouseEvent) -> bool {
-        return self.anchor != None() && !self.dragging() && (event.kind == MouseKind.Drag || event.kind == MouseKind.Up)
+        return self.anchor != None() && !self.dragging() && (event.kind == MouseKind::Drag || event.kind == MouseKind::Up)
             && (self.end.x != event.column + 1 || self.end.y != event.row + 1);
     }
 
@@ -199,7 +193,7 @@ impl Pointer {
     public flow row(self, y: usize) -> Row {
         return match self.lines.get(y) {
             Some(row) => row,
-            None() => Row.read(self.frame.unwrap(), y, self.left, self.right),
+            None() => Row::read(self.frame.unwrap(), y, self.left, self.right),
         };
     }
 
@@ -208,7 +202,7 @@ impl Pointer {
         var next = self;
         let previous = self.painted.unwrap_or(self.anchor.unwrap());
         var y = smaller(previous.y, self.end.y);
-        var output = TextBuilder.new();
+        var output = TextBuilder::new();
         while y <= larger(previous.y, self.end.y) {
             let source = next.row(y);
             let (old_start, old_stop) = if self.painted != None() { self.interval(previous, y, source) } else { (0, 0) };
@@ -218,7 +212,7 @@ impl Pointer {
                 next = next { lines = next.lines.insert(y, row) };
                 let shrank = old_stop > old_start && (start > old_start || stop < old_stop);
                 if shrank && row.width > 0 {
-                    let restore = if row.restore == "" { Row.read(self.frame.unwrap(), y, self.left, self.right, true).restore } else { row.restore };
+                    let restore = if row.restore == "" { Row::read(self.frame.unwrap(), y, self.left, self.right, true).restore } else { row.restore };
                     output.append(cursor(self.left, y) + "\u{1b}[0m\u{1b}[" + from_usize(row.width) + "X" + restore);
                 }
                 let from = if !shrank && old_stop > old_start && start == old_start { old_stop } else { start };
@@ -242,7 +236,7 @@ impl Pointer {
         let anchor = self.anchor.unwrap();
         var y = smaller(anchor.y, self.end.y);
         let last = larger(anchor.y, self.end.y);
-        var output = TextBuilder.new();
+        var output = TextBuilder::new();
         var previous: Option<usize> = None();
         var pending: Option<SourceSlice> = None();
         while y <= last {
@@ -299,13 +293,13 @@ public type Range = { text: string, draft: Option<DraftSlice>, surface: Option<S
 impl Range {
     public flow overlay(self, frame: Frame, erase: bool) -> bytes {
         if self.surface != frame.surface { return "".utf8; }
-        var output = TextBuilder.new();
+        var output = TextBuilder::new();
         for mark in self.marks {
             let projected = match mark.id { Some(id) => frame.visible_y(id, mark.original), None() => Some(mark.y) };
             if projected == None() { continue; }
             let y = projected.unwrap();
             if erase || mark.id == None() {
-                let row = Row.read(frame, y, mark.left, mark.right, erase);
+                let row = Row::read(frame, y, mark.left, mark.right, erase);
                 // A themed panel can paint extra padding after the same label.
                 // Compare the label for re-highlighting, keeping the copied text verbatim.
                 if row.text != mark.original && (mark.id != None()
@@ -323,8 +317,8 @@ impl Range {
 
 public flow left_drag(event: TerminalEvent) -> bool {
     return match event {
-        TerminalEvent.Mouse(mouse) => mouse.kind == std.terminal.MouseKind.Drag
-            && (mouse.button == Some(std.terminal.MouseButton.Left) || mouse.button == None()),
+        TerminalEvent::Mouse(mouse) => mouse.kind == std.terminal.MouseKind::Drag
+            && (mouse.button == Some(std.terminal.MouseButton::Left) || mouse.button == None()),
         _ => false,
     };
 }
@@ -338,15 +332,15 @@ public flow superseded_drag(event: TerminalEvent, following: Option<TerminalEven
 
 public flow native_mode(active: bool, event: TerminalEvent) -> (bool, bool) {
     return match event {
-        TerminalEvent.Key(key) => {
-            let ctrl = key.modifiers.contains(KeyModifier.Ctrl);
-            if key.kind == KeyKind.Release { (active, active) }
-            else if ctrl && key.code == KeyCode.Char('g') { (!active, true) }
-            else if active && key.code == KeyCode.Escape { (false, true) }
+        TerminalEvent::Key(key) => {
+            let ctrl = key.modifiers.contains(KeyModifier::Ctrl);
+            if key.kind == KeyKind::Release { (active, active) }
+            else if ctrl && key.code == KeyCode::Char('g') { (!active, true) }
+            else if active && key.code == KeyCode::Escape { (false, true) }
             else { (false, false) }
         },
-        TerminalEvent.Resize(_) => (false, false),
-        TerminalEvent.Paste(_) => (false, false),
+        TerminalEvent::Resize(_) => (false, false),
+        TerminalEvent::Paste(_) => (false, false),
         _ => (active, active),
     };
 }
@@ -357,16 +351,12 @@ public type SelectionInput = { state: Selection, consumed: bool, click: bool, re
 
 impl Selection {
     public flow empty() -> Selection {
-        return Selection { pointer = Pointer.idle(), retained = None(), native = false };
+        return Selection { pointer = Pointer::idle(), retained = None(), native = false };
     }
 
-    public flow accepts_scroll(self) -> bool {
-        return !self.native && self.pointer.anchor == None();
-    }
+    public flow accepts_scroll(self) -> bool = !self.native && self.pointer.anchor == None();
 
-    public flow holds_frame(self) -> bool {
-        return self.native || self.pointer.dragging();
-    }
+    public flow holds_frame(self) -> bool = self.native || self.pointer.dragging();
 
     // Like xterm.js, releasing the mouse ends tracking but keeps the selection.
     public flow input(self, event: TerminalEvent, following: Option<TerminalEvent>,
@@ -383,25 +373,25 @@ impl Selection {
                 let visible = get_byte_slice(hint, [0, smaller(hint.length, size.columns))).unwrap();
                 result = result { output = result.output + ("\u{1b}[?25l" + cursor(1, size.rows) + "\u{1b}[0m\u{1b}[2K" + visible).utf8 };
             }
-            let empty = Selection.empty();
+            let empty = Selection::empty();
             return result { state = empty { native }, redraw = !native };
         }
         if consumed { return result; }
         if self.retained != None() && self.retained.unwrap().surface == screen.base.surface {
             let range = self.retained.unwrap();
             match event {
-                TerminalEvent.Key(key) => {
-                    let edit_key = key.kind != KeyKind.Release
-                        && (key.modifiers.contains(KeyModifier.Ctrl) || key.modifiers.contains(KeyModifier.Super));
-                    if edit_key && (key.code == KeyCode.Char('c') || key.code == KeyCode.Char('C')) {
+                TerminalEvent::Key(key) => {
+                    let edit_key = key.kind != KeyKind::Release
+                        && (key.modifiers.contains(KeyModifier::Ctrl) || key.modifiers.contains(KeyModifier::Super));
+                    if edit_key && (key.code == KeyCode::Char('c') || key.code == KeyCode::Char('C')) {
                         return result { consumed = true, copied = Some(range.text) };
                     }
-                    if edit_key && (key.code == KeyCode.Char('x') || key.code == KeyCode.Char('X')) {
+                    if edit_key && (key.code == KeyCode::Char('x') || key.code == KeyCode::Char('X')) {
                         if range.draft == None() { return result { consumed = true }; }
-                        return result { consumed = true, cut = range.draft, state = Selection.empty() };
+                        return result { consumed = true, cut = range.draft, state = Selection::empty() };
                     }
                 },
-                TerminalEvent.Paste(_) => { result = result { paste_over = range.draft }; },
+                TerminalEvent::Paste(_) => { result = result { paste_over = range.draft }; },
                 _ => (),
             }
         }
@@ -409,44 +399,44 @@ impl Selection {
             return result { consumed = true };
         }
         let press = match event {
-            TerminalEvent.Mouse(mouse) => mouse.kind == MouseKind.Down && mouse.button == Some(MouseButton.Left),
+            TerminalEvent::Mouse(mouse) => mouse.kind == MouseKind::Down && mouse.button == Some(MouseButton::Left),
             _ => false,
         };
         let clears = match event {
-            TerminalEvent.Key(key) => key.kind != KeyKind.Release && key.code != KeyCode.PageUp && key.code != KeyCode.PageDown,
-            TerminalEvent.Resize(_) => true,
-            TerminalEvent.Paste(_) => true,
+            TerminalEvent::Key(key) => key.kind != KeyKind::Release && key.code != KeyCode::PageUp && key.code != KeyCode::PageDown,
+            TerminalEvent::Resize(_) => true,
+            TerminalEvent::Paste(_) => true,
             _ => press,
         };
         if clears && self.retained != None() {
             if press {
                 result = result { output = result.output + self.retained.unwrap().overlay(screen.snapshot(), true) };
             }
-            let escape = match event { TerminalEvent.Key(key) => key.code == KeyCode.Escape, _ => false };
-            result = result { state = Selection.empty(), consumed = escape, redraw = !press };
+            let escape = match event { TerminalEvent::Key(key) => key.code == KeyCode::Escape, _ => false };
+            result = result { state = Selection::empty(), consumed = escape, redraw = !press };
         }
         if self.pointer.interrupted(event) {
-            return result { state = Selection.empty(), redraw = self.pointer.dragging() || result.redraw };
+            return result { state = Selection::empty(), redraw = self.pointer.dragging() || result.redraw };
         }
-        let mouse = match event { TerminalEvent.Mouse(value) => value, _ => { return result; } };
+        let mouse = match event { TerminalEvent::Mouse(value) => value, _ => { return result; } };
         let at = Point { x = smaller(size.columns, mouse.column + 1), y = smaller(size.rows, mouse.row + 1) };
         var pointer = self.pointer;
         if press {
-            pointer = Pointer.idle();
+            pointer = Pointer::idle();
             let in_draft = match draft { Some(editor) => editor.layout.contains(size, at.x, at.y), None() => false };
             let next = pointer { anchor = Some(at), end = at, draft = in_draft };
             return result { state = self { pointer = next, retained = None() } };
         }
-        if pointer.anchor == None() || (mouse.kind != MouseKind.Drag && mouse.kind != MouseKind.Up)
-            || (mouse.button != None() && mouse.button != Some(MouseButton.Left)) { return result; }
+        if pointer.anchor == None() || (mouse.kind != MouseKind::Drag && mouse.kind != MouseKind::Up)
+            || (mouse.button != None() && mouse.button != Some(MouseButton::Left)) { return result; }
         if pointer.needs_frame(mouse) {
             let (left, right) = screen.panel_columns(pointer.anchor.unwrap(), size);
             pointer = pointer { frame = Some(screen.snapshot()), left, right };
         }
         pointer = pointer { end = at };
-        if mouse.kind == MouseKind.Drag { return result { state = self { pointer } }; }
+        if mouse.kind == MouseKind::Drag { return result { state = self { pointer } }; }
         if !pointer.dragging() {
-            return result { state = Selection.empty(), click = pointer.anchor == Some(at) };
+            return result { state = Selection::empty(), click = pointer.anchor == Some(at) };
         }
         let anchor = pointer.anchor.unwrap();
         let forward = ordered(anchor, at);
@@ -465,7 +455,7 @@ impl Selection {
             None() => displayed,
         };
         let range = Range { text, draft = slice, surface = pointer.frame.unwrap().surface, marks };
-        return result { state = self { pointer = Pointer.idle(), retained = Some(range) },
+        return result { state = self { pointer = Pointer::idle(), retained = Some(range) },
             copied = if text == "" { None() } else { Some(text) } };
     }
 

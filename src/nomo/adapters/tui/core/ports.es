@@ -1,5 +1,6 @@
 module nomo.adapters.tui.core.ports;
 
+import std.memory.{MemoryConflict, StorageError};
 import std.runtime.time.Duration;
 import std.runtime.time.Instant;
 import nomo.application.conversation.ports.ToolProgress;
@@ -35,9 +36,11 @@ public type Snapshot = {
 
 public enum Pane { Chat, Activity, Graph }
 
-public enum Picker { Closed, Projects, Sessions, Folder, Recovery, Models, ModelName, Files, Rename, AgentHelp }
+public enum Picker { Closed, Projects, Sessions, Folder, Recovery, Providers, Models, ModelName, Files, Rename, AgentHelp }
 
-public enum Action { Pass, Handled, Open(string), Resume(string), Resolve(string), Model(string), BrowseFiles(string), InsertFile(string), NewChat, Rename(string) }
+public enum Action { Pass, Handled, Open(string), Resume(string), Resolve(string), Model(string), ConfigureProvider(string), BrowseFiles(string), InsertFile(string), NewChat, Rename(string) }
+
+public type Provider = { title: string, service: string, models: Array<string>, key_hint: string };
 
 public type Desk = {
     earlier: i64,
@@ -64,7 +67,11 @@ public type Desk = {
     directory: string,
     file_error: string,
     files: Array<Choice>,
-    models: Array<string>
+    models: Array<string>,
+    providers: Array<Provider>,
+    browsing_service: string,
+    bound_catalog: bool,
+    manage_providers: bool
 };
 
 public enum Status {
@@ -76,7 +83,8 @@ public enum Status {
     Failed,
 }
 
-public enum NodeKind { Agent, Tool(usize) }
+// The event index identifies a call across live updates and transcript pages.
+public enum NodeKind { Agent, Team(usize), Member(usize), Tool(usize) }
 
 public type Node = {
     kind: NodeKind,
@@ -147,6 +155,7 @@ public type ModelTransfer = { session: string, service: string, model: string, p
 public enum Outcome {
     Exited(i32),
     Restart(ModelTransfer),
+    Configure(string, string),
 }
 
 public enum Event {
@@ -192,10 +201,10 @@ public spec WorkbenchActions {
     flow enter(self, state: Session) -> DraftResult
         ![WorkbenchOperations, CommandParsing, std.effects.Clock, Error<std.runtime.time.TimeError>];
     flow mention(self, state: Session) -> Session
-        ![std.effects.Fs.list<nomo.application.resources.ProjectRoot>, std.effects.Fs.stat<nomo.application.resources.ProjectRoot>, Error<BudgetExceeded>];
+        ![std.effects.Fs::list<nomo.application.resources.ProjectRoot>, std.effects.Fs::stat<nomo.application.resources.ProjectRoot>, Error<BudgetExceeded>];
     flow restore(self, state: Session, first: bool, defaults: WorkbenchDefaults) -> Session
-        ![std.task.Async, Memory, Error<StorageError>];
-    flow dispatch(self, state: Session, desk: Desk, action: Action) -> Session ![WorkbenchOperations, std.effects.Clock, Console, Error<std.io.IOError>, Error<std.runtime.time.TimeError>, Memory, Error<StorageError>, Error<MemoryConflict>, std.effects.Fs.list<nomo.application.resources.ProjectRoot>, std.effects.Fs.stat<nomo.application.resources.ProjectRoot>, Error<std.fs.IOError>, Error<BudgetExceeded>];
+        ![std.task.Async, Memory, Error<StorageError>, Error<std.task.TaskError>, Error<BudgetExceeded>];
+    flow dispatch(self, state: Session, desk: Desk, action: Action) -> Session ![WorkbenchOperations, std.effects.Clock, Console, Error<std.io.IOError>, Error<std.runtime.time.TimeError>, Memory, Error<StorageError>, Error<MemoryConflict>, std.effects.Fs::list<nomo.application.resources.ProjectRoot>, std.effects.Fs::stat<nomo.application.resources.ProjectRoot>, Error<std.fs.IOError>, Error<BudgetExceeded>];
     flow save(self, state: Session) -> Session ![Memory, Error<StorageError>, Error<MemoryConflict>];
 }
 
@@ -234,7 +243,7 @@ public type Session = {
     exit: Option<i32>,
     scroll: usize,
     desk: Desk,
-    restart: Option<ModelTransfer>,
+    restart: Option<Outcome>,
     sendable: usize,
     visit: Option<SessionStart>,
     endpoint: usize,

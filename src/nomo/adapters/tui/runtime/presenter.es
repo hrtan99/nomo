@@ -67,7 +67,7 @@ impl ConversationChrome {
     public flow mounted(self, old: ConversationChrome, base: Frame, height: usize) -> Option<Frame> {
         let size = self.key.size;
         if self.key != old.key || !base.surface.map(surface => surface.project == self.key.project
-            && surface.session == self.key.session && surface.pane == Pane.Chat && surface.picker == Picker.Closed).unwrap_or(false)
+            && surface.session == self.key.session && surface.pane == Pane::Chat && surface.picker == Picker::Closed).unwrap_or(false)
             || !base.body.map(view => view.count > 0 && view.capacity == size.rows - 8 - height).unwrap_or(false) {
             return None();
         }
@@ -83,7 +83,7 @@ public flow conversation_header(state: Dashboard, desk: Desk, size: Size, palett
     var painter = shell(state, desk, size, palette, background);
     let x = reading_left(size);
     let width = reading_width(size);
-    let activity = desk.pane == Pane.Activity;
+    let activity = desk.pane == Pane::Activity;
     let title = if activity { "Run activity" } else { desk.title };
     let (meta, meta_width) = measured_label(desk.session, width / 3);
     painter = painter.put(x, 3, clipped(title, width - meta_width - 5), palette.ink, "49", true);
@@ -107,7 +107,7 @@ public flow conversation_chrome(state: Dashboard, desk: Desk, size: Size, palett
         },
         None() => conversation_header(state, desk, size, palette, background),
     };
-    let painter = Painter { palette, prefix = header.ansi, text = TextBuilder.new(), rows = header.layers[0]?.unwrap() };
+    let painter = Painter { palette, prefix = header.ansi, text = TextBuilder::new(), rows = header.layers[0]?.unwrap() };
     let frame = footer(painter, size, hint, "Ctrl+Q quit").finish();
     return ConversationChrome { key, header, hint, frame };
 }
@@ -123,22 +123,22 @@ public flow conversation(
     status: string,
     scroll: usize,
     palette: Palette,
-    transcript_cache: Option<TranscriptCache> = None(), completion: usize = 0, layout: ComposerLayout = ComposerLayout.empty(), background: Option<Frame> = None(), loading: bool = false, prepared: Option<Frame> = None(), mounted: Option<Frame> = None()
+    transcript_cache: Option<TranscriptCache> = None(), completion: usize = 0, layout: ComposerLayout = ComposerLayout::empty(), background: Option<Frame> = None(), loading: bool = false, prepared: Option<Frame> = None(), mounted: Option<Frame> = None()
 ) -> Frame {
     if size.columns < 64 || size.rows < 18 {
         return compact(state, desk, size, "nomo", palette, nomo.adapters.tui.components.workspace.graph_shell(state, desk, size, palette, background)).background;
     }
     let x = reading_left(size);
     let width = reading_width(size);
-    let activity = desk.pane == Pane.Activity;
+    let activity = desk.pane == Pane::Activity;
     let surface = Some(Surface { project = state.project, session = desk.session, pane = desk.pane, picker = desk.picker });
-    if desk.picker != Picker.Closed {
+    if desk.picker != Picker::Closed {
         let painter = picker_view(shell(state, desk, size, palette, background), desk, x, 5, width, size.rows - 6);
         let frame = painter.finish();
         return frame { surface };
     }
     let chrome = match prepared { Some(frame) => frame, None() => conversation_chrome(state, desk, size, palette, status, background).frame };
-    var painter = Painter { palette, prefix = chrome.ansi, text = TextBuilder.new(), rows = chrome.layers[0]?.unwrap() };
+    var painter = Painter { palette, prefix = chrome.ansi, text = TextBuilder::new(), rows = chrome.layers[0]?.unwrap() };
     let top: usize = 5;
     let capacity = size.rows - top - 3 - layout.height;
     let rows = match transcript_cache {
@@ -214,7 +214,7 @@ public type SavedPage = { key: PageKey, frame: Frame };
 // a result can only be used with the exact session, data, size and palette.
 
 public flow input_cursor(state: Session, size: Size, layout: ComposerLayout) -> bytes {
-    let editing = state.input != InputMode.Ended && state.input != InputMode.Starting;
+    let editing = state.input != InputMode::Ended && state.input != InputMode::Starting;
     return nomo.adapters.tui.components.composer.input_cursor(visible_desk(state), size, layout, editing);
 }
 
@@ -229,8 +229,8 @@ public flow graph_scroll(state: Session, step: i32) -> Session {
 }
 
 public flow visible_desk(state: Session) -> Desk {
-    return if state.input == InputMode.Reply || state.input == InputMode.Ended {
-        state.desk { pane = Pane.Activity }
+    return if state.input == InputMode::Reply || state.input == InputMode::Ended {
+        state.desk { pane = Pane::Activity }
     } else {
         match state.presented { Some(turns) => state.desk { turns }, None() => state.desk }
     };
@@ -250,14 +250,14 @@ public flow render(state: Session, size: Size, label: string, colors: Palette, c
         colors,
         Some(cache),
         state.completion, layout, Some(background),
-        state.input == InputMode.Starting || match state.progress { Progress.Opening(_, _) => true, _ => false }, prepared, mounted
+        state.input == InputMode::Starting || match state.progress { Progress::Opening(_, _) => true, _ => false }, prepared, mounted
     );
 }
 
 public type Presenter = { histories: Map<usize, TranscriptCache>, chat_cache: TranscriptCache, activity_cache: TranscriptCache, presentation: Option<PresentationState> };
 impl Presenter {
-    public flow new() -> Presenter { return Presenter { histories = Map.new(), chat_cache = TranscriptCache.empty(), activity_cache = TranscriptCache.empty(), presentation = None() }; }
-    public flow history(self, endpoint: usize) -> Option<TranscriptCache> { return self.histories.get(endpoint); }
+    public flow new() -> Presenter { return Presenter { histories = Map::new(), chat_cache = TranscriptCache::empty(), activity_cache = TranscriptCache::empty(), presentation = None() }; }
+    public flow history(self, endpoint: usize) -> Option<TranscriptCache> = self.histories.get(endpoint);
     public flow remember(self, endpoint: usize, cache: TranscriptCache) -> Presenter {
         var histories = self.histories.insert(endpoint, cache);
         if histories.len() > RecentSessionLimit {
@@ -288,9 +288,9 @@ impl Presenter {
     public flow store_projection(self, activity: bool, cache: TranscriptCache) -> Presenter {
         return if activity { self { activity_cache = cache } } else { self { chat_cache = cache } };
     }
-    public flow scene(self) -> Option<Scene> { return self.presentation.unwrap().scene; }
-    public flow background(self) -> Frame { return self.presentation.unwrap().background; }
-    public flow matches(self, size: Size) -> bool { return self.presentation.unwrap().background_size == size; }
+    public flow scene(self) -> Option<Scene> = self.presentation.unwrap().scene;
+    public flow background(self) -> Frame = self.presentation.unwrap().background;
+    public flow matches(self, size: Size) -> bool = self.presentation.unwrap().background_size == size;
     public flow invalidate_chrome(self) -> Presenter { let value = self.presentation.unwrap(); return self { presentation = Some(value { chrome = None() }) }; }
     public flow plan<J ~ PresentationJobs>(self, request: FrameRequest, screen: Screen, jobs: J) -> (Presenter, PaintPlan) {
         var state = request.state;
@@ -330,23 +330,23 @@ impl Presenter {
         var context_key = saved.context_key;
         var context_label = saved.context_label;
         var painted_phase = saved.painted_phase;
-        let graph = state.desk.pane == Pane.Graph && state.desk.picker == Picker.Closed
-            && state.input != InputMode.Reply && state.input != InputMode.Ended;
-        if graph && state.input == InputMode.Running {
+        let graph = state.desk.pane == Pane::Graph && state.desk.picker == Picker::Closed
+            && state.input != InputMode::Reply && state.input != InputMode::Ended;
+        if graph && state.input == InputMode::Running {
             let agent = state.dashboard.nodes.get(0).unwrap();
             let status = match state.execution.tools {
-                Some(label) => Status.UsingTool(label),
-                None() => Status.Working,
+                Some(label) => if label == "delegate_team" { Status::Working } else { Status::UsingTool(label) },
+                None() => Status::Working,
             };
             if status != agent.status {
                 state = state { dashboard = nomo.adapters.tui.core.session.update(state.dashboard,
-                    nomo.adapters.tui.core.ports.DashboardEvent.NodeChanged(agent { status })) };
+                    nomo.adapters.tui.core.ports.DashboardEvent::NodeChanged(agent { status })) };
                 redraw = true;
             }
         }
         if redraw || echo || scroll_frame {
             let desk = visible_desk(state);
-            display_cache = if desk.pane == Pane.Chat && desk.picker == Picker.Closed && desk.session == display_session {
+            display_cache = if desk.pane == Pane::Chat && desk.picker == Picker::Closed && desk.session == display_session {
                 transcript_cache.display(display_cache, size, state.scroll, layout.height)
             } else { transcript_cache };
             display_session = desk.session;
@@ -384,9 +384,9 @@ impl Presenter {
             } else {
                 let label = status(state, tick, last_motion);
                 let desk = visible_desk(state);
-                let prepared = if desk.picker == Picker.Closed && size.columns >= 64 && size.rows >= 18 {
+                let prepared = if desk.picker == Picker::Closed && size.columns >= 64 && size.rows >= 18 {
                     let prepared = nomo.adapters.tui.runtime.presenter.conversation_chrome(state.dashboard, desk, size, colors, label, Some(background), chrome);
-                    let patch = if desk.pane == Pane.Chat && input_count == 0 && !incoming.is_empty()
+                    let patch = if desk.pane == Pane::Chat && input_count == 0 && !incoming.is_empty()
                         && !desk.turns.is_empty() {
                         match chrome {
                             Some(old) => prepared.mounted(old, screen.base, layout.height),
@@ -399,10 +399,10 @@ impl Presenter {
                         None() => Some(prepared.frame),
                     }
                 } else { None() };
-                if mounted != None() || state.desk.picker != Picker.Closed || continue_layout {
+                if mounted != None() || state.desk.picker != Picker::Closed || continue_layout {
                     render(state, size, label, colors, display_cache, layout, background, prepared, mounted)
                 } else {
-                    let thinking = state.input == InputMode.Running && std.text.contains(label, "Thinking…");
+                    let thinking = state.input == InputMode::Running && std.text.contains(label, "Thinking…");
                     let key = PageKey { desk = desk { tool_before = 0, graph_node = "nomo" }, lines = if activity { state.lines } else { [] },
                         partial = if activity { state.partial } else { "" }, draft = state.draft, layout,
                         scroll = transcript_cache.limit(size, state.scroll, layout.height), completion = state.completion, status = if thinking { "Thinking…" } else { label } };
@@ -421,14 +421,14 @@ impl Presenter {
                     }
                 }
             };
-            screen = Screen.new(next);
+            screen = Screen::new(next);
             paint = next.ansi;
         } else if graph && motion {
             let current = scene.unwrap();
             let movement = animate(current, tick);
             screen = screen { base = current.background, status = movement };
             paint = movement.ansi;
-        } else if scroll_frame && state.desk.picker == Picker.Closed && size.columns >= 64 && size.rows >= 18 {
+        } else if scroll_frame && state.desk.picker == Picker::Closed && size.columns >= 64 && size.rows >= 18 {
             let (output, next) = display_cache.viewport(size, state.scroll, colors, screen.base, layout.height, layout_frame && !update_body && !moved && !scrolling && !continue_scroll && state.scroll == 0, update_body);
             screen = screen { base = next };
             paint = output;
@@ -446,7 +446,7 @@ impl Presenter {
             screen = screen { status };
             paint = status.ansi;
         }
-        let phase = if state.desk.picker == Picker.Closed && visible_desk(state).pane == Pane.Chat {
+        let phase = if state.desk.picker == Picker::Closed && visible_desk(state).pane == Pane::Chat {
             let progress = turn_phase(state);
             let turn = if progress == "" && transcript_cache.waiting() { "Formatting reply…" } else { progress };
             let history = if state.loading_before != None() { "Loading earlier messages…" }
@@ -460,7 +460,7 @@ impl Presenter {
             std.text.join([history, turn, context_label].retain(part => part != ""), "  ·  ")
         } else { "" };
         let phase_changed = phase != painted_phase;
-        if (phase_changed || ((echo || redraw) && phase != "")) && !graph && state.desk.picker == Picker.Closed && visible_desk(state).pane == Pane.Chat {
+        if (phase_changed || ((echo || redraw) && phase != "")) && !graph && state.desk.picker == Picker::Closed && visible_desk(state).pane == Pane::Chat {
             let overlay = nomo.adapters.tui.components.composer.turn_phase(size, phase, colors);
             screen = screen { phase = overlay };
             paint = paint + overlay.ansi;
@@ -485,24 +485,24 @@ public flow receive_updates(previous: Session, state: Session, incoming: Array<E
     // already on screen. Keep the header, composer and sidebar when their
     // inputs agree, just as for the provisional publication.
     let transcript_event = incoming.iter().any(event => match event {
-        Event.StreamText(_, _, _) => true, Event.StreamClosed(_) => true, Event.Receiving(_, _, _) => true, Event.Workspace(frame) => !frame.reset, _ => false,
+        Event::StreamText(_, _, _) => true, Event::StreamClosed(_) => true, Event::Receiving(_, _, _) => true, Event::Workspace(frame) => !frame.reset, _ => false,
     });
-    let update_body = transcript_event && old_desk.pane == Pane.Chat && state.desk.pane == Pane.Chat
-        && old_desk.picker == Picker.Closed && (!old_desk.turns.is_empty() || old_desk.pending != "")
+    let update_body = transcript_event && old_desk.pane == Pane::Chat && state.desk.pane == Pane::Chat
+        && old_desk.picker == Picker::Closed && (!old_desk.turns.is_empty() || old_desk.pending != "")
         && size.columns >= 64 && size.rows >= 18 && previous.input == state.input && previous.progress == state.progress
         && old_desk.session == state.desk.session && old_desk.title == state.desk.title
         && old_desk.sessions == state.desk.sessions && old_desk.projects == state.desk.projects
         && old_desk.unresolved == state.desk.unresolved && old_desk.queue_paused == state.desk.queue_paused;
     let redraw = incoming.iter().any(event => match event {
-        Event.StreamText(_, _, _) => !update_body,
-        Event.StreamClosed(_) => !update_body,
-        Event.Receiving(_, _, _) => !update_body,
-        Event.Workspace(frame) => frame.reset || !update_body,
-        Event.Renamed(_, _) => old_desk.title != state.desk.title || old_desk.sessions != state.desk.sessions,
-        Event.Titled(_, _) => old_desk.title != state.desk.title || old_desk.sessions != state.desk.sessions,
-        Event.Output(_) => visible_desk(state).pane == Pane.Activity,
-        Event.ModelTiming(_) => false,
-        Event.ToolHistory(_, _, _) => visible_desk(state).pane == Pane.Graph,
+        Event::StreamText(_, _, _) => !update_body,
+        Event::StreamClosed(_) => !update_body,
+        Event::Receiving(_, _, _) => !update_body,
+        Event::Workspace(frame) => frame.reset || !update_body,
+        Event::Renamed(_, _) => old_desk.title != state.desk.title || old_desk.sessions != state.desk.sessions,
+        Event::Titled(_, _) => old_desk.title != state.desk.title || old_desk.sessions != state.desk.sessions,
+        Event::Output(_) => visible_desk(state).pane == Pane::Activity,
+        Event::ModelTiming(_) => false,
+        Event::ToolHistory(_, _, _) => visible_desk(state).pane == Pane::Graph,
         _ => true,
     });
     return (state, update_body, redraw);
@@ -521,14 +521,14 @@ impl Presenter {
         var cache = self.projection(activity);
         let covered = cache.limit(size, state.scroll, height);
         let target = if state.scroll - covered > 24 { covered + 24 } else { state.scroll };
-        let chat = !activity && visible_desk(state).pane == Pane.Chat && state.desk.picker == Picker.Closed;
+        let chat = !activity && visible_desk(state).pane == Pane::Chat && state.desk.picker == Picker::Closed;
         let ahead = if chat { 6 } else { 0 };
         let requested = if layout_frame && !cache.needs_rows(size, target, height) { target + ahead } else { target };
         cache = cache.project(visible_desk(state), size, requested, state.lines, state.partial, colors, height, chat);
         var continue_layout = chat && cache.needs_rows(size, target + ahead, height);
         var continue_scroll = false;
         var earlier: Option<i64> = None();
-        if state.desk.picker == Picker.Closed && visible_desk(state).pane != Pane.Graph {
+        if state.desk.picker == Picker::Closed && visible_desk(state).pane != Pane::Graph {
             let desk = state.desk;
             if !activity {
                 match state.earlier_page {

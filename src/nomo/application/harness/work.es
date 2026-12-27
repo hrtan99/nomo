@@ -55,11 +55,11 @@ flow failed(state: WorkLedger, error: string) -> Result<Pending, Failure> {
 }
 
 flow progress(line: string) -> unit {
-    perform HarnessProgress.write(line);
+    perform HarnessProgress::write(line);
 }
 
 flow diagnostic(line: string) -> unit {
-    perform DiagnosticOutput.write(line);
+    perform DiagnosticOutput::write(line);
 }
 
 flow display(prefix: string, text: string) -> unit {
@@ -223,7 +223,7 @@ flow prepare_policy<P ~ WorkBudgetPolicy>(
         || evidence.ledger.scan != read.ledger.scan {
         return failed(state, "read evidence ledger mismatch");
     }
-    let before = match perform EditOriginal.read(selected.path) {
+    let before = match perform EditOriginal::read(selected.path) {
         Ok(value) => value,
         Err(error) => {
             return failed(state, error);
@@ -234,7 +234,7 @@ flow prepare_policy<P ~ WorkBudgetPolicy>(
         return failed(state, original);
     }
     let plan = Context {
-        edit = context(EditStage.Plan, selected, input.request, "", before),
+        edit = context(EditStage::Plan, selected, input.request, "", before),
         evidence
     };
     let error = context_error(plan);
@@ -247,8 +247,8 @@ flow prepare_policy<P ~ WorkBudgetPolicy>(
             return failed(state, error);
         }
     };
-    perform HarnessWorkStage.write("edit-plan", state);
-    let plan_raw = perform LegacyEditStages.plan(plan);
+    perform HarnessWorkStage::write("edit-plan", state);
+    let plan_raw = perform LegacyEditStages::plan(plan);
     if inspect_all {
         diagnostic(response_text(plan_raw, "edit-plan", "lab-qwen-", 4096));
     }
@@ -271,7 +271,7 @@ flow prepare_policy<P ~ WorkBudgetPolicy>(
     };
     display("EVENT main -> edit-child request ", task);
     let delegated = Context {
-        edit = context(EditStage.Child, selected, input.request, task, before),
+        edit = context(EditStage::Child, selected, input.request, task, before),
         evidence
     };
     let child_error = context_error(delegated);
@@ -284,8 +284,8 @@ flow prepare_policy<P ~ WorkBudgetPolicy>(
             return failed(state, error);
         }
     };
-    perform HarnessWorkStage.write("edit-child", state);
-    let edit_raw = perform LegacyEditStages.child(delegated);
+    perform HarnessWorkStage::write("edit-child", state);
+    let edit_raw = perform LegacyEditStages::child(delegated);
     if inspect_all {
         diagnostic(response_text(edit_raw, "edit-child", "lab-qwen-", 32768));
     }
@@ -483,8 +483,8 @@ flow finish_mode(completed: Completed, work: bool, inspect_all: bool, history: b
             });
         }
     };
-    perform HarnessWorkStage.write("edit-aggregate", state);
-    let answer = perform LegacyEditStages.aggregate(completed.context);
+    perform HarnessWorkStage::write("edit-aggregate", state);
+    let answer = perform LegacyEditStages::aggregate(completed.context);
     if inspect_all {
         diagnostic(response_text(answer, "edit-aggregate", "lab-qwen-", 512));
     }
@@ -532,12 +532,12 @@ public flow prepare<S ~ WorkModelStages>(stages: S, input: WorkRequest, wide: bo
 > {
     let original: (string) -> string ![] = (value: string) => "";
     return prepare_expanded_unicode(input, original, wide, high_input) with {
-        HarnessWorkStage.write(name, state) => expanded_stage(name, state, wide, high_input);
-        LegacyStringStages.main(value) => stages.read(value);
-        LegacyStringStages.child(task, files, selected) => stages.read_child(task, files, selected);
-        LegacyEditStages.plan(value) => stages.plan(value);
-        LegacyEditStages.child(value) => stages.propose(value);
-        LegacyEditStages.aggregate(value) => stages.summarize(value);
+        HarnessWorkStage::write(name, state) => expanded_stage(name, state, wide, high_input);
+        LegacyStringStages::main(value) => stages.read(value);
+        LegacyStringStages::child(task, files, selected) => stages.read_child(task, files, selected);
+        LegacyEditStages::plan(value) => stages.plan(value);
+        LegacyEditStages::child(value) => stages.propose(value);
+        LegacyEditStages::aggregate(value) => stages.summarize(value);
     };
 }
 
@@ -546,26 +546,26 @@ public flow summarize<S ~ WorkModelStages>(stages: S, completed: Completed, wide
     Failure
 > {
     return finish_history_summary(completed) with {
-        HarnessWorkStage.write(name, state) => expanded_stage(name, state, wide, high_input);
-        LegacyEditStages.aggregate(value) => stages.summarize(value);
+        HarnessWorkStage::write(name, state) => expanded_stage(name, state, wide, high_input);
+        LegacyEditStages::aggregate(value) => stages.summarize(value);
     };
 }
 
 public flow prepare_legacy<S ~ WorkModelStages>(stages: S, input: WorkRequest) -> Result<Pending, Failure> {
     let original: (string) -> string ![] = (value: string) => "";
     return prepare_unicode(input, original) with {
-        HarnessWorkStage.write(name, state) => historical_stage(name, state);
-        LegacyStringStages.main(value) => stages.read(value);
-        LegacyStringStages.child(task, files, selected) => stages.read_child(task, files, selected);
-        LegacyEditStages.plan(value) => stages.plan(value);
-        LegacyEditStages.child(value) => stages.propose(value);
-        LegacyEditStages.aggregate(value) => stages.summarize(value);
+        HarnessWorkStage::write(name, state) => historical_stage(name, state);
+        LegacyStringStages::main(value) => stages.read(value);
+        LegacyStringStages::child(task, files, selected) => stages.read_child(task, files, selected);
+        LegacyEditStages::plan(value) => stages.plan(value);
+        LegacyEditStages::child(value) => stages.propose(value);
+        LegacyEditStages::aggregate(value) => stages.summarize(value);
     };
 }
 
 public flow summarize_legacy<S ~ WorkModelStages>(stages: S, value: Completed) -> Result<Summary, Failure> {
     return finish_history_summary(value) with {
-        HarnessWorkStage.write(name, state) => historical_stage(name, state);
-        LegacyEditStages.aggregate(item) => stages.summarize(item);
+        HarnessWorkStage::write(name, state) => historical_stage(name, state);
+        LegacyEditStages::aggregate(item) => stages.summarize(item);
     };
 }

@@ -73,30 +73,30 @@ flow display(value: bytes) -> string {
 
 public flow observed(job: string, call: i64, value: ProcessEvent) -> ProcessOutput {
     return match value {
-        ProcessEvent.Output(stdout, stderr) => ProcessOutput {
+        ProcessEvent::Output(stdout, stderr) => ProcessOutput {
             job,
             call,
-            phase = JobEventKind.Output,
+            phase = JobEventKind::Output,
             exit_code = None(),
             stdout = display(stdout),
             stderr = display(stderr),
             stdout_bytes = stdout,
             stderr_bytes = stderr
         },
-        ProcessEvent.Exited(code, stdout, stderr) => ProcessOutput {
+        ProcessEvent::Exited(code, stdout, stderr) => ProcessOutput {
             job,
             call,
-            phase = JobEventKind.Exited,
+            phase = JobEventKind::Exited,
             exit_code = Some(code),
             stdout = display(stdout),
             stderr = display(stderr),
             stdout_bytes = stdout,
             stderr_bytes = stderr
         },
-        ProcessEvent.Stopped(stdout, stderr) => ProcessOutput {
+        ProcessEvent::Stopped(stdout, stderr) => ProcessOutput {
             job,
             call,
-            phase = JobEventKind.Stopped,
+            phase = JobEventKind::Stopped,
             exit_code = None(),
             stdout = display(stdout),
             stderr = display(stderr),
@@ -108,9 +108,10 @@ public flow observed(job: string, call: i64, value: ProcessEvent) -> ProcessOutp
 
 public flow recorded_phase(previous: JobPhase, observed: JobEventKind) -> JobPhase ![] {
     return match observed {
-        JobEventKind.Output => previous,
-        JobEventKind.Exited => JobPhase.Exited,
-        JobEventKind.Stopped => JobPhase.Stopped
+        JobEventKind::Output => previous,
+        JobEventKind::Declined => previous,
+        JobEventKind::Exited => JobPhase::Exited,
+        JobEventKind::Stopped => JobPhase::Stopped
     };
 }
 
@@ -141,29 +142,32 @@ public enum ProcessOperation {
     Read,
     Write,
     CloseStdin,
-    Stop
+    Stop,
+    Declined
 }
 
 impl ProcessOperation {
     public flow wire(self) -> string ![] {
         return match self {
-            ProcessOperation.Start => "start",
-            ProcessOperation.Reconnect => "reconnect",
-            ProcessOperation.Read => "read",
-            ProcessOperation.Write => "write",
-            ProcessOperation.CloseStdin => "close_stdin",
-            ProcessOperation.Stop => "stop"
+            ProcessOperation::Start => "start",
+            ProcessOperation::Reconnect => "reconnect",
+            ProcessOperation::Read => "read",
+            ProcessOperation::Write => "write",
+            ProcessOperation::CloseStdin => "close_stdin",
+            ProcessOperation::Stop => "stop",
+            ProcessOperation::Declined => "declined"
         };
     }
 
     public flow parse(raw: string) -> ProcessOperation ![] {
         return match raw {
-            "start" => ProcessOperation.Start,
-            "reconnect" => ProcessOperation.Reconnect,
-            "read" => ProcessOperation.Read,
-            "write" => ProcessOperation.Write,
-            "close_stdin" => ProcessOperation.CloseStdin,
-            "stop" => ProcessOperation.Stop,
+            "start" => ProcessOperation::Start,
+            "reconnect" => ProcessOperation::Reconnect,
+            "read" => ProcessOperation::Read,
+            "write" => ProcessOperation::Write,
+            "close_stdin" => ProcessOperation::CloseStdin,
+            "stop" => ProcessOperation::Stop,
+            "declined" => ProcessOperation::Declined,
             _ => abort("invalid ProcessOperation spelling: " + raw)
         };
     }
@@ -173,25 +177,28 @@ public enum JobPhase {
     Starting,
     Started,
     Exited,
-    Stopped
+    Stopped,
+    Declined
 }
 
 impl JobPhase {
     public flow wire(self) -> string ![] {
         return match self {
-            JobPhase.Starting => "starting",
-            JobPhase.Started => "started",
-            JobPhase.Exited => "exited",
-            JobPhase.Stopped => "stopped"
+            JobPhase::Starting => "starting",
+            JobPhase::Started => "started",
+            JobPhase::Exited => "exited",
+            JobPhase::Stopped => "stopped",
+            JobPhase::Declined => "declined"
         };
     }
 
     public flow parse(raw: string) -> JobPhase ![] {
         return match raw {
-            "starting" => JobPhase.Starting,
-            "started" => JobPhase.Started,
-            "exited" => JobPhase.Exited,
-            "stopped" => JobPhase.Stopped,
+            "starting" => JobPhase::Starting,
+            "started" => JobPhase::Started,
+            "exited" => JobPhase::Exited,
+            "stopped" => JobPhase::Stopped,
+            "declined" => JobPhase::Declined,
             _ => abort("invalid JobPhase spelling: " + raw)
         };
     }
@@ -200,23 +207,26 @@ impl JobPhase {
 public enum JobEventKind {
     Output,
     Exited,
-    Stopped
+    Stopped,
+    Declined
 }
 
 impl JobEventKind {
     public flow wire(self) -> string ![] {
         return match self {
-            JobEventKind.Output => "output",
-            JobEventKind.Exited => "exited",
-            JobEventKind.Stopped => "stopped"
+            JobEventKind::Output => "output",
+            JobEventKind::Exited => "exited",
+            JobEventKind::Stopped => "stopped",
+            JobEventKind::Declined => "declined"
         };
     }
 
     public flow parse(raw: string) -> JobEventKind ![] {
         return match raw {
-            "output" => JobEventKind.Output,
-            "exited" => JobEventKind.Exited,
-            "stopped" => JobEventKind.Stopped,
+            "output" => JobEventKind::Output,
+            "exited" => JobEventKind::Exited,
+            "stopped" => JobEventKind::Stopped,
+            "declined" => JobEventKind::Declined,
             _ => abort("invalid JobEventKind spelling: " + raw)
         };
     }
@@ -234,23 +244,23 @@ public enum ArchivedJobPhase {
 impl ArchivedJobPhase {
     public flow wire(self) -> string ![] {
         return match self {
-            ArchivedJobPhase.Starting => "starting",
-            ArchivedJobPhase.Running => "running",
-            ArchivedJobPhase.Completed => "completed",
-            ArchivedJobPhase.Exited => "exited",
-            ArchivedJobPhase.Stopped => "stopped",
-            ArchivedJobPhase.Unknown => "unknown"
+            ArchivedJobPhase::Starting => "starting",
+            ArchivedJobPhase::Running => "running",
+            ArchivedJobPhase::Completed => "completed",
+            ArchivedJobPhase::Exited => "exited",
+            ArchivedJobPhase::Stopped => "stopped",
+            ArchivedJobPhase::Unknown => "unknown"
         };
     }
 
     public flow parse(raw: string) -> ArchivedJobPhase ![] {
         return match raw {
-            "starting" => ArchivedJobPhase.Starting,
-            "running" => ArchivedJobPhase.Running,
-            "completed" => ArchivedJobPhase.Completed,
-            "exited" => ArchivedJobPhase.Exited,
-            "stopped" => ArchivedJobPhase.Stopped,
-            "unknown" => ArchivedJobPhase.Unknown,
+            "starting" => ArchivedJobPhase::Starting,
+            "running" => ArchivedJobPhase::Running,
+            "completed" => ArchivedJobPhase::Completed,
+            "exited" => ArchivedJobPhase::Exited,
+            "stopped" => ArchivedJobPhase::Stopped,
+            "unknown" => ArchivedJobPhase::Unknown,
             _ => abort("invalid ArchivedJobPhase spelling: " + raw)
         };
     }
@@ -262,25 +272,25 @@ public spec ProcessWire {
 
 impl StartRequest ~ ProcessWire {
     public flow wire(self) -> JsonValue ![] {
-        return fields(json_value(self), [("operation", JsonValue.String(self.operation.wire()))]);
+        return fields(json_value(self), [("operation", JsonValue::String(self.operation.wire()))]);
     }
 }
 
 impl JobRequest ~ ProcessWire {
     public flow wire(self) -> JsonValue ![] {
-        return fields(json_value(self), [("operation", JsonValue.String(self.operation.wire()))]);
+        return fields(json_value(self), [("operation", JsonValue::String(self.operation.wire()))]);
     }
 }
 
 impl ReadRequest ~ ProcessWire {
     public flow wire(self) -> JsonValue ![] {
-        return fields(json_value(self), [("operation", JsonValue.String(self.operation.wire()))]);
+        return fields(json_value(self), [("operation", JsonValue::String(self.operation.wire()))]);
     }
 }
 
 impl WriteRequest ~ ProcessWire {
     public flow wire(self) -> JsonValue ![] {
-        return fields(json_value(self), [("operation", JsonValue.String(self.operation.wire()))]);
+        return fields(json_value(self), [("operation", JsonValue::String(self.operation.wire()))]);
     }
 }
 
@@ -288,26 +298,26 @@ impl InputResult ~ ProcessWire {
     public flow wire(self) -> JsonValue ![] {
         return fields(
             json_value(self),
-            [("operation", JsonValue.String(self.operation.wire())), ("status", JsonValue.String("completed"))]
+            [("operation", JsonValue::String(self.operation.wire())), ("status", JsonValue::String("completed"))]
         );
     }
 }
 
 impl ProcessJob ~ ProcessWire {
     public flow wire(self) -> JsonValue ![] {
-        return fields(json_value(self), [("phase", JsonValue.String(self.phase.wire()))]);
+        return fields(json_value(self), [("phase", JsonValue::String(self.phase.wire()))]);
     }
 }
 
 impl ProcessOutput ~ ProcessWire {
     public flow wire(self) -> JsonValue ![] {
-        return fields(json_value(self), [("phase", JsonValue.String(self.phase.wire()))]);
+        return fields(json_value(self), [("phase", JsonValue::String(self.phase.wire()))]);
     }
 }
 
 impl ArchivedProcessJob ~ ProcessWire {
     public flow wire(self) -> JsonValue ![] {
-        return fields(json_value(self), [("phase", JsonValue.String(self.phase.wire()))]);
+        return fields(json_value(self), [("phase", JsonValue::String(self.phase.wire()))]);
     }
 }
 
@@ -370,25 +380,25 @@ public type TerminalPage = {
 impl TerminalState {
     public flow running(self) -> bool ![] {
         return match self {
-            TerminalState.Starting => true,
-            TerminalState.Running => true,
+            TerminalState::Starting => true,
+            TerminalState::Running => true,
             _ => false
         };
     }
 
     public flow wire(self) -> string ![] {
         return match self {
-            TerminalState.Starting => "starting",
-            TerminalState.Running => "running",
-            TerminalState.Exited(_) => "exited",
-            TerminalState.Stopped => "stopped",
-            TerminalState.Interrupted => "interrupted"
+            TerminalState::Starting => "starting",
+            TerminalState::Running => "running",
+            TerminalState::Exited(_) => "exited",
+            TerminalState::Stopped => "stopped",
+            TerminalState::Interrupted => "interrupted"
         };
     }
 
     public flow exit(self) -> Option<TerminalExit> ![] {
         return match self {
-            TerminalState.Exited(value) => Some(value),
+            TerminalState::Exited(value) => Some(value),
             _ => None()
         };
     }
@@ -396,8 +406,8 @@ impl TerminalState {
 impl TerminalAvailability {
     public flow wire(self) -> string ![] {
         return match self {
-            TerminalAvailability.Live => "live",
-            TerminalAvailability.Unavailable => "unavailable"
+            TerminalAvailability::Live => "live",
+            TerminalAvailability::Unavailable => "unavailable"
         };
     }
 }
@@ -408,19 +418,19 @@ public flow wire_terminal(input: TerminalView) -> JsonValue ![] {
         [
             ("terminal", fields(
                 json_value(input.terminal),
-                [("id", JsonValue.String(input.terminal.id.value))]
+                [("id", JsonValue::String(input.terminal.id.value))]
             )),
             (
                 "head",
                 fields(
                     json_value(input.head),
                     [
-                        ("state", JsonValue.String(input.head.state.wire())),
+                        ("state", JsonValue::String(input.head.state.wire())),
                         ("exit", json_value(input.head.state.exit()))
                     ]
                 )
             ),
-            ("availability", JsonValue.String(input.availability.wire()))
+            ("availability", JsonValue::String(input.availability.wire()))
         ]
     );
 }

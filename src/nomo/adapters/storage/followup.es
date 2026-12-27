@@ -41,7 +41,7 @@ import nomo.domain.sessions.work.{
     running_record_mode,
     work_data_error
 };
-import std.memory.{MemoryEntry, MemoryVersion, Missing, WriteCondition};
+import std.memory.{MemoryEntry, MemoryRegion, MemoryVersion, Missing, StorageError, Store, WriteCondition};
 
 public type NativeHistoryFollowup = {};
 
@@ -66,21 +66,15 @@ impl NativeHistoryFollowup ~ CasRows<FollowupAttempt> {
         return Ok(FollowupRuns.Rows.get_entry("followup"));
     }
 
-    flow same(self, left: FollowupAttempt, right: FollowupAttempt) -> bool ![] {
-        return left == right;
-    }
+    flow same(self, left: FollowupAttempt, right: FollowupAttempt) -> bool ![] = left == right;
 }
 
 impl NativeHistoryFollowup ~ PriorChatReader {
-    flow load(self) -> Result<Option<Entry>, string> {
-        return chat_history_load();
-    }
+    flow load(self) -> Result<Option<Entry>, string> = chat_history_load();
 }
 
 impl NativeHistoryFollowup ~ FollowupPredecessors {
-    flow work(self) -> Result<Option<WorkAttempt>, string> {
-        return work_admission_inspect();
-    }
+    flow work(self) -> Result<Option<WorkAttempt>, string> = work_admission_inspect();
 
     flow edit(self, id: string, workspace: string, path: string) -> Result<
         Option<LiteralEditRecord>,
@@ -89,9 +83,7 @@ impl NativeHistoryFollowup ~ FollowupPredecessors {
         return edit_operation_store_inspect(id, workspace, path);
     }
 
-    flow check(self) -> Result<Option<CheckAttempt>, string> {
-        return checks_inspect();
-    }
+    flow check(self) -> Result<Option<CheckAttempt>, string> = checks_inspect();
 }
 
 public flow parent() -> Result<FollowupPredecessor, string> {
@@ -173,14 +165,14 @@ public flow load(policy: Policy, binding: string) -> Result<
                 }
             };
             if (
-                parent_work.value.work.phase != WorkPhase.Complete
-                    && parent_work.value.work.phase != WorkPhase.Abandoned
+                parent_work.value.work.phase != WorkPhase::Complete
+                    && parent_work.value.work.phase != WorkPhase::Abandoned
             )
                 || parent_work.version.opaque != value.parent_work_version
                 || parent_work.value.work.id == value.work.id {
                 return Err("first work changed");
             }
-            if parent_work.value.work.phase == WorkPhase.Complete {
+            if parent_work.value.work.phase == WorkPhase::Complete {
                 let parent_edit = match edit_operation_store_inspect(
                     parent_work.value.work.id,
                     parent_work.value.work.workspace,
@@ -191,7 +183,7 @@ public flow load(policy: Policy, binding: string) -> Result<
                         return Err("first edit missing");
                     }
                 };
-                if parent_edit.phase != LiteralEditPhase.Completed {
+                if parent_edit.phase != LiteralEditPhase::Completed {
                     return Err("first edit unresolved");
                 }
             }
@@ -204,10 +196,10 @@ public flow load(policy: Policy, binding: string) -> Result<
             let check_version = match parent_check {
                 Some(value) => {
                     if !value.value.check.phase.is_complete()
-                        && value.value.check.phase != CheckState.Abandoned
+                        && value.value.check.phase != CheckState::Abandoned
                         && !(
-                        parent_work.value.work.phase == WorkPhase.Abandoned
-                            && value.value.check.phase == CheckState.Planned
+                        parent_work.value.work.phase == WorkPhase::Abandoned
+                            && value.value.check.phase == CheckState::Planned
                     ) {
                         return Err("first check unresolved");
                     }
@@ -250,7 +242,7 @@ flow write(
         return Err("recoverable followup changed; no retry");
     }
     let condition: WriteCondition = match expected {
-        Some(item) => WriteCondition.Match(item.version),
+        Some(item) => WriteCondition::Match(item.version),
         None() => Missing
     };
     let target = Target {
@@ -321,13 +313,13 @@ public flow recoverable_followup_store_admit(
         }
     };
     if (
-        parent_work.value.work.phase != WorkPhase.Complete
-            && parent_work.value.work.phase != WorkPhase.Abandoned
+        parent_work.value.work.phase != WorkPhase::Complete
+            && parent_work.value.work.phase != WorkPhase::Abandoned
     )
         || parent_work.value.work.id == id {
         return Err("completed distinct first work required");
     }
-    if parent_work.value.work.phase == WorkPhase.Complete {
+    if parent_work.value.work.phase == WorkPhase::Complete {
         let first_edit = match edit_operation_store_inspect(
             parent_work.value.work.id,
             parent_work.value.work.workspace,
@@ -338,7 +330,7 @@ public flow recoverable_followup_store_admit(
                 return Err("completed first edit required");
             }
         };
-        if first_edit.phase != LiteralEditPhase.Completed {
+        if first_edit.phase != LiteralEditPhase::Completed {
             return Err("completed first edit required");
         }
     }
@@ -350,10 +342,10 @@ public flow recoverable_followup_store_admit(
     };
     let check_version = match parent_check {
         Some(item) => {
-            if !item.value.check.phase.is_complete() && item.value.check.phase != CheckState.Abandoned
+            if !item.value.check.phase.is_complete() && item.value.check.phase != CheckState::Abandoned
                 && !(
-                parent_work.value.work.phase == WorkPhase.Abandoned
-                    && item.value.check.phase == CheckState.Planned
+                parent_work.value.work.phase == WorkPhase::Abandoned
+                    && item.value.check.phase == CheckState::Planned
             ) {
                 return Err("first check unresolved");
             }

@@ -10,7 +10,8 @@ public type Settings = {
     command_timeout: i64,
     ignore: Array<string>,
     instructions: Array<string>,
-    check: Array<string>
+    check: Array<string>,
+    permissions: nomo.domain.permissions.Rules
 };
 
 public flow defaults() -> Settings {
@@ -22,7 +23,8 @@ public flow defaults() -> Settings {
         command_timeout = 600,
         ignore = [],
         instructions = [],
-        check = []
+        check = [],
+        permissions = nomo.domain.permissions.defaults()
     };
 }
 

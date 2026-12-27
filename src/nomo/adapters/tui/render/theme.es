@@ -35,7 +35,7 @@ public type Palette = {
 
 public flow palette(appearance: Appearance) -> Palette {
     return match appearance {
-        Appearance.Terminal => Palette {
+        Appearance::Terminal => Palette {
             ink = "39",
             secondary = "39",
             quiet = "2;39",
@@ -50,7 +50,7 @@ public flow palette(appearance: Appearance) -> Palette {
             trail = ["34", "34", "2;34"],
             breath = ["2;34", "2;34", "34", "34", "34", "34", "1;34", "1;34"],
         },
-        Appearance.Light => Palette {
+        Appearance::Light => Palette {
             ink = "38;2;30;34;47",
             secondary = "38;2;68;76;96",
             quiet = "38;2;88;98;119",
@@ -68,7 +68,7 @@ public flow palette(appearance: Appearance) -> Palette {
                 "38;2;88;86;166", "38;2;81;78;165", "38;2;75;72;164", "38;2;69;65;163"
             ],
         },
-        Appearance.Dark => Palette {
+        Appearance::Dark => Palette {
             ink = "38;2;231;235;244",
             secondary = "38;2;182;193;211",
             quiet = "38;2;143;158;181",
@@ -132,9 +132,9 @@ public flow reported(data: bytes) -> Option<Appearance> {
         channel(parts.get(2).unwrap())
     ) {
         (Some(r), Some(g), Some(b)) => Some(if 299 * r + 587 * g + 114 * b >= 128000 {
-            Appearance.Light
+            Appearance::Light
         } else {
-            Appearance.Dark
+            Appearance::Dark
         }),
         _ => None(),
     };

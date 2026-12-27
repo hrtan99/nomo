@@ -1,5 +1,7 @@
 module nomo.application.workspace.ports;
 
+import std.host.sandbox.DefaultCommandSandbox;
+import std.memory.{MemoryConflict, StorageError};
 import nomo.application.execution.ports.CommandOperations;
 import nomo.application.resources.{LaunchRoot, ProjectRoot};
 import nomo.domain.settings.{CachedConfiguration, Settings};
@@ -11,8 +13,8 @@ import std.runtime.error.IndexError;
 
 public spec ConfigurationFile {
     flow read(self) -> Option<string> ![
-        Fs.read<ProjectRoot>,
-        Fs.list<ProjectRoot>,
+        Fs::read<ProjectRoot>,
+        Fs::list<ProjectRoot>,
         Error<fs_IOError>,
         Error<ReadLimitError>
     ];
@@ -29,7 +31,7 @@ public spec TomlConverter {
         CommandOperations,
         Memory,
         Console,
-        Command.run<DefaultCommandSandbox>,
+        Command::run<DefaultCommandSandbox>,
         Error<StorageError>,
         Error<MemoryConflict>,
         Error<IOError>,
@@ -39,7 +41,7 @@ public spec TomlConverter {
         CommandOperations,
         Memory,
         Console,
-        Command.run<DefaultCommandSandbox>,
+        Command::run<DefaultCommandSandbox>,
         Error<StorageError>,
         Error<MemoryConflict>,
         Error<IOError>,
@@ -63,8 +65,8 @@ public effect ReadTools {
 
 public spec InstructionReader {
     flow read(self, path: string) -> Array<ProjectInstruction> ![
-        Fs.read<ProjectRoot>,
-        Fs.list<ProjectRoot>,
+        Fs::read<ProjectRoot>,
+        Fs::list<ProjectRoot>,
         Error<fs_IOError>,
         Error<ReadLimitError>
     ];
@@ -78,8 +80,8 @@ public effect InstructionFiles {
 
 public spec InstructionFileSource {
     flow normalize(self, path: string) -> string ![];
-    flow entries(self, scope: string) -> Array<string> ![Fs.list<ProjectRoot>, Error<fs_IOError>];
-    flow text(self, path: string) -> string ![Fs.read<ProjectRoot>, Error<fs_IOError>, Error<ReadLimitError>];
+    flow entries(self, scope: string) -> Array<string> ![Fs::list<ProjectRoot>, Error<fs_IOError>];
+    flow text(self, path: string) -> string ![Fs::read<ProjectRoot>, Error<fs_IOError>, Error<ReadLimitError>];
 }
 
 public effect ProjectDisplay {
@@ -102,7 +104,7 @@ public spec RecentProjects {
 }
 
 public spec ProjectLaunchControl {
-    flow publish(self, request: LaunchRequest) -> unit ![Fs.atomic_replace<LaunchRoot>, Error<fs_IOError>];
+    flow publish(self, request: LaunchRequest) -> unit ![Fs::atomic_replace<LaunchRoot>, Error<fs_IOError>];
 }
 
 public spec ProjectRenderer {
@@ -112,14 +114,14 @@ public spec ProjectRenderer {
 }
 
 public spec ProjectFileSource {
-    flow text(self, path: string) -> string ![Fs.read<ProjectRoot>, Error<fs_IOError>, Error<ReadLimitError>];
+    flow text(self, path: string) -> string ![Fs::read<ProjectRoot>, Error<fs_IOError>, Error<ReadLimitError>];
     flow entries(self, path: string) -> Array<PathInfo> ![
-        Fs.list<ProjectRoot>,
-        Fs.stat<ProjectRoot>,
+        Fs::list<ProjectRoot>,
+        Fs::stat<ProjectRoot>,
         Error<fs_IOError>,
         Error<BudgetExceeded>
     ];
-    flow metadata(self, path: string) -> PathInfo ![Fs.stat<ProjectRoot>, Error<fs_IOError>];
+    flow metadata(self, path: string) -> PathInfo ![Fs::stat<ProjectRoot>, Error<fs_IOError>];
 }
 
 public effect WorkspaceObservations {
@@ -152,7 +154,7 @@ public type SearchBounds = {
 public spec FileReader<R ~ Region> {
     flow maximum_bytes(self) -> usize ![];
     flow read(self, name: string) -> Outcome ![
-        Fs.read<R>,
+        Fs::read<R>,
         Error<fs_IOError>,
         Error<IndexError>,
         Error<BudgetExceeded>
@@ -162,7 +164,7 @@ public spec FileReader<R ~ Region> {
 public spec LiteralSearcher<R ~ Region> {
     flow bounds(self) -> SearchBounds ![];
     flow search(self, names: Array<string>, literal: string) -> Outcome ![
-        Fs.read<R>,
+        Fs::read<R>,
         Error<fs_IOError>,
         Error<IndexError>,
         Error<BudgetExceeded>
@@ -170,14 +172,14 @@ public spec LiteralSearcher<R ~ Region> {
 }
 
 public spec NomoRead<R ~ Region>: callable string => Outcome ![
-    Fs.read<R>,
+    Fs::read<R>,
     Error<fs_IOError>,
     Error<IndexError>,
     Error<BudgetExceeded>
 ];
 
 public spec NomoSearch<R ~ Region>: callable (Array<string>, string) => Outcome ![
-    Fs.read<R>,
+    Fs::read<R>,
     Error<fs_IOError>,
     Error<IndexError>,
     Error<BudgetExceeded>

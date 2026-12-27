@@ -86,10 +86,10 @@ public type ProjectImage = {
 
 public flow edit_phases(phase: string) -> (JournalPhase, StepPhase) {
     return match phase {
-        "applied" => (JournalPhase.Applied, StepPhase.Applied),
-        "undone" => (JournalPhase.Undone, StepPhase.Restored),
-        "rolled_back" => (JournalPhase.RolledBack, StepPhase.Restored),
-        "applying" => (JournalPhase.Interrupted, StepPhase.Applying),
+        "applied" => (JournalPhase::Applied, StepPhase::Applied),
+        "undone" => (JournalPhase::Undone, StepPhase::Restored),
+        "rolled_back" => (JournalPhase::RolledBack, StepPhase::Restored),
+        "applying" => (JournalPhase::Interrupted, StepPhase::Applying),
         _ => abort("unsupported old project edit phase"),
     };
 }
@@ -194,8 +194,8 @@ public flow wire_metadata(input: ExportMetadata) -> JsonValue ![] {
     return fields(
         json_value(input),
         [
-            ("attempts", JsonValue.Array(input.attempts.iter().map(attempt => wire_attempt(attempt)).collect())),
-            ("copies", JsonValue.Array(input.copies.iter().map(copy => wire_copy(copy)).collect()))
+            ("attempts", JsonValue::Array(input.attempts.iter().map(attempt => wire_attempt(attempt)).collect())),
+            ("copies", JsonValue::Array(input.copies.iter().map(copy => wire_copy(copy)).collect()))
         ]
     );
 }
@@ -208,15 +208,15 @@ public enum CopyKind {
 impl CopyKind {
     public flow wire(self) -> string ![] {
         return match self {
-            CopyKind.Fork => "fork",
-            CopyKind.Import => "import"
+            CopyKind::Fork => "fork",
+            CopyKind::Import => "import"
         };
     }
 
     public flow parse(raw: string) -> CopyKind ![] {
         return match raw {
-            "fork" => CopyKind.Fork,
-            "import" => CopyKind.Import,
+            "fork" => CopyKind::Fork,
+            "import" => CopyKind::Import,
             _ => abort("invalid CopyKind spelling: " + raw)
         };
     }
@@ -232,19 +232,19 @@ public enum CopyPhase {
 impl CopyPhase {
     public flow wire(self) -> string ![] {
         return match self {
-            CopyPhase.Staging => "staging",
-            CopyPhase.Copying => "copying",
-            CopyPhase.Ready => "ready",
-            CopyPhase.Discarded => "discarded"
+            CopyPhase::Staging => "staging",
+            CopyPhase::Copying => "copying",
+            CopyPhase::Ready => "ready",
+            CopyPhase::Discarded => "discarded"
         };
     }
 
     public flow parse(raw: string) -> CopyPhase ![] {
         return match raw {
-            "staging" => CopyPhase.Staging,
-            "copying" => CopyPhase.Copying,
-            "ready" => CopyPhase.Ready,
-            "discarded" => CopyPhase.Discarded,
+            "staging" => CopyPhase::Staging,
+            "copying" => CopyPhase::Copying,
+            "ready" => CopyPhase::Ready,
+            "discarded" => CopyPhase::Discarded,
             _ => abort("invalid CopyPhase spelling: " + raw)
         };
     }
@@ -253,10 +253,10 @@ impl CopyPhase {
 public flow wire_copy(input: ConversationCopy) -> JsonValue ![] {
     return fields(
         json_value(input),
-        [("kind", JsonValue.String(input.kind.wire())), ("phase", JsonValue.String(input.phase.wire()))]
+        [("kind", JsonValue::String(input.kind.wire())), ("phase", JsonValue::String(input.phase.wire()))]
     );
 }
 
 public flow wire_export_outcome(input: ExportOutcome) -> JsonValue ![] {
-    return fields(json_value(input), [("status", JsonValue.String("applied"))]);
+    return fields(json_value(input), [("status", JsonValue::String("applied"))]);
 }

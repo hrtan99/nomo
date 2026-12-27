@@ -1,5 +1,7 @@
 module nomo.bootstrap.main;
 
+import std.host.sandbox.DefaultCommandSandbox;
+import std.memory.{MemoryConflict, StorageError};
 import nomo.application.scope.NativeInteraction;
 import std.command.PtyError;
 import std.runtime.time.TimeError;
@@ -56,8 +58,9 @@ import nomo.application.conversation.interactive.Application;
 import nomo.application.conversation.ports.{TurnControl, ApplicationRequests, ApplicationEvents, ConversationReader, ConversationWriter, GenerationReservation, ResultPublication};
 import nomo.application.conversation.session.Conversation;
 import nomo.application.editing.changes.operations;
-import nomo.application.execution.commands.{bindings, program_path};
+import nomo.application.execution.commands.bindings;
 import nomo.application.execution.jobs.bindings as jobs_bindings;
+import nomo.adapters.process.jobs.{HostJobs, host_jobs};
 import nomo.application.execution.ports.AttemptRepository;
 import nomo.application.resources.{LaunchRoot, MigrationRoot, ProjectRoot};
 import nomo.application.transfer.migration.{native_state_migrate, project_state_migrate};
@@ -139,28 +142,27 @@ public flow main_run(args: Array<string>, mode: EntryMode) -> i32
 ![
     Async,
     Clock,
-    Command.start_pty<DefaultCommandSandbox>,
-    Command.read_pty<DefaultCommandSandbox>,
-    Command.write_pty<DefaultCommandSandbox>,
-    Command.resize_pty<DefaultCommandSandbox>,
-    Command.stop_pty<DefaultCommandSandbox>,
+    Command::start_pty<DefaultCommandSandbox>,
+    Command::read_pty<DefaultCommandSandbox>,
+    Command::write_pty<DefaultCommandSandbox>,
+    Command::resize_pty<DefaultCommandSandbox>,
+    Command::stop_pty<DefaultCommandSandbox>,
     Error<PtyError>,
     Error<TimeError>,
     Error<ResourceError>,
     Agentic,
     Memory,
     Console,
-    Command.run<DefaultCommandSandbox>,
-    Command.start<DefaultCommandSandbox>,
-    Command.reconnect<DefaultCommandSandbox>,
-    Command.read<DefaultCommandSandbox>,
-    Command.write<DefaultCommandSandbox>,
-    Command.stop<DefaultCommandSandbox>,
-    Fs.read<ProjectRoot>,
-    Fs.list<ProjectRoot>,
-    Fs.stat<ProjectRoot>,
-    Fs.atomic_replace<ProjectRoot>,
-    Fs.atomic_replace<LaunchRoot>,
+    Command::run<DefaultCommandSandbox>,
+    Command::start<DefaultCommandSandbox>,
+    Command::read<DefaultCommandSandbox>,
+    Command::write<DefaultCommandSandbox>,
+    Command::stop<DefaultCommandSandbox>,
+    Fs::read<ProjectRoot>,
+    Fs::list<ProjectRoot>,
+    Fs::stat<ProjectRoot>,
+    Fs::atomic_replace<ProjectRoot>,
+    Fs::atomic_replace<LaunchRoot>,
     Error<StorageError>,
     Error<MemoryConflict>,
     Error<IOError>,
@@ -170,47 +172,56 @@ public flow main_run(args: Array<string>, mode: EntryMode) -> i32
     Error<BudgetExceeded>
 ] {
     let input: ![ApplicationRequests => Console, Error<io_IOError>] = handler {
-        ApplicationRequests.next() => console_next_request();
+        ApplicationRequests::next() => console_next_request();
     };
     let output = console_events();
+    let confirm = args.get(0) == Some("--nomo-confirm");
+    let offset: usize = if confirm { 1 } else { 0 };
+    let policy = args.get(offset) == Some("--nomo-programs");
+    let programs = if policy { args.get(offset + 1).unwrap_or("") } else { "" };
+    let access = nomo.application.execution.permissions.open(programs, confirm);
     let interaction: ![NativeInteraction => Console, Error<io_IOError>] = handler {
-        NativeInteraction.file(preview) => nomo.adapters.cli.console.file_preview(preview);
-        NativeInteraction.begin() => ();
-        NativeInteraction.end() => ();
+        NativeInteraction::access() => access;
+        NativeInteraction::review(description) => nomo.adapters.cli.console.confirm(description);
+        NativeInteraction::file(preview) => {
+            nomo.adapters.cli.console.file_preview(preview);
+            !confirm || nomo.adapters.cli.console.confirm("")
+        };
+        NativeInteraction::begin(description) => !confirm || nomo.adapters.cli.console.confirm(description);
+        NativeInteraction::end() => ();
     };
-    let (options, tool_rounds) = tool_round_options(args);
-    return ((application_run(options, mode, "", nomo.application.conversation.ports.new_control(nomo.application.conversation.ports.new_turn_group(), ""), tool_rounds) with input) with output) with interaction;
+    let (options, tool_rounds) = tool_round_options(args.iter().skip(if policy { offset + 2 } else { offset }).collect());
+    return ((application_run(options, mode, "", nomo.application.conversation.ports.new_control(nomo.application.conversation.ports.new_turn_group(), ""), host_jobs(), tool_rounds) with input) with output) with interaction;
 }
 
-public flow application_run(args: Array<string>, mode: EntryMode, host: string, control: TurnControl, tool_rounds: Option<usize> = None(), reply: Option<ConversationCache> = None(), projection: Option<RollingContext> = None()) -> i32
+public flow application_run(args: Array<string>, mode: EntryMode, host: string, control: TurnControl, active: HostJobs, tool_rounds: Option<usize> = None(), reply: Option<ConversationCache> = None(), projection: Option<RollingContext> = None()) -> i32
 ![
     NativeInteraction,
     ApplicationRequests,
     ApplicationEvents,
     Async,
     Clock,
-    Command.start_pty<DefaultCommandSandbox>,
-    Command.read_pty<DefaultCommandSandbox>,
-    Command.write_pty<DefaultCommandSandbox>,
-    Command.resize_pty<DefaultCommandSandbox>,
-    Command.stop_pty<DefaultCommandSandbox>,
+    Command::start_pty<DefaultCommandSandbox>,
+    Command::read_pty<DefaultCommandSandbox>,
+    Command::write_pty<DefaultCommandSandbox>,
+    Command::resize_pty<DefaultCommandSandbox>,
+    Command::stop_pty<DefaultCommandSandbox>,
     Error<PtyError>,
     Error<TimeError>,
     Error<ResourceError>,
     Agentic,
     Memory,
     Console,
-    Command.run<DefaultCommandSandbox>,
-    Command.start<DefaultCommandSandbox>,
-    Command.reconnect<DefaultCommandSandbox>,
-    Command.read<DefaultCommandSandbox>,
-    Command.write<DefaultCommandSandbox>,
-    Command.stop<DefaultCommandSandbox>,
-    Fs.read<ProjectRoot>,
-    Fs.list<ProjectRoot>,
-    Fs.stat<ProjectRoot>,
-    Fs.atomic_replace<ProjectRoot>,
-    Fs.atomic_replace<LaunchRoot>,
+    Command::run<DefaultCommandSandbox>,
+    Command::start<DefaultCommandSandbox>,
+    Command::read<DefaultCommandSandbox>,
+    Command::write<DefaultCommandSandbox>,
+    Command::stop<DefaultCommandSandbox>,
+    Fs::read<ProjectRoot>,
+    Fs::list<ProjectRoot>,
+    Fs::stat<ProjectRoot>,
+    Fs::atomic_replace<ProjectRoot>,
+    Fs::atomic_replace<LaunchRoot>,
     Error<StorageError>,
     Error<MemoryConflict>,
     Error<IOError>,
@@ -220,35 +231,34 @@ public flow application_run(args: Array<string>, mode: EntryMode, host: string, 
     Error<BudgetExceeded>
 ] {
     let attempts = NativeAttempts { host, control = Some(control) };
-    return terminal_scope(attempts, () => configured_run(args, mode, host, control, tool_rounds, reply, projection));
+    return terminal_scope(attempts, () => configured_run(args, mode, host, control, active, tool_rounds, reply, projection));
 }
 
-public flow configured_run(args: Array<string>, mode: EntryMode, host: string, control: TurnControl, tool_rounds: Option<usize> = None(), reply: Option<ConversationCache> = None(), projection: Option<RollingContext> = None()) -> i32
+public flow configured_run(args: Array<string>, mode: EntryMode, host: string, control: TurnControl, active: HostJobs, tool_rounds: Option<usize> = None(), reply: Option<ConversationCache> = None(), projection: Option<RollingContext> = None()) -> i32
 ![
     NativeInteraction,
     ApplicationRequests,
     ApplicationEvents,
     Async,
     Clock,
-    TerminalOperations.start, TerminalOperations.read, TerminalOperations.write,
-    TerminalOperations.resize, TerminalOperations.stop, TerminalOperations.list,
+    TerminalOperations::start, TerminalOperations::read, TerminalOperations::write,
+    TerminalOperations::resize, TerminalOperations::stop, TerminalOperations::list,
     Error<PtyError>,
     Error<TimeError>,
     Error<ResourceError>,
     Agentic,
     Memory,
     Console,
-    Command.run<DefaultCommandSandbox>,
-    Command.start<DefaultCommandSandbox>,
-    Command.reconnect<DefaultCommandSandbox>,
-    Command.read<DefaultCommandSandbox>,
-    Command.write<DefaultCommandSandbox>,
-    Command.stop<DefaultCommandSandbox>,
-    Fs.read<ProjectRoot>,
-    Fs.list<ProjectRoot>,
-    Fs.stat<ProjectRoot>,
-    Fs.atomic_replace<ProjectRoot>,
-    Fs.atomic_replace<LaunchRoot>,
+    Command::run<DefaultCommandSandbox>,
+    Command::start<DefaultCommandSandbox>,
+    Command::read<DefaultCommandSandbox>,
+    Command::write<DefaultCommandSandbox>,
+    Command::stop<DefaultCommandSandbox>,
+    Fs::read<ProjectRoot>,
+    Fs::list<ProjectRoot>,
+    Fs::stat<ProjectRoot>,
+    Fs::atomic_replace<ProjectRoot>,
+    Fs::atomic_replace<LaunchRoot>,
     Error<StorageError>,
     Error<MemoryConflict>,
     Error<IOError>,
@@ -261,7 +271,7 @@ public flow configured_run(args: Array<string>, mode: EntryMode, host: string, c
     let attempts = NativeAttempts { host, control = Some(control) };
     let jobs = NativeJobs {};
     let guidance = ProjectInstructionFiles {};
-    let output = ConsoleLines { workbench = mode == EntryMode.Workbench };
+    let output = ConsoleLines { workbench = mode == EntryMode::Workbench };
     let observations = service_bindings(history, ProjectFiles {}, guidance);
     let application = Application<
         NativeHistory,
@@ -289,27 +299,17 @@ public flow configured_run(args: Array<string>, mode: EntryMode, host: string, c
         JsonArchiveEncoding {},
         TerminalTransfer {}
     );
-    let jobs_handler = jobs_bindings(
-        history,
-        attempts,
-        HostProcessControl {},
-        jobs,
-        NativeOutputArchive {},
-        output
-    );
+    let processes = jobs_bindings(history, attempts, HostProcessControl {}, jobs, NativeOutputArchive {}, output, active);
     return (
         (
             (
                 (
-                    (
-                        (application.run(options_parse(args), mode, control) with jobs_handler)
-                        with archives
-                    ) with folders
-                ) with changes
-            )
-            with observations
-        ) with commands
-    );
+                    (application.run(options_parse(args), mode, control) with processes)
+                    with archives
+                ) with folders
+            ) with changes
+        ) with observations
+    ) with commands;
 }
 
 effect TerminalLifetime {
@@ -325,28 +325,27 @@ flow terminal_scope(
         ApplicationEvents,
         Async,
         Clock,
-        Command.start_pty<DefaultCommandSandbox>,
-        Command.read_pty<DefaultCommandSandbox>,
-        Command.write_pty<DefaultCommandSandbox>,
-        Command.resize_pty<DefaultCommandSandbox>,
-        Command.stop_pty<DefaultCommandSandbox>,
+        Command::start_pty<DefaultCommandSandbox>,
+        Command::read_pty<DefaultCommandSandbox>,
+        Command::write_pty<DefaultCommandSandbox>,
+        Command::resize_pty<DefaultCommandSandbox>,
+        Command::stop_pty<DefaultCommandSandbox>,
         Error<PtyError>,
         Error<TimeError>,
         Error<ResourceError>,
         Agentic,
         Memory,
         Console,
-        Command.run<DefaultCommandSandbox>,
-        Command.start<DefaultCommandSandbox>,
-        Command.reconnect<DefaultCommandSandbox>,
-        Command.read<DefaultCommandSandbox>,
-        Command.write<DefaultCommandSandbox>,
-        Command.stop<DefaultCommandSandbox>,
-        Fs.read<ProjectRoot>,
-        Fs.list<ProjectRoot>,
-        Fs.stat<ProjectRoot>,
-        Fs.atomic_replace<ProjectRoot>,
-        Fs.atomic_replace<LaunchRoot>,
+        Command::run<DefaultCommandSandbox>,
+        Command::start<DefaultCommandSandbox>,
+        Command::read<DefaultCommandSandbox>,
+        Command::write<DefaultCommandSandbox>,
+        Command::stop<DefaultCommandSandbox>,
+        Fs::read<ProjectRoot>,
+        Fs::list<ProjectRoot>,
+        Fs::stat<ProjectRoot>,
+        Fs::atomic_replace<ProjectRoot>,
+        Fs::atomic_replace<LaunchRoot>,
         Error<StorageError>,
         Error<MemoryConflict>,
         Error<IOError>,
@@ -354,12 +353,12 @@ flow terminal_scope(
         Error<io_IOError>,
         Error<IndexError>,
         Error<BudgetExceeded>,
-        TerminalOperations.start,
-        TerminalOperations.read,
-        TerminalOperations.write,
-        TerminalOperations.resize,
-        TerminalOperations.stop,
-        TerminalOperations.list
+        TerminalOperations::start,
+        TerminalOperations::read,
+        TerminalOperations::write,
+        TerminalOperations::resize,
+        TerminalOperations::stop,
+        TerminalOperations::list
     ]
 ) -> i32 ![
     NativeInteraction,
@@ -367,28 +366,27 @@ flow terminal_scope(
     ApplicationEvents,
     Async,
     Clock,
-    Command.start_pty<DefaultCommandSandbox>,
-    Command.read_pty<DefaultCommandSandbox>,
-    Command.write_pty<DefaultCommandSandbox>,
-    Command.resize_pty<DefaultCommandSandbox>,
-    Command.stop_pty<DefaultCommandSandbox>,
+    Command::start_pty<DefaultCommandSandbox>,
+    Command::read_pty<DefaultCommandSandbox>,
+    Command::write_pty<DefaultCommandSandbox>,
+    Command::resize_pty<DefaultCommandSandbox>,
+    Command::stop_pty<DefaultCommandSandbox>,
     Error<PtyError>,
     Error<TimeError>,
     Error<ResourceError>,
     Agentic,
     Memory,
     Console,
-    Command.run<DefaultCommandSandbox>,
-    Command.start<DefaultCommandSandbox>,
-    Command.reconnect<DefaultCommandSandbox>,
-    Command.read<DefaultCommandSandbox>,
-    Command.write<DefaultCommandSandbox>,
-    Command.stop<DefaultCommandSandbox>,
-    Fs.read<ProjectRoot>,
-    Fs.list<ProjectRoot>,
-    Fs.stat<ProjectRoot>,
-    Fs.atomic_replace<ProjectRoot>,
-    Fs.atomic_replace<LaunchRoot>,
+    Command::run<DefaultCommandSandbox>,
+    Command::start<DefaultCommandSandbox>,
+    Command::read<DefaultCommandSandbox>,
+    Command::write<DefaultCommandSandbox>,
+    Command::stop<DefaultCommandSandbox>,
+    Fs::read<ProjectRoot>,
+    Fs::list<ProjectRoot>,
+    Fs::stat<ProjectRoot>,
+    Fs::atomic_replace<ProjectRoot>,
+    Fs::atomic_replace<LaunchRoot>,
     Error<StorageError>,
     Error<MemoryConflict>,
     Error<IOError>,
@@ -409,8 +407,9 @@ flow terminal_scope(
                         var active: Array<LiveTerminal<PtyHandle>> = [];
                         var owned: Array<TerminalId> = [];
                         let terminals = handler {
-                            TerminalOperations.start(session, name, arguments, size) => {
-                                let program = program_path(name);
+                            TerminalOperations::start(session, name, arguments, size) => {
+                                let access = perform NativeInteraction::access();
+                                let program = access.resolve(name);
                                 let payload = fields(
                                     json_value(size),
                                     [("program", json_value(program)), ("arguments", json_value(arguments))]
@@ -435,33 +434,43 @@ flow terminal_scope(
                                     initial_size = size
                                 };
                                 repository.insert(record);
-                                perform NativeInteraction.begin();
-                                let process = control.start(size, program, arguments);
-                                perform NativeInteraction.end();
-                                active = active.push(LiveTerminal<PtyHandle> {
-                                    id = id.value,
-                                    process
-                                });
-                                owned = owned.push(id);
-                                repository.save_head(
-                                    id,
-                                    TerminalHead {
-                                        chunks = 0,
-                                        total_bytes = 0,
-                                        state = TerminalState.Running
-                                    }
-                                );
-                                let owner = attempts.control;
-                                match owner { Some(turn) => turn.opened_terminal(), None() => () }
-                                let collector = task_start(() => {
-                                    terminal_collect(control, repository, id, process);
-                                    match owner { Some(turn) => turn.collected_terminal(), None() => () }
-                                });
+                                let permitted = access.permits(program, arguments);
+                                let approved = permitted && perform NativeInteraction::begin("Start terminal " + nomo.domain.wire.json([program].extend(arguments)).unwrap());
+                                if approved {
+                                    let process = control.start(size, program, arguments);
+                                    perform NativeInteraction::end();
+                                    active = active.push(LiveTerminal<PtyHandle> {
+                                        id = id.value,
+                                        process
+                                    });
+                                    owned = owned.push(id);
+                                    repository.save_head(
+                                        id,
+                                        TerminalHead {
+                                            chunks = 0,
+                                            total_bytes = 0,
+                                            state = TerminalState::Running
+                                        }
+                                    );
+                                    let owner = attempts.control;
+                                    match owner { Some(turn) => turn.opened_terminal(), None() => () }
+                                    let collector = task_start(() => {
+                                        terminal_collect(control, repository, id, process);
+                                        match owner { Some(turn) => turn.collected_terminal(), None() => () }
+                                    });
+                                } else {
+                                    if permitted { perform NativeInteraction::end(); }
+                                    repository.save_head(id, TerminalHead { chunks = 0, total_bytes = 0, state = TerminalState::Interrupted });
+                                }
                                 let result = terminal_view(repository, active, record);
-                                terminal_complete(attempts, history, attempt, result);
+                                if permitted {
+                                    terminal_complete(attempts, history, attempt, result);
+                                } else {
+                                    nomo.application.execution.commands.blocked(attempts, history, history, attempt, "terminal", program);
+                                }
                                 result
                             };
-                            TerminalOperations.read(session, id, offset, maximum, wait_ms) => terminal_read(
+                            TerminalOperations::read(session, id, offset, maximum, wait_ms) => terminal_read(
                                 repository,
                                 history,
                                 active,
@@ -471,7 +480,7 @@ flow terminal_scope(
                                 maximum,
                                 wait_ms
                             );
-                            TerminalOperations.write(session, id, input) => {
+                            TerminalOperations::write(session, id, input) => {
                                 let record = terminal_owned(repository, history, session, id);
                                 let process = terminal_live(active, id);
                                 let payload = fields(
@@ -486,14 +495,15 @@ flow terminal_scope(
                                     "write_terminal",
                                     payload
                                 );
-                                perform NativeInteraction.begin();
-                                control.write(process, utf8_encode(input));
-                                perform NativeInteraction.end();
+                                if perform NativeInteraction::begin("Send to " + id.value + " " + nomo.domain.wire.json([input]).unwrap()) {
+                                    control.write(process, utf8_encode(input));
+                                }
+                                perform NativeInteraction::end();
                                 let result = terminal_view(repository, active, record);
                                 terminal_complete(attempts, history, attempt, result);
                                 result
                             };
-                            TerminalOperations.resize(session, id, size) => {
+                            TerminalOperations::resize(session, id, size) => {
                                 let record = terminal_owned(repository, history, session, id);
                                 let process = terminal_live(active, id);
                                 let payload = fields(
@@ -508,15 +518,16 @@ flow terminal_scope(
                                     "resize_terminal",
                                     payload
                                 );
-                                perform NativeInteraction.begin();
-                                control.resize(process, size);
-                                perform NativeInteraction.end();
-                                repository.save_size(id, size);
+                                if perform NativeInteraction::begin("Resize terminal " + id.value) {
+                                    control.resize(process, size);
+                                    repository.save_size(id, size);
+                                }
+                                perform NativeInteraction::end();
                                 let result = terminal_view(repository, active, record);
                                 terminal_complete(attempts, history, attempt, result);
                                 result
                             };
-                            TerminalOperations.stop(session, id) => {
+                            TerminalOperations::stop(session, id) => {
                                 let record = terminal_owned(repository, history, session, id);
                                 let process = terminal_live(active, id);
                                 let attempt = terminal_prepare(
@@ -527,25 +538,25 @@ flow terminal_scope(
                                     "stop_terminal",
                                     json_value(id.value)
                                 );
-                                perform NativeInteraction.begin();
-                                control.stop(process);
-                                perform NativeInteraction.end();
+                                let approved = perform NativeInteraction::begin("Stop terminal " + id.value);
+                                if approved { control.stop(process); }
+                                perform NativeInteraction::end();
                                 // stop returns unit. Only the collector publishes the final event.
-                                while repository.head(id).state.running() {
-                                    sleep(Duration.from_millis(10));
+                                while approved && repository.head(id).state.running() {
+                                    sleep(Duration::from_millis(10));
                                 }
                                 let result = terminal_view(repository, active, record);
                                 terminal_complete(attempts, history, attempt, result);
                                 result
                             };
-                            TerminalOperations.list(session) => terminal_list(
+                            TerminalOperations::list(session) => terminal_list(
                                 repository,
                                 active,
                                 history.load(session).workspace
                             );
                         };
                         let status = body() with terminals;
-                        return perform TerminalLifetime.close(
+                        return perform TerminalLifetime::close(
                             TerminalOwnerClosed {
                                 status,
                                 terminals = owned
@@ -554,7 +565,7 @@ flow terminal_scope(
                     }
                 )
             } with {
-                TerminalLifetime.close(value) => finish value;
+                TerminalLifetime::close(value) => finish value;
             };
             terminal_owner_closed(NativeTerminals {}, ended.terminals);
             return ended.status;
@@ -564,7 +575,7 @@ flow terminal_scope(
 
 public flow native_migration_run(args: Array<string>) -> i32
 ![
-    Fs.read<MigrationRoot>,
+    Fs::read<MigrationRoot>,
     Memory,
     Console,
     Error<IOError>,
@@ -580,7 +591,7 @@ public flow native_migration_run(args: Array<string>) -> i32
 
 public flow project(args: Array<string>) -> i32
 ![
-    Fs.read<MigrationRoot>,
+    Fs::read<MigrationRoot>,
     Memory,
     Console,
     Error<IOError>,

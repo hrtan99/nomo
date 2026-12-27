@@ -68,7 +68,7 @@ public type MeasuredWindow = { rows: Array<MeasuredBreak>, glyphs: Map<bytes, Ar
 public flow measure_window(text: string, input: bytes, first: usize, end: usize, columns: usize, prose: bool, wrap_words: Option<bool>,
     preceding: Map<bytes, Array<GlyphSize>>) -> Option<MeasuredWindow> ![Error<std.runtime.error.IndexError>] {
     if first == end {
-        return Some(MeasuredWindow { rows = [MeasuredBreak { at = first, end, cells = 0 }], glyphs = Map.new() });
+        return Some(MeasuredWindow { rows = [MeasuredBreak { at = first, end, cells = 0 }], glyphs = Map::new() });
     }
     let words = wrap_words.unwrap_or(prose && input[first] != 32);
     var rows: Array<MeasuredBreak> = [];
@@ -77,7 +77,7 @@ public flow measure_window(text: string, input: bytes, first: usize, end: usize,
     var used: usize = 0;
     var space_end = first;
     var before_space: usize = 0;
-    var groups: Map<bytes, Array<GlyphSize>> = Map.new();
+    var groups: Map<bytes, Array<GlyphSize>> = Map::new();
     var pending: Array<GlyphSize> = [];
     var index: usize = 0;
     var next = base_size(input, first, input[first]);
@@ -147,7 +147,7 @@ public flow measure_window(text: string, input: bytes, first: usize, end: usize,
 }
 
 public flow layout_rows(text: string, input: bytes, columns: usize, prose: bool, wrap_words: Option<bool> = None()) -> Option<Array<MeasuredLine>> {
-    return measure_window(text, input, 0, input.length, columns, prose, wrap_words, Map.new())?.unwrap().map(window =>
+    return measure_window(text, input, 0, input.length, columns, prose, wrap_words, Map::new())?.unwrap().map(window =>
         window.rows.iter().map(row => MeasuredLine {
             text = span_text(text, input, row.at, row.end), cells = row.cells, paragraph = 0, offset = row.at
         }).collect()
@@ -212,8 +212,8 @@ public flow regular_rows(input: bytes, columns: usize, prose: bool, row_limit: O
     var paragraph: usize = 0;
     let window = columns * 4 + 8;
     let cacheable = end > window;
-    let budget = row_limit.unwrap_or(usize.maximum());
-    var saved: Array<Option<SavedLine>> = if cacheable { Array.repeat(256, None()) } else { [] };
+    let budget = row_limit.unwrap_or(usize::maximum());
+    var saved: Array<Option<SavedLine>> = if cacheable { Array::repeat(256, None()) } else { [] };
     var rows: Array<MeasuredLine> = [];
     var start: usize = 0;
     while true {
@@ -294,10 +294,10 @@ public flow body_rows(turn: Turn, paragraph: usize, input: bytes, width: usize) 
     return chat_rows(turn, paragraph, width, measure, wrapped);
 }
 
-public type TableStrip = { text: TextBuilder, pieces: Array<md.Piece>, first: usize };
+public type MarkdownStrip = { text: TextBuilder, pieces: Array<md.Piece>, first: usize };
 
-impl TableStrip {
-    public flow new(first: usize) -> TableStrip { return TableStrip { text = TextBuilder.new(), pieces = [], first }; }
+impl MarkdownStrip {
+    public flow new(first: usize) -> MarkdownStrip { return MarkdownStrip { text = TextBuilder::new(), pieces = [], first }; }
     public flow put(var self, value: string, first: usize, content: usize, last: usize, ink: md.Ink, replaced: bool) -> unit {
         if value == "" { return; }
         let at = self.text.len_bytes();
@@ -307,12 +307,12 @@ impl TableStrip {
         self = self { text = builder, pieces = self.pieces.push(piece) };
     }
     public flow decor(var self, value: string, first: usize, last: usize) -> unit {
-        self.put(value, first, first, last, md.Ink.Fence, true);
+        self.put(value, first, first, last, md.Ink::Fence, true);
     }
     public flow finish(self, turn: Turn, entry: md.Entry, line: usize, last: usize) -> ChatRow {
         let text = self.text.build();
         let source = md.SourceRow { base = entry.at, raw_start = self.first, start = 0, visible_size = text.length,
-            raw_size = last, pieces = self.pieces, ink = md.Ink.Body };
+            raw_size = last, pieces = self.pieces, ink = md.Ink::Body };
         return ChatRow { text, source = Some(source), paint = None(), id = RowId { turn = turn.id, paragraph = entry.at + 1, line },
             end_padding = 0, indent = 0, speaker = false, role = turn.role };
     }
@@ -320,7 +320,7 @@ impl TableStrip {
 
 public flow table_border(turn: Turn, entry: md.Entry, line: usize, first: usize, last: usize,
     sizes: Array<usize>, left: string, joint: string, right: string) -> ChatRow {
-    var strip = TableStrip.new(first);
+    var strip = MarkdownStrip::new(first);
     let spans = sizes.iter().map(n => fill_text(n + 2, '─')).collect();
     strip.decor(left + std.text.join(spans, joint) + right, first, last);
     return strip.finish(turn, entry, line, last);
@@ -333,24 +333,24 @@ public flow table_rows(turn: Turn, entry: md.Entry, raw: string, width: usize, k
     let fitted = table.widths(columns, width);
     let stacked = fitted.is_empty();
     let sizes = if stacked { [width - 4] } else { fitted };
-    if kind == table.RowKind.Rule {
+    if kind == table.RowKind::Rule {
         return if last_row { [table_border(turn, entry, 0, 0, raw.length, sizes, "└", "┴", "┘")] }
             else { [table_border(turn, entry, 0, 0, raw.length, sizes, "├", "┼", "┤")] };
     }
     let input = raw.utf8;
     let cells = table.cells(input, 0, raw.length)?.unwrap();
     var rows: Array<ChatRow> = [];
-    if kind == table.RowKind.Header {
+    if kind == table.RowKind::Header {
         rows = rows.push(table_border(turn, entry, 0, 0, 0, sizes, "┌", "┬", "┐"));
     }
-    var strip = TableStrip.new(0);
+    var strip = MarkdownStrip::new(0);
     var previous: usize = 0;
     for (i, column) in columns.iter().enumerate() {
         let cell = cells.get(i).unwrap_or(table.Cell { first = raw.length, last = raw.length });
         let room = sizes[if stacked { 0 } else { i }]?.unwrap();
-        let ink = if kind == table.RowKind.Header { md.Ink.Strong } else { md.Ink.Body };
+        let ink = if kind == table.RowKind::Header { md.Ink::Strong } else { md.Ink::Body };
         let value = span_text(raw, input, cell.first, cell.last);
-        let inline = md.project(value, md.Block.Inline);
+        let inline = md.project(value, md.Block::Inline);
         let lines = paragraph_rows(inline.text, inline.text.utf8, room, false);
         // Pad wrapped strips with complete empty cells so that every rail
         // stays at the same terminal column. Decorations own no source bytes.
@@ -362,13 +362,13 @@ public flow table_rows(turn: Turn, entry: md.Entry, raw: string, width: usize, k
             if (stacked && i > 0 && n == 0) || n > 0 {
                 strip.decor(after + "│", previous, previous);
                 rows = rows.push(strip.finish(turn, entry, rows.length, previous));
-                strip = TableStrip.new(previous);
+                strip = MarkdownStrip::new(previous);
                 strip.decor(before, previous, previous);
             }
             strip.decor("│ ", previous, if n == 0 { cell.first } else { previous });
             let padding = room - body.cells;
-            let left = if stacked || column.alignment == table.Alignment.Left { 0 }
-                else if column.alignment == table.Alignment.Center { padding / 2 } else { padding };
+            let left = if stacked || column.alignment == table.Alignment::Left { 0 }
+                else if column.alignment == table.Alignment::Center { padding / 2 } else { padding };
             let at = body.offset;
             let end = at + body.text.length;
             let start = if n == 0 { cell.first } else { previous };
@@ -386,7 +386,7 @@ public flow table_rows(turn: Turn, entry: md.Entry, raw: string, width: usize, k
                     let content = cell.first + p.content + (a - p.at);
                     let last = cell.first + if b == p.end { p.last } else { p.content + b - p.at };
                     let part = if a == p.at && b == p.end { p.text } else { std.text.get_byte_slice(body.text, [a - at, b - at)).unwrap() };
-                    strip.put(part, first, content, last, if p.ink == md.Ink.Body { ink } else { p.ink }, p.replaced);
+                    strip.put(part, first, content, last, if p.ink == md.Ink::Body { ink } else { p.ink }, p.replaced);
                     previous = last;
                     if b < p.end { break; }
                     piece_index = piece_index + 1;
@@ -406,16 +406,21 @@ public flow table_rows(turn: Turn, entry: md.Entry, raw: string, width: usize, k
 public flow markdown_rows(turn: Turn, entry: md.Entry, end: usize, width: usize, input: bytes, following: Option<md.Entry> = None(), openers: Array<usize> = []) -> Array<ChatRow> {
     let stop = if end > entry.at && input[end - 1]?.unwrap() == 13 { end - 1 } else { end };
     let source_size = stop - entry.at;
+    if entry.block == md.Block::ThematicBreak {
+        var strip = MarkdownStrip::new(0);
+        strip.decor(fill_text(width, '─'), 0, source_size);
+        return [strip.finish(turn, entry, 0, source_size)];
+    }
     let raw = span_text(turn.text, input, entry.at, stop);
     let safe = if entry.controls { markdown_safe(raw) } else { raw };
     return match entry.block {
-        md.Block.Table(kind, columns) => table_rows(turn, entry, safe, width, kind, columns, !following.map(is_table).unwrap_or(false)),
+        md.Block::Table(kind, columns) => table_rows(turn, entry, safe, width, kind, columns, !following.map(is_table).unwrap_or(false)),
         _ => projected_rows(turn, entry, source_size, width, md.project(safe, entry.block, openers)),
     };
 }
 
 public flow paragraph_width(width: usize, ink: md.Ink) -> usize {
-    return if ink == md.Ink.Quote && width > 2 { width - 2 } else { width };
+    return if ink == md.Ink::Quote && width > 2 { width - 2 } else { width };
 }
 
 public flow projected_rows(turn: Turn, entry: md.Entry, source_size: usize, width: usize, paragraph: md.Line) -> Array<ChatRow> {
@@ -425,7 +430,7 @@ public flow projected_rows(turn: Turn, entry: md.Entry, source_size: usize, widt
         let body = MeasuredLine { text, offset = 0, cells = 0, paragraph = 0 };
         return [styled_row(turn, entry, source_size, text.length, paragraph.ink, body, 0, paragraph.pieces)];
     }
-    let lines = paragraph_rows(text, text.utf8, columns, entry.block == md.Block.Prose || paragraph.ink == md.Ink.Quote);
+    let lines = paragraph_rows(text, text.utf8, columns, entry.block == md.Block::Prose || paragraph.ink == md.Ink::Quote);
     var rows: Array<ChatRow> = [];
     var index: usize = 0;
     for (line, body) in lines.iter().enumerate() {
@@ -455,14 +460,14 @@ public flow opening_rows(turn: Turn, input: bytes, width: usize, start: usize, e
     let rows: Array<ChatRow> = if stop == end {
         markdown_rows(turn, block, end, width, input)
     } else {
-        if block.block == md.Block.Opening || block.block == md.Block.Closing { return []; }
+        if block.block == md.Block::Opening || block.block == md.Block::Closing { return []; }
         let raw = span_text(turn.text, input, start, stop);
         let (line, consumed) = md.prefix(if block.controls { markdown_safe(raw) } else { raw }, block.block);
         if line.text == "" { return []; }
         let partial = projected_rows(turn, block, consumed, width, line);
         partial.iter().take(partial.length - 1).collect()
     };
-    return rows.iter().take(capacity).map(row => row { id = row.id { line = usize.maximum() / 2 + row.id.line } }).collect();
+    return rows.iter().take(capacity).map(row => row { id = row.id { line = usize::maximum() / 2 + row.id.line } }).collect();
 }
 
 public flow markdown_row(turn: Turn, entry: md.Entry, source_size: usize, paragraph: md.Line, body: MeasuredLine, line: usize, cursor: usize) -> (ChatRow, usize) {
@@ -485,7 +490,7 @@ public flow styled_row(turn: Turn, entry: md.Entry, source_size: usize, visible:
     let source = md.SourceRow { base = entry.at, raw_start = 0, start = body.offset, visible_size = visible,
         raw_size = source_size, ink, pieces };
     return ChatRow { paint = None(), source = Some(source), id = RowId { turn = turn.id, paragraph = entry.at + 1, line },
-        text = if ink == md.Ink.Quote { "│ " + body.text } else { body.text }, end_padding = 0, indent = 0, speaker = false, role = turn.role };
+        text = if ink == md.Ink::Quote { "│ " + body.text } else { body.text }, end_padding = 0, indent = 0, speaker = false, role = turn.role };
 }
 
 // The worker indexes soft breaks. Only rows requested by the terminal get a
@@ -496,7 +501,7 @@ public type IndexedParagraph = { line: md.PagedLine, bytes: bytes, breaks: Array
 public flow paragraph_text(turn: Turn, entry: md.Entry, end: usize) -> string {
     if !entry.controls && entry.at == 0 && end == turn.text.length { return turn.text; }
     let input = turn.text.utf8;
-    var text = TextBuilder.new();
+    var text = TextBuilder::new();
     var start = entry.at;
     while start < end {
         var stop = std.math.min(end, start + 256);
@@ -504,7 +509,7 @@ public flow paragraph_text(turn: Turn, entry: md.Entry, end: usize) -> string {
         let part = span_text(turn.text, input, start, stop);
         text.append(if entry.controls { markdown_safe(part) } else { part });
         start = stop;
-        if start < end { perform std.task.Async.yield(); }
+        if start < end { perform std.task.Async::yield(); }
     }
     return text.build();
 }
@@ -531,7 +536,7 @@ public flow wrap_content(text: string, input: bytes, width: usize, prose: bool,
     var breaks = previous;
     let initial_window = std.math.max(512, width * 8);
     var window = initial_window;
-    var preceding: Map<bytes, Array<GlyphSize>> = Map.new();
+    var preceding: Map<bytes, Array<GlyphSize>> = Map::new();
     match bulk_wrap(input, first, previous, limit, width, prose, words) {
         Some(page) => { return page; },
         None() => (),
@@ -556,7 +561,7 @@ public flow wrap_content(text: string, input: bytes, width: usize, prose: bool,
                 let count = if lines.length > trailing { lines.length - trailing } else { 0 };
                 if count == 0 {
                     window = window * 2;
-                    perform std.task.Async.yield();
+                    perform std.task.Async::yield();
                     continue;
                 }
                 let take = std.math.min(count, limit - breaks.length);
@@ -568,7 +573,7 @@ public flow wrap_content(text: string, input: bytes, width: usize, prose: bool,
         }
         if at == input.length { break; }
         window = initial_window;
-        perform std.task.Async.yield();
+        perform std.task.Async::yield();
     }
     return (breaks, at);
 }
@@ -589,7 +594,7 @@ impl ParagraphJob {
         self.started = true;
         return true;
     }
-    public flow source(self) -> ParagraphInput { return self.input; }
+    public flow source(self) -> ParagraphInput = self.input;
     public flow publish_opening(var self, paragraph: IndexedParagraph, next: usize, rows: Array<ChatRow>) -> unit {
         self.result = Some(paragraph);
         self.opening = rows;
@@ -598,13 +603,13 @@ impl ParagraphJob {
     public flow resume_point(self) -> (usize, Array<SoftRow>) {
         return (self.resume_at, self.result.map(index => index.breaks).unwrap_or([]));
     }
-    public flow available(self) -> usize { return self.opening.length; }
+    public flow available(self) -> usize = self.opening.length;
     public flow finish(var self, paragraph: IndexedParagraph) -> unit {
         self.result = Some(paragraph);
         self.row_count = Some(paragraph.breaks.length);
         self.opening = [];
     }
-    public flow count(self) -> Option<usize> { return self.row_count; }
+    public flow count(self) -> Option<usize> = self.row_count;
     public flow page(self, first: usize, last: usize) -> Array<ChatRow> {
         if self.row_count == None() {
             if first == 0 && last == self.opening.length { return self.opening; }
@@ -612,7 +617,7 @@ impl ParagraphJob {
         }
         return paragraph_page(self.input, self.result.unwrap(), first, last);
     }
-    public flow waiting(self) -> bool { return self.row_count == None(); }
+    public flow waiting(self) -> bool = self.row_count == None();
 }
 
 public flow paragraph_page(work: ParagraphInput, paragraph: IndexedParagraph, first: usize, last: usize) -> Array<ChatRow> {
@@ -624,7 +629,7 @@ public flow paragraph_page(work: ParagraphInput, paragraph: IndexedParagraph, fi
     var i = first;
     while i < last {
         let row = paragraph.breaks[i]?.unwrap();
-        var text = TextBuilder.new();
+        var text = TextBuilder::new();
         var visible: Array<md.Piece> = [];
         while page < line.pages.length {
             let parts = line.pages[page]?.unwrap();
@@ -654,7 +659,7 @@ public type ParagraphPage = { job: ParagraphJob, remaining: Option<usize>, previ
 public flow format_paragraph(job: ParagraphJob, trace: bool, session: string, notify: () -> unit ![]) -> unit {
     let work = job.source();
     let raw = paragraph_text(work.turn, work.entry, work.end);
-    let prose = work.entry.block == md.Block.Prose || work.entry.block == md.Block.QuoteContinuation;
+    let prose = work.entry.block == md.Block::Prose || work.entry.block == md.Block::QuoteContinuation;
     let line = md.paged(raw, work.entry.block, work.width * 14, prefix => {
         let bytes = prefix.text.utf8;
         let (opening, _) = wrap_until(prefix.text, bytes, paragraph_width(work.width, prefix.ink), prose, 0, [], 14);
@@ -670,7 +675,7 @@ public flow format_paragraph(job: ParagraphJob, trace: bool, session: string, no
             while rows.length < count {
                 let end = std.math.min(rows.length + 2, count);
                 rows = rows.extend(prepare_styles(paragraph_page(work, paragraph, rows.length, end), work.colors));
-                if end < count { perform std.task.Async.yield(); }
+                if end < count { perform std.task.Async::yield(); }
             }
             job.publish_opening(paragraph, opening[count]?.unwrap().at, rows);
             notify();
@@ -678,7 +683,7 @@ public flow format_paragraph(job: ParagraphJob, trace: bool, session: string, no
     });
     let (resume_at, breaks) = job.resume_point();
     let bytes = line.text.utf8;
-    let (all, _) = wrap_until(line.text, bytes, paragraph_width(work.width, line.ink), prose, resume_at, breaks, usize.maximum());
+    let (all, _) = wrap_until(line.text, bytes, paragraph_width(work.width, line.ink), prose, resume_at, breaks, usize::maximum());
     job.finish(IndexedParagraph { line, bytes, breaks = all });
 }
 
@@ -752,7 +757,7 @@ impl IndexJob {
         self.started = true;
         return true;
     }
-    public flow waiting(self) -> bool { return !self.ready && self.opening.is_empty(); }
+    public flow waiting(self) -> bool = !self.ready && self.opening.is_empty();
     public flow take_opening(var self) -> Array<ChatRow> {
         let rows = self.opening;
         self.opening = [];
@@ -762,14 +767,14 @@ impl IndexJob {
     public flow source(self) -> (Turn, usize, usize, Palette, bool) { return (self.turn, self.width, self.capacity, self.colors, self.streamed); }
     public flow publish(var self, rows: Array<ChatRow>) -> unit { self.opening = rows; }
     public flow complete(var self, index: md.Indexer, page: Option<LinePage>) -> unit { self.index = index; self.page = page; self.ready = true; }
-    public flow formatted(self) -> Option<LinePage> { return self.page; }
+    public flow formatted(self) -> Option<LinePage> = self.page;
 }
 
 public flow format_index(job: IndexJob, notify: () -> unit ![]) -> unit {
     let (turn, width, capacity, colors, streamed) = job.source();
     let input = turn.text.utf8;
     let budget: usize = if streamed && input.length <= 2048 { input.length } else { 512 };
-    var index = md.Indexer.empty().advance(input, budget);
+    var index = md.Indexer::empty().advance(input, budget);
     if !streamed && capacity > 0 {
         let first = index.opening(input);
         let end = index.entries.get(1).map(line => line.at - 1)
@@ -777,20 +782,20 @@ public flow format_index(job: IndexJob, notify: () -> unit ![]) -> unit {
         let scanned = std.math.min(index.offset, end);
         // A header acquires its column widths from the following delimiter
         // and body. Keep the existing frame until those rows are classified.
-        if first.block != md.Block.Prose || !table.has_divider(input, 0, scanned)?.unwrap() {
+        if first.block != md.Block::Prose || !table.has_divider(input, 0, scanned)?.unwrap() {
             let rows = opening_rows(turn, input, width, 0, end, first, capacity, scanned);
             job.publish(prepare_styles(rows, colors));
             notify();
         }
     }
     while index.offset < input.length {
-        perform std.task.Async.yield();
+        perform std.task.Async::yield();
         index = index.advance(input, 512);
     }
     var tables = index.table_scan();
     while tables.next < tables.entries.length {
         tables = tables.advance(input);
-        if tables.next < tables.entries.length { perform std.task.Async.yield(); }
+        if tables.next < tables.entries.length { perform std.task.Async::yield(); }
     }
     index = index.indexed(tables);
     // The streamed preview is already on screen. Prepare the visible short
@@ -817,13 +822,13 @@ impl LinePageJob {
         self.started = true;
         return true;
     }
-    public flow waiting(self) -> bool { return self.result == None(); }
-    public flow page(self) -> Option<LinePage> { return self.result; }
-    public flow request(self) -> LinePageInput { return self.input; }
+    public flow waiting(self) -> bool = self.result == None();
+    public flow page(self) -> Option<LinePage> = self.result;
+    public flow request(self) -> LinePageInput = self.input;
     public flow finish(var self, page: LinePage) -> unit { self.result = Some(page); }
 }
 
-public flow is_table(entry: md.Entry) -> bool { return match entry.block { md.Block.Table(_, _) => true, _ => false }; }
+public flow is_table(entry: md.Entry) -> bool { return match entry.block { md.Block::Table(_, _) => true, _ => false }; }
 
 public flow shape_lines(work: LinePageInput) -> LinePage {
     let input = work.turn.text.utf8;
@@ -841,7 +846,7 @@ public flow shape_lines(work: LinePageInput) -> LinePage {
         remaining = remaining - 1;
         end = if remaining > 0 { entry.at - 1 } else { 0 };
         if remaining > 0 && rows.length < work.capacity && (slice_end - end >= 512 || rows.length - slice_rows >= 12 || is_table(entry)) {
-            perform std.task.Async.yield();
+            perform std.task.Async::yield();
             slice_end = end;
             slice_rows = rows.length;
         }
@@ -853,16 +858,16 @@ public enum LayoutJob { Index(IndexJob), Wrap(ParagraphJob), Lines(LinePageJob) 
 
 impl LayoutJob {
     public flow claim(self) -> bool {
-        return match self { LayoutJob.Index(job) => job.claim(), LayoutJob.Wrap(job) => job.claim(), LayoutJob.Lines(job) => job.claim() };
+        return match self { LayoutJob::Index(job) => job.claim(), LayoutJob::Wrap(job) => job.claim(), LayoutJob::Lines(job) => job.claim() };
     }
     public flow run(self, trace: bool, session: string, notify: () -> unit ![] = () => ()) -> unit {
         let stage = if trace {
-            match self { LayoutJob.Index(_) => "markdown.index", LayoutJob.Wrap(_) => "markdown.paragraph", LayoutJob.Lines(_) => "markdown.lines" }
+            match self { LayoutJob::Index(_) => "markdown.index", LayoutJob::Wrap(_) => "markdown.paragraph", LayoutJob::Lines(_) => "markdown.lines" }
         } else { "" };
         match self {
-            LayoutJob.Index(job) => format_index(job, notify),
-            LayoutJob.Wrap(job) => format_paragraph(job, trace, session, notify),
-            LayoutJob.Lines(job) => {
+            LayoutJob::Index(job) => format_index(job, notify),
+            LayoutJob::Wrap(job) => format_paragraph(job, trace, session, notify),
+            LayoutJob::Lines(job) => {
                 let page = shape_lines(job.request());
                 job.finish(page);
             },

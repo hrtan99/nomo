@@ -1,5 +1,6 @@
 module nomo.application.editing.ports;
 
+import std.host.sandbox.DefaultCommandSandbox;
 import nomo.application.execution.ports.CommandOperations;
 import nomo.application.harness.ports.{DiagnosticOutput, HarnessProgress};
 import nomo.application.resources.{EditableRoot, ProjectRoot, ReadOnlyRoot};
@@ -10,17 +11,12 @@ import nomo.domain.editing.{Binding, Confirmed, Prepared, Selector};
 import nomo.domain.harness.work.WorkLedger;
 import nomo.domain.sessions.event_codec.Policy;
 import nomo.domain.sessions.work.{Completed, Failure, Pending, Summary, WorkRequest};
+import std.effects.Approval;
 import std.effects.Fs;
 import std.fs.{IOError as fs_IOError, ReadLimitError, Region};
 import std.io.IOError;
 import std.json.JsonValue;
-import std.memory.MemoryVersion;
-
-// Native approval is requested by the application and handled by the selected
-// terminal/runtime adapter for the current invocation.
-public effect Approval {
-    action request(reason: string) -> bool;
-}
+import std.memory.{MemoryConflict, MemoryVersion, StorageError};
 
 public type Preview = {
     binding: Binding,
@@ -43,8 +39,8 @@ public effect EditOriginal {
 // The application requests the original text once. Native file exceptions
 // escape unchanged; a returned refusal never implies a file was modified.
 public spec OriginalReadFunction<R ~ Region>: callable string => Result<string, string> ![
-    Fs.stat<R>,
-    Fs.read<R>,
+    Fs::stat<R>,
+    Fs::read<R>,
     Error<fs_IOError>,
     Error<IndexError>,
     Error<BudgetExceeded>
@@ -52,8 +48,8 @@ public spec OriginalReadFunction<R ~ Region>: callable string => Result<string, 
 
 public spec OriginalReader<R ~ Region> {
     flow read_original(self, path: string) -> Result<string, string> ![
-        Fs.stat<R>,
-        Fs.read<R>,
+        Fs::stat<R>,
+        Fs::read<R>,
         Error<fs_IOError>,
         Error<IndexError>,
         Error<BudgetExceeded>
@@ -62,9 +58,9 @@ public spec OriginalReader<R ~ Region> {
 
 public spec EditApplier<R ~ Region> {
     flow apply(self, prepared: Prepared) -> Result<bool, string> ![
-        Fs.stat<R>,
-        Fs.read<R>,
-        Fs.atomic_replace<R>,
+        Fs::stat<R>,
+        Fs::read<R>,
+        Fs::atomic_replace<R>,
         Error<fs_IOError>,
         Error<IndexError>,
         Error<BudgetExceeded>
@@ -118,18 +114,18 @@ public effect ChangeOperations {
 public spec MutationFileAccess {
     flow backup(self, id: string) -> string ![];
     flow normalize(self, path: string) -> string ![];
-    flow exists(self, path: string) -> bool ![Fs.list<ProjectRoot>, Error<fs_IOError>];
-    flow read(self, path: string) -> string ![Fs.read<ProjectRoot>, Error<fs_IOError>, Error<ReadLimitError>];
+    flow exists(self, path: string) -> bool ![Fs::list<ProjectRoot>, Error<fs_IOError>];
+    flow read(self, path: string) -> string ![Fs::read<ProjectRoot>, Error<fs_IOError>, Error<ReadLimitError>];
     flow replace(self, path: string, text: string) -> bool ![
-        Fs.atomic_replace<ProjectRoot>,
+        Fs::atomic_replace<ProjectRoot>,
         Error<fs_IOError>
     ];
     flow command(self, program: string, arguments: Array<string>, call: i64) -> MutationCommand ![
-        SessionContext.current,
+        SessionContext::current,
         CommandOperations,
         Memory,
         Console,
-        Command.run<DefaultCommandSandbox>,
+        Command::run<DefaultCommandSandbox>,
         Error<StorageError>,
         Error<MemoryConflict>,
         Error<IOError>
@@ -155,14 +151,14 @@ public spec ChangeJournalStore {
 
 public spec MutationHistoryStore {
     flow record(self, role: string, name: string, value: JsonValue, call: i64) -> i64 ![
-        SessionContext.current,
+        SessionContext::current,
         Memory,
         Error<StorageError>,
         Error<MemoryConflict>,
         Error<BudgetExceeded>
     ];
     flow finish(self, name: string, call: i64, value: JsonValue) -> unit ![
-        SessionContext.current,
+        SessionContext::current,
         Memory,
         Error<StorageError>,
         Error<MemoryConflict>,
@@ -196,18 +192,18 @@ public spec WorkOutputSink {
 
 public spec WorkStages {
     flow prepare(self, input: WorkRequest) -> Result<Pending, Failure> ![
-        EditOriginal.read,
-        HarnessProgress.write,
-        DiagnosticOutput.write,
-        Fs.read<ReadOnlyRoot>,
+        EditOriginal::read,
+        HarnessProgress::write,
+        DiagnosticOutput::write,
+        Fs::read<ReadOnlyRoot>,
         Error<IOError>,
         Error<fs_IOError>,
         Error<IndexError>,
         Error<BudgetExceeded>
     ];
     flow summarize(self, completed: Completed) -> Result<Summary, Failure> ![
-        HarnessProgress.write,
-        DiagnosticOutput.write,
+        HarnessProgress::write,
+        DiagnosticOutput::write,
         Error<IOError>,
         Error<IndexError>
     ];
@@ -236,16 +232,16 @@ public spec WorkPersistence<Intent, Edited> {
 
 public spec WorkEditor {
     flow read_original(self, path: string) -> Result<string, string> ![
-        Fs.stat<EditableRoot>,
-        Fs.read<EditableRoot>,
+        Fs::stat<EditableRoot>,
+        Fs::read<EditableRoot>,
         Error<fs_IOError>,
         Error<IndexError>,
         Error<BudgetExceeded>
     ];
     flow apply(self, prepared: Prepared) -> Result<bool, string> ![
-        Fs.stat<EditableRoot>,
-        Fs.read<EditableRoot>,
-        Fs.atomic_replace<EditableRoot>,
+        Fs::stat<EditableRoot>,
+        Fs::read<EditableRoot>,
+        Fs::atomic_replace<EditableRoot>,
         Error<fs_IOError>,
         Error<IndexError>,
         Error<BudgetExceeded>

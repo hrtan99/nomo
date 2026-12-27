@@ -1,5 +1,7 @@
 module nomo.application.conversation.session;
 
+import std.host.sandbox.DefaultCommandSandbox;
+import std.memory.{MemoryConflict, StorageError};
 import nomo.domain.attempts.{AttemptKind, AttemptPhase, ExecutionAttempt};
 import nomo.application.conversation.ports.{
     CodingModel,
@@ -108,8 +110,8 @@ flow dispatch_model<G ~ GenerationReservation, A ~ AttemptRepository>(
 ) -> ExecutionAttempt {
     turn_available(attempts, session);
     let id = attempts.allocate(session, true);
-    let through = generation.reserve(session, kind == AttemptKind.Summary, context_bytes);
-    return attempts.create(id, session, kind, label, AttemptPhase.Dispatching,
+    let through = generation.reserve(session, kind == AttemptKind::Summary, context_bytes);
+    return attempts.create(id, session, kind, label, AttemptPhase::Dispatching,
         input_event, summary_through.unwrap_or(through));
 }
 
@@ -121,7 +123,7 @@ public flow compact<
     C ~ ContextProjection
 >(archive: R, generation: G, attempts: A, publication: P, projection: C, session: string, settings: Settings) -> bool {
     let before = archive.load(session);
-    let input = perform ConversationContext.acquire(session, "", settings, None());
+    let input = perform ConversationContext::acquire(session, "", settings, None());
     let context_bytes = projection.encode(input).length;
     var index = before.next_event - 1;
     var first = before.next_event;
@@ -139,14 +141,14 @@ public flow compact<
         index = index - 1;
     }
     let through = first - 1;
-    let attempt = dispatch_model(generation, attempts, session, AttemptKind.Summary, "CompactHistory",
+    let attempt = dispatch_model(generation, attempts, session, AttemptKind::Summary, "CompactHistory",
         before.next_event - 1, context_bytes, Some(through));
-    let summary = match perform ConversationModel.summarize(input) {
+    let summary = match perform ConversationModel::summarize(input) {
         Ok(value) => value,
         Err(message) => {
             returned(attempts, publication, attempt.id, "error", "model", message, attempt.input_event);
             complete_attempt(attempts, publication, archive, attempt.id);
-            perform ConversationOutput.write(message);
+            perform ConversationOutput::write(message);
             return false;
         },
     };
@@ -199,9 +201,9 @@ impl Conversation<
         CommandOperations,
         Memory,
         Console,
-        Command.run<DefaultCommandSandbox>,
-        Fs.read<ProjectRoot>,
-        Fs.list<ProjectRoot>,
+        Command::run<DefaultCommandSandbox>,
+        Fs::read<ProjectRoot>,
+        Fs::list<ProjectRoot>,
         Error<StorageError>,
         Error<MemoryConflict>,
         Error<IOError>,
@@ -210,6 +212,7 @@ impl Conversation<
         Error<BudgetExceeded>
     ] {
         let value = self.configuration.load(session);
+        perform CommandOperations::configure(value.permissions);
         return with_check(value, check);
     }
 
@@ -221,24 +224,23 @@ impl Conversation<
         WorkspaceObservations,
         ChangeOperations,
         ProcessOperations,
-        TerminalOperations.start,
-        TerminalOperations.read,
-        TerminalOperations.write,
-        TerminalOperations.resize,
-        TerminalOperations.stop,
-        TerminalOperations.list,
+        TerminalOperations::start,
+        TerminalOperations::read,
+        TerminalOperations::write,
+        TerminalOperations::resize,
+        TerminalOperations::stop,
+        TerminalOperations::list,
         Memory,
         Console,
-        Command.run<DefaultCommandSandbox>,
-        Command.start<DefaultCommandSandbox>,
-        Command.reconnect<DefaultCommandSandbox>,
-        Command.read<DefaultCommandSandbox>,
-        Command.write<DefaultCommandSandbox>,
-        Command.stop<DefaultCommandSandbox>,
-        Fs.read<ProjectRoot>,
-        Fs.list<ProjectRoot>,
-        Fs.stat<ProjectRoot>,
-        Fs.atomic_replace<ProjectRoot>,
+        Command::run<DefaultCommandSandbox>,
+        Command::start<DefaultCommandSandbox>,
+        Command::read<DefaultCommandSandbox>,
+        Command::write<DefaultCommandSandbox>,
+        Command::stop<DefaultCommandSandbox>,
+        Fs::read<ProjectRoot>,
+        Fs::list<ProjectRoot>,
+        Fs::stat<ProjectRoot>,
+        Fs::atomic_replace<ProjectRoot>,
         Error<StorageError>,
         Error<MemoryConflict>,
         Error<fs_IOError>,
@@ -258,8 +260,8 @@ impl Conversation<
             request,
             Some(self.control)
         ) with {
-            ConversationContext.settings(selected) => self.settings(selected, check);
-            ConversationContext.acquire(selected, task, settings, event) => build(
+            ConversationContext::settings(selected) => self.settings(selected, check);
+            ConversationContext::acquire(selected, task, settings, event) => build(
                 dependencies.history,
                 dependencies.instructions,
                 dependencies.attempts,
@@ -269,10 +271,10 @@ impl Conversation<
                 settings,
                 event
             );
-            ConversationModel.code(input, encoded) => dependencies.coding.code(input, encoded);
-            ConversationModel.summarize(input) => dependencies.summary.summarize(input);
-            ConversationOutput.answer(text) => dependencies.output.answer(text);
-            ConversationOutput.write(line) => dependencies.output.write(line);
+            ConversationModel::code(input, encoded) => dependencies.coding.code(input, encoded);
+            ConversationModel::summarize(input) => dependencies.summary.summarize(input);
+            ConversationOutput::answer(text) => dependencies.output.answer(text);
+            ConversationOutput::write(line) => dependencies.output.write(line);
         };
     }
 
@@ -282,8 +284,8 @@ impl Conversation<
         Console,
         Error<IOError>,
         Memory,
-        Fs.read<ProjectRoot>,
-        Fs.list<ProjectRoot>,
+        Fs::read<ProjectRoot>,
+        Fs::list<ProjectRoot>,
         Error<StorageError>,
         Error<MemoryConflict>,
         Error<fs_IOError>,
@@ -300,7 +302,7 @@ impl Conversation<
             session,
             settings
         ) with {
-            ConversationContext.acquire(selected, task, configuration, event) => build(
+            ConversationContext::acquire(selected, task, configuration, event) => build(
                 dependencies.history,
                 dependencies.instructions,
                 dependencies.attempts,
@@ -310,9 +312,9 @@ impl Conversation<
                 configuration,
                 event
             );
-            ConversationModel.summarize(input) => dependencies.summary.summarize(input);
-            ConversationOutput.answer(text) => dependencies.output.answer(text);
-            ConversationOutput.write(line) => dependencies.output.write(line);
+            ConversationModel::summarize(input) => dependencies.summary.summarize(input);
+            ConversationOutput::answer(text) => dependencies.output.answer(text);
+            ConversationOutput::write(line) => dependencies.output.write(line);
         };
     }
 }
@@ -342,9 +344,9 @@ public flow select<R ~ ConversationReader, C ~ ConversationCatalog, P ~ Conversa
     all_sessions: bool
 ) -> Option<SavedSession> {
     return match selection {
-        SessionSelection.Fresh => Some(catalog.create(workspace, "New conversation")),
-        SessionSelection.Exact(id) => Some(existing(reader, catalog, workspace, id, activate)),
-        SessionSelection.Choose => match picker.choose(if all_sessions {
+        SessionSelection::Fresh => Some(catalog.create(workspace, "New conversation")),
+        SessionSelection::Exact(id) => Some(existing(reader, catalog, workspace, id, activate)),
+        SessionSelection::Choose => match picker.choose(if all_sessions {
             catalog.all_sessions()
         } else {
             catalog.sessions(workspace)
@@ -352,11 +354,11 @@ public flow select<R ~ ConversationReader, C ~ ConversationCatalog, P ~ Conversa
             Some(id) => Some(existing(reader, catalog, workspace, id, activate)),
             None() => None()
         },
-        SessionSelection.Current => match catalog.selected(workspace) {
+        SessionSelection::Current => match catalog.selected(workspace) {
             Some(id) => Some(existing(reader, catalog, workspace, id, activate)),
             None() => Some(catalog.create(workspace, "New conversation"))
         },
-        SessionSelection.Existing => match catalog.selected(workspace) {
+        SessionSelection::Existing => match catalog.selected(workspace) {
             Some(id) => Some(existing(reader, catalog, workspace, id, activate)),
             None() => abort("no saved conversation is selected for this project"),
         }
@@ -366,7 +368,7 @@ public flow select<R ~ ConversationReader, C ~ ConversationCatalog, P ~ Conversa
 public flow ready<R ~ AttemptRepository>(repository: R, session: string) -> bool {
     return match repository.list(session, true).iter().find(value => value.kind.requires_recovery() && !repository.running(value.id)) {
         Some(value) => {
-            perform ConversationOutput.write(
+            perform ConversationOutput::write(
                 "[RUN    ] " + value.id
                     + " has no recorded completion. Inspect /runs; /resolve-run ID NOTE records your recovery decision. This prompt was not submitted."
             );
@@ -378,7 +380,7 @@ public flow ready<R ~ AttemptRepository>(repository: R, session: string) -> bool
 
 flow reject_before_dispatch<W ~ ConversationWriter>(writer: W, session: string, call: i64, message: string) -> bool {
     writer.append(session, "error", "model", message, call);
-    perform ConversationOutput.write(message);
+    perform ConversationOutput::write(message);
     return false;
 }
 
@@ -416,21 +418,21 @@ public flow turn<
         return false;
     }
     let request_event = writer.append(session, "user", "", request, -1);
-    let settings = perform ConversationContext.settings(session);
+    let settings = perform ConversationContext::settings(session);
     if !supported(writer, session, request_event, settings) {
         return false;
     }
-    preparing(control, ToolProgress.ReadingHistory);
-    var input = perform ConversationContext.acquire(session, request, settings, Some(request_event));
-    preparing(control, ToolProgress.EncodingContext);
+    preparing(control, ToolProgress::ReadingHistory);
+    var input = perform ConversationContext::acquire(session, request, settings, Some(request_event));
+    preparing(control, ToolProgress::EncodingContext);
     var encoded = projection.encode(input);
     if should_compact(input, encoded.length) {
-        preparing(control, ToolProgress.Compacting);
-        perform ConversationOutput.write("[CONTEXT] Summarizing; complete original history stays saved.");
+        preparing(control, ToolProgress::Compacting);
+        perform ConversationOutput::write("[CONTEXT] Summarizing; complete original history stays saved.");
         if !compact(archive, generation, attempts, publication, projection, session, settings) { return false; }
-        preparing(control, ToolProgress.ReadingHistory);
-        input = perform ConversationContext.acquire(session, request, settings, Some(request_event));
-        preparing(control, ToolProgress.EncodingContext);
+        preparing(control, ToolProgress::ReadingHistory);
+        input = perform ConversationContext::acquire(session, request, settings, Some(request_event));
+        preparing(control, ToolProgress::EncodingContext);
         encoded = projection.encode(input);
     }
     match control {
@@ -444,21 +446,21 @@ public flow turn<
         return reject_before_dispatch(writer, session, request_event,
             "The summary and retained messages exceed the configured context window. Start a new conversation or adjust the context settings.");
     }
-    preparing(control, ToolProgress.Reserving);
-    let attempt = dispatch_model(generation, attempts, session, AttemptKind.Coding, "NativeCoding",
+    preparing(control, ToolProgress::Reserving);
+    let attempt = dispatch_model(generation, attempts, session, AttemptKind::Coding, "NativeCoding",
         request_event, encoded.length);
-    let generated = match perform ConversationModel.code(input, encoded) {
+    let generated = match perform ConversationModel::code(input, encoded) {
         Ok(value) => value,
         Err(message) => {
             returned(attempts, publication, attempt.id, "error", "model", message, request_event);
             complete_attempt(attempts, publication, archive, attempt.id);
-            perform ConversationOutput.write(message);
+            perform ConversationOutput::write(message);
             return false;
         },
     };
     let answer = generated { text = nomo.domain.conversation.answer_text(generated.text) };
     returned(attempts, publication, attempt.id, "assistant", "", answer.text, request_event);
     complete_attempt(attempts, publication, archive, attempt.id);
-    perform ConversationOutput.answer(answer.text);
+    perform ConversationOutput::answer(answer.text);
     return true;
 }

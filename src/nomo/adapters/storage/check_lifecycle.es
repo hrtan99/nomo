@@ -16,7 +16,7 @@ import nomo.application.sessions.ports.{CheckFactsReader, CheckLifecycle, Target
 import nomo.domain.limits.message_frame_bytes;
 import nomo.domain.sessions.event_codec.{Policy, event_text_codec_decode};
 import nomo.domain.sessions.work.{CheckObservation, CapturedCheckAttempt, CheckOutput, CapturedCheckOutput, ExecutedCheck};
-import std.memory.Missing;
+import std.memory.{MemoryRegion, Missing, StorageError, Store};
 import std.text.char_count;
 
 public type FirstCheck = {
@@ -230,7 +230,7 @@ impl ContinuousCheck ~ CheckLifecycle {
 }
 
 flow check_binding(slot: CheckSlot, id: string, digest: string) -> string {
-    if slot == CheckSlot.First {
+    if slot == CheckSlot::First {
         let value = match inspect() {
             Ok(Some(item)) => item,
             _ => {
@@ -240,7 +240,7 @@ flow check_binding(slot: CheckSlot, id: string, digest: string) -> string {
         if !value.phase.is_complete() || value.id != id || value.digest != digest {
             return "first check binding differs";
         }
-    } else if slot == CheckSlot.Followup {
+    } else if slot == CheckSlot::Followup {
         let value = match followup_checks_inspect() {
             Ok(Some(item)) => item,
             _ => {

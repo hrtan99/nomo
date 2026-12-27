@@ -38,15 +38,13 @@ import nomo.domain.sessions.event_codec.{
 };
 import nomo.domain.sessions.work.invalid_values;
 import nomo.domain.text.hex_digest;
-import std.memory.{MemoryEntry, MemoryVersion, Missing, WriteCondition};
+import std.memory.{MemoryEntry, MemoryRegion, MemoryVersion, Missing, StorageError, Store, WriteCondition};
 import std.text.{from_i32, len};
 
 public type LegacyChatRepository = {};
 
 impl LegacyChatRepository ~ ChatRepository<Entry> {
-    flow load(self) -> Result<Option<Entry>, string> {
-        return chat_history_load();
-    }
+    flow load(self) -> Result<Option<Entry>, string> = chat_history_load();
 
     flow create(self) -> Result<Entry, string> ![
         Memory,
@@ -137,17 +135,11 @@ impl LegacyChatRepository ~ ChatRepository<Entry> {
         };
     }
 
-    flow exists_error(self) -> string ![] {
-        return "session already exists";
-    }
+    flow exists_error(self) -> string ![] = "session already exists";
 
-    flow missing_error(self) -> string ![] {
-        return "session missing";
-    }
+    flow missing_error(self) -> string ![] = "session missing";
 
-    flow unresolved_error(self) -> string ![] {
-        return "chat turn unresolved; inspect session, do not retry";
-    }
+    flow unresolved_error(self) -> string ![] = "chat turn unresolved; inspect session, do not retry";
 }
 
 public alias RecoverableTicket = MemoryEntry<string, ChatSessionSnapshot>;
@@ -184,15 +176,13 @@ impl RecoverableChatRepository ~ ChatRepository<RecoverableTicket> {
                 return Err(error);
             }
         };
-        if saved.value.chat.phase != ChatPhase.Running {
+        if saved.value.chat.phase != ChatPhase::Running {
             return Err("reservation changed");
         }
         return Ok(saved);
     }
 
-    flow verified(self, ticket: RecoverableTicket) -> Result<bool, string> {
-        return matches_version(ticket.version);
-    }
+    flow verified(self, ticket: RecoverableTicket) -> Result<bool, string> = matches_version(ticket.version);
 
     flow finish(self, ticket: RecoverableTicket, result: TurnResult) -> Result<bool, string> ![
         Memory,
@@ -206,44 +196,32 @@ impl RecoverableChatRepository ~ ChatRepository<RecoverableTicket> {
         };
     }
 
-    flow exists_error(self) -> string ![] {
-        return "session already exists";
-    }
+    flow exists_error(self) -> string ![] = "session already exists";
 
-    flow missing_error(self) -> string ![] {
-        return "recoverable session missing";
-    }
+    flow missing_error(self) -> string ![] = "recoverable session missing";
 
-    flow unresolved_error(self) -> string ![] {
-        return "chat turn unresolved; inspect without retry";
-    }
+    flow unresolved_error(self) -> string ![] = "chat turn unresolved; inspect without retry";
 }
 
-flow legacy() -> Option<MemoryEntry<string, ChatSessionState>> {
-    return LegacyChats.Rows.get_entry("latest");
-}
+flow legacy() -> Option<MemoryEntry<string, ChatSessionState>> = LegacyChats.Rows.get_entry("latest");
 
-flow framed() -> Option<MemoryEntry<string, ChatHistorySnapshot>> {
-    return ChatHistories.Rows.get_entry("latest");
-}
+flow framed() -> Option<MemoryEntry<string, ChatHistorySnapshot>> = ChatHistories.Rows.get_entry("latest");
 
 flow safe_role(value: TraceRole) -> bool {
-    return value == TraceRole.User || value == TraceRole.Main || value == TraceRole.Tool
-        || value == TraceRole.Model || value == TraceRole.Assistant
-        || value == TraceRole.Error || value == TraceRole.Other;
+    return value == TraceRole::User || value == TraceRole::Main || value == TraceRole::Tool
+        || value == TraceRole::Model || value == TraceRole::Assistant
+        || value == TraceRole::Error || value == TraceRole::Other;
 }
 
 flow safe_kind(value: TraceKind) -> bool {
-    return value == TraceKind.Request || value == TraceKind.Plan || value == TraceKind.Delegate
-        || value == TraceKind.Context
-        || value == TraceKind.Input || value == TraceKind.Tool || value == TraceKind.Result
-        || value == TraceKind.Consume || value == TraceKind.Answer
-        || value == TraceKind.Final || value == TraceKind.Error || value == TraceKind.TraceEvent;
+    return value == TraceKind::Request || value == TraceKind::Plan || value == TraceKind::Delegate
+        || value == TraceKind::Context
+        || value == TraceKind::Input || value == TraceKind::Tool || value == TraceKind::Result
+        || value == TraceKind::Consume || value == TraceKind::Answer
+        || value == TraceKind::Final || value == TraceKind::Error || value == TraceKind::TraceEvent;
 }
 
-flow safe_name(value: string) -> bool {
-    return value == "" || value == "child-1" || value == "read" || value == "search";
-}
+flow safe_name(value: string) -> bool = value == "" || value == "child-1" || value == "read" || value == "search";
 
 flow chat_history_frame_error(frame: ChatHistorySnapshot) -> string {
     if frame.format != 3 || (
@@ -305,7 +283,7 @@ public flow chat_history_load() -> Result<Option<Entry>, string> {
                     let turns = value.value.turns;
                     let admitted = item.value.invocation.admitted;
                     if turns != admitted {
-                        if item.value.phase != ChatPhase.Running || turns != admitted + 1 {
+                        if item.value.phase != ChatPhase::Running || turns != admitted + 1 {
                             return Err("legacy event history differs from chat");
                         }
                         pending = true;
@@ -392,7 +370,7 @@ flow transition(before: Option<Entry>, next: ChatSessionState) -> string {
         }
         Some(item) => item.value,
     };
-    if prior.phase == ChatPhase.Ready {
+    if prior.phase == ChatPhase::Ready {
         let reserved = match begin(prior, next.pending) {
             Ok(item) => item,
             Err(error) => {
@@ -404,7 +382,7 @@ flow transition(before: Option<Entry>, next: ChatSessionState) -> string {
         }
         return "";
     }
-    if prior.phase != ChatPhase.Running {
+    if prior.phase != ChatPhase::Running {
         return "completed session cannot transition";
     }
     let selected = next.invocation.prior;
@@ -444,12 +422,12 @@ flow project(input: Array<TraceEvent>) -> Result<Array<TraceEvent>, string> {
         let role = if safe_role(item.role) {
             item.role
         } else {
-            TraceRole.Other
+            TraceRole::Other
         };
         let kind = if safe_kind(item.kind) {
             item.kind
         } else {
-            TraceKind.TraceEvent
+            TraceKind::TraceEvent
         };
         let name = if safe_name(item.name) {
             item.name
@@ -488,7 +466,7 @@ flow save_inner(value: ChatSessionState, expected: Option<Entry>, records: Array
         return Err(change);
     }
     let condition: WriteCondition = match before {
-        Some(entry) => WriteCondition.Match(entry.version),
+        Some(entry) => WriteCondition::Match(entry.version),
         None() => Missing
     };
     let schema = match before {
@@ -644,22 +622,22 @@ flow binding_error(binding: string) -> string {
 }
 
 flow large_work_duplicate(item: TraceEvent) -> bool {
-    return ((item.role == TraceRole.Main && item.kind == TraceKind.Tool) || (
-        item.role == TraceRole.Tool
+    return ((item.role == TraceRole::Main && item.kind == TraceKind::Tool) || (
+        item.role == TraceRole::Tool
             && (
-            item.kind == TraceKind.Complete
-                || item.kind == TraceKind.Result
+            item.kind == TraceKind::Complete
+                || item.kind == TraceKind::Result
         )
     )) && len(item.text) > timeline_inline_bytes();
 }
 
 flow large_chat_duplicate(item: TraceEvent, outcome: string) -> bool {
     return (
-        (item.role == TraceRole.Main && item.kind == TraceKind.Tool) || (
-            item.role == TraceRole.Tool
+        (item.role == TraceRole::Main && item.kind == TraceKind::Tool) || (
+            item.role == TraceRole::Tool
                 && (
-                item.kind == TraceKind.Complete
-                    || item.kind == TraceKind.Result
+                item.kind == TraceKind::Complete
+                    || item.kind == TraceKind::Result
             )
         )
     ) && item.text == outcome && len(item.text) > timeline_inline_bytes();
@@ -700,7 +678,7 @@ flow compact_context_duplicates(value: ChatSessionSnapshot, policy: Policy, bind
     var events: Array<TraceEvent> = [];
     var chat_turn: i32 = 0;
     @limits([Iterations(4096)]) for item in value.events.events {
-        if item.role == TraceRole.System && item.kind == TraceKind.NativeBudget && (
+        if item.role == TraceRole::System && item.kind == TraceKind::NativeBudget && (
             item.name == "chat"
                 || item.name == "chat-large" || item.name == "chat-resilient"
                 || item.name == "chat-high-input"
@@ -708,7 +686,7 @@ flow compact_context_duplicates(value: ChatSessionSnapshot, policy: Policy, bind
         ) {
             chat_turn = chat_turn + 1;
         }
-        let duplicate = item.role == TraceRole.User && item.kind == TraceKind.Context
+        let duplicate = item.role == TraceRole::User && item.kind == TraceKind::Context
             && item.name == "outcome"
             && len(item.text) > timeline_inline_bytes();
         var compact = false;
@@ -802,7 +780,7 @@ public flow conversation(frame: TraceFrame, latest: PriorRead, policy: Policy, b
     var chat_turn: i32 = 0;
     var chat_open = false;
     @limits([Iterations(4096)]) for event in frame.events {
-        if event.role == TraceRole.System && event.kind == TraceKind.NativeBudget && (
+        if event.role == TraceRole::System && event.kind == TraceKind::NativeBudget && (
             event.name == "chat"
                 || event.name == "chat-large" || event.name == "chat-resilient"
                 || event.name == "chat-high-input"
@@ -811,24 +789,24 @@ public flow conversation(frame: TraceFrame, latest: PriorRead, policy: Policy, b
             chat_turn = chat_turn + 1;
             chat_open = true;
         }
-        if event.role == TraceRole.System && event.kind == TraceKind.WorkBoundary {
+        if event.role == TraceRole::System && event.kind == TraceKind::WorkBoundary {
             chat_open = false;
         }
-        if (event.role == TraceRole.User && event.kind == TraceKind.Request)
+        if (event.role == TraceRole::User && event.kind == TraceKind::Request)
             || (
-            event.role == TraceRole.Model
-                && event.kind == TraceKind.Request
-        ) || (event.role == TraceRole.Tool && event.kind == TraceKind.Check)
-            || (event.role == TraceRole.System && (
-            event.kind == TraceKind.WorkBoundary
-                || event.kind == TraceKind.Notice
+            event.role == TraceRole::Model
+                && event.kind == TraceKind::Request
+        ) || (event.role == TraceRole::Tool && event.kind == TraceKind::Check)
+            || (event.role == TraceRole::System && (
+            event.kind == TraceKind::WorkBoundary
+                || event.kind == TraceKind::Notice
         ))
-            || (event.role == TraceRole.Assistant && event.kind == TraceKind.Answer)
+            || (event.role == TraceRole::Assistant && event.kind == TraceKind::Answer)
             || (
-            event.role == TraceRole.Main
+            event.role == TraceRole::Main
                 && (
-                event.kind == TraceKind.Consume || event.kind == TraceKind.Tool
-                    || event.kind == TraceKind.Answer
+                event.kind == TraceKind::Consume || event.kind == TraceKind::Tool
+                    || event.kind == TraceKind::Answer
             )
         ) {
             var value = match event_text_codec_decode(event.text, policy) {
@@ -837,7 +815,7 @@ public flow conversation(frame: TraceFrame, latest: PriorRead, policy: Policy, b
                     return Err(error);
                 }
             };
-            if event.role == TraceRole.Main && event.kind == TraceKind.Tool && value == chat_omitted() {
+            if event.role == TraceRole::Main && event.kind == TraceKind::Tool && value == chat_omitted() {
                 if chat_turn < frame.turns {
                     value = match load_evidence(chat_turn, policy, binding) {
                         Ok(Some(item)) => item,
@@ -855,8 +833,8 @@ public flow conversation(frame: TraceFrame, latest: PriorRead, policy: Policy, b
                     value = latest.outcome;
                 }
             }
-            if chat_open && chat_turn == frame.turns && event.role == TraceRole.Main
-                && event.kind == TraceKind.Tool
+            if chat_open && chat_turn == frame.turns && event.role == TraceRole::Main
+                && event.kind == TraceKind::Tool
                 && latest.tool != None() && event.name == tool_name(latest.tool) && latest.outcome != ""
                 && value == latest.outcome && len(value) > timeline_inline_bytes() {
                 value = "Exact latest tool outcome supplied separately as current.prior.outcome for read stages or previous.outcome for work stages; duplicate text omitted.";
@@ -1068,7 +1046,7 @@ flow write(
         return Err(error);
     }
     let condition: WriteCondition = match expected {
-        Some(item) => WriteCondition.Match(item.version),
+        Some(item) => WriteCondition::Match(item.version),
         None() => Missing
     };
     let target = Target {
@@ -1154,7 +1132,7 @@ public flow reserve(
             }
         }
     }
-    let current = if saved.format == 3 && saved.phase == ChatPhase.Complete {
+    let current = if saved.format == 3 && saved.phase == ChatPhase::Complete {
         match extend(saved) {
             Ok(item) => item,
             Err(problem) => {
@@ -1204,8 +1182,8 @@ public flow reserve(
         format = 2,
         events = prior.events.push(
             TraceEvent {
-                role = TraceRole.System,
-                kind = TraceKind.NativeBudget,
+                role = TraceRole::System,
+                kind = TraceKind::NativeBudget,
                 name = if saved.format == 19 {
                     "chat-full"
                 } else {
@@ -1290,7 +1268,7 @@ public flow finish(
         // The shared legacy read controller used the literal "qwen" for a
         // generic model-text event, including under MiniMax. Do not persist it
         // as a provider identity in the provider-independent record.
-        let name = if item.role == TraceRole.Model && item.kind == TraceKind.Text && item.name == "qwen" {
+        let name = if item.role == TraceRole::Model && item.kind == TraceKind::Text && item.name == "qwen" {
             ""
         } else {
             item.name
@@ -1330,7 +1308,7 @@ public flow record_work_from(
     policy: Policy,
     binding: string
 ) -> Result<bool, string> ![Memory, Error<StorageError>, Error<IndexError>, Error<BudgetExceeded>] {
-    if before.value.chat.phase == ChatPhase.Running {
+    if before.value.chat.phase == ChatPhase::Running {
         return Err("chat turn unresolved");
     }
     var timeline_records: Array<TraceEvent> = [];
@@ -1358,8 +1336,8 @@ public flow record_work_from(
     let previous = before.value.events;
     var ordered = previous.events.push(
         TraceEvent {
-            role = TraceRole.System,
-            kind = TraceKind.WorkBoundary,
+            role = TraceRole::System,
+            kind = TraceKind::WorkBoundary,
             name = id,
             text = marker
         }
@@ -1404,7 +1382,7 @@ public flow record_check(
     policy: Policy,
     binding: string
 ) -> Result<bool, string> ![Memory, Error<StorageError>, Error<IndexError>, Error<BudgetExceeded>] {
-    let bad = invalid_values(1, CheckState.Complete(outcome), id, digest, false);
+    let bad = invalid_values(1, CheckState::Complete(outcome), id, digest, false);
     if bad != "" {
         return Err(bad);
     }
@@ -1414,7 +1392,7 @@ public flow record_check(
             return Err("existing recoverable session required");
         }
     };
-    if before.value.chat.phase == ChatPhase.Running {
+    if before.value.chat.phase == ChatPhase::Running {
         return Err("chat turn unresolved");
     }
     let out = match encode_prefix(stdout, out_truncated, policy) {
@@ -1461,8 +1439,8 @@ public flow record_check(
         format = 2,
         events = previous.events.push(
             TraceEvent {
-                role = TraceRole.Tool,
-                kind = TraceKind.Check,
+                role = TraceRole::Tool,
+                kind = TraceKind::Check,
                 name = if independent {
                     "independent-check"
                 } else {

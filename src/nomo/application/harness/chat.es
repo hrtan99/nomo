@@ -31,9 +31,9 @@ import nomo.domain.text.bounded;
 import std.text.from_i32;
 
 flow refused(usage: ReadLedger, error: string, resolved: bool) -> LocalTurn {
-    perform HarnessProgress.write("REFUSED " + error);
+    perform HarnessProgress::write("REFUSED " + error);
     if !resolved {
-        perform HarnessProgress.write("RESERVATION child-1 unresolved=true; returned child metadata refused");
+        perform HarnessProgress::write("RESERVATION child-1 unresolved=true; returned child metadata refused");
     }
     return LocalTurn {
         status = 1,
@@ -47,20 +47,20 @@ flow refused(usage: ReadLedger, error: string, resolved: bool) -> LocalTurn {
 flow completed(request: string, raw_plan: string, selected: PriorRead, child: TraceState) -> Completed {
     var records = [
         TraceEvent {
-            role = TraceRole.User,
-            kind = TraceKind.Request,
+            role = TraceRole::User,
+            kind = TraceKind::Request,
             name = "",
             text = request
         },
         TraceEvent {
-            role = TraceRole.Main,
-            kind = TraceKind.Plan,
+            role = TraceRole::Main,
+            kind = TraceKind::Plan,
             name = "",
             text = raw_plan
         },
         TraceEvent {
-            role = TraceRole.Main,
-            kind = TraceKind.Delegate,
+            role = TraceRole::Main,
+            kind = TraceKind::Delegate,
             name = "child-1",
             text = selected.task
         }
@@ -68,8 +68,8 @@ flow completed(request: string, raw_plan: string, selected: PriorRead, child: Tr
     records = records.extend(child.events);
     records = records.push(
         TraceEvent {
-            role = TraceRole.Main,
-            kind = TraceKind.Consume,
+            role = TraceRole::Main,
+            kind = TraceKind::Consume,
             name = "child-1",
             text = selected.result
         }
@@ -77,8 +77,8 @@ flow completed(request: string, raw_plan: string, selected: PriorRead, child: Tr
     if selected.tool != None() {
         records = records.push(
             TraceEvent {
-                role = TraceRole.Main,
-                kind = TraceKind.Tool,
+                role = TraceRole::Main,
+                kind = TraceKind::Tool,
                 name = tool_name(selected.tool),
                 text = selected.outcome
             }
@@ -86,8 +86,8 @@ flow completed(request: string, raw_plan: string, selected: PriorRead, child: Tr
     }
     records = records.push(
         TraceEvent {
-            role = TraceRole.Main,
-            kind = TraceKind.Answer,
+            role = TraceRole::Main,
+            kind = TraceKind::Answer,
             name = "",
             text = selected.answer
         }
@@ -121,14 +121,14 @@ flow stage<P ~ ChatBudgetPolicy>(
     local: ReadLedger
 ) -> unit {
     let pending = policy.pending(phase);
-    perform HarnessProgress.write(
+    perform HarnessProgress::write(
         "TURN " + from_i32(turn) + " STAGE " + phase.wire() + " " + numbers(total(before, local))
             + " reserved_steps=" + from_i32(pending.steps) + " reserved_calls=" + from_i32(pending.calls)
             + " reserved_tokens=" + from_i32(pending.tokens) + " reserved_tools=" + from_i32(pending.tools)
             + " reserved_scan=" + from_i32(pending.scan)
     );
-    if phase == ReservationStage.Child {
-        perform HarnessProgress.write(
+    if phase == ReservationStage::Child {
+        perform HarnessProgress::write(
             "RESERVATION child-1 " + numbers(policy.child_pending())
                 + " tail_steps=2 tail_calls=1 tail_tokens=" + from_i32(policy.parent_tokens())
                 + " unresolved=true"
@@ -166,7 +166,7 @@ flow execute<P ~ ChatBudgetPolicy>(
         return refused(state, paths, true);
     }
     let plan = Context {
-        phase = ChatStage.Plan,
+        phase = ChatStage::Plan,
         request,
         task = "",
         result = "",
@@ -189,8 +189,8 @@ flow execute<P ~ ChatBudgetPolicy>(
             return refused(state, error, true);
         }
     };
-    stage(policy, turn, ReservationStage.Plan, before, state);
-    let raw = perform LegacyChatStages.main(plan);
+    stage(policy, turn, ReservationStage::Plan, before, state);
+    let raw = perform LegacyChatStages::main(plan);
     let decoded = if unicode {
         decode_work_plan(raw)
     } else {
@@ -208,16 +208,16 @@ flow execute<P ~ ChatBudgetPolicy>(
             return refused(state, error, true);
         }
     };
-    perform ConversationOutput.publish(
+    perform ConversationOutput::publish(
         TraceEvent {
-            role = TraceRole.MainToChild,
-            kind = TraceKind.Request,
+            role = TraceRole::MainToChild,
+            kind = TraceKind::Request,
             name = "child-1",
             text = task
         }
     );
-    stage(policy, turn, ReservationStage.Child, before, state);
-    let child = perform LegacyChatStages.child(
+    stage(policy, turn, ReservationStage::Child, before, state);
+    let child = perform LegacyChatStages::child(
         task,
         allowed,
         seed(request, prior),
@@ -259,8 +259,8 @@ flow execute<P ~ ChatBudgetPolicy>(
             }
         };
     }
-    let pending = policy.pending(ReservationStage.Child);
-    perform HarnessProgress.write(
+    let pending = policy.pending(ReservationStage::Child);
+    perform HarnessProgress::write(
         "SETTLED child-1 " + numbers(total(before, state)) + " released_steps="
             + from_i32(pending.steps - state.steps) + " released_calls="
             + from_i32(pending.calls - state.calls) + " released_tokens="
@@ -280,10 +280,10 @@ flow execute<P ~ ChatBudgetPolicy>(
     ) {
         return refused(state, "invalid bounded child result", true);
     }
-    perform ConversationOutput.publish(
+    perform ConversationOutput::publish(
         TraceEvent {
-            role = TraceRole.ChildToMain,
-            kind = TraceKind.Result,
+            role = TraceRole::ChildToMain,
+            kind = TraceKind::Result,
             name = "child-1",
             text = observed.result
         }
@@ -294,26 +294,26 @@ flow execute<P ~ ChatBudgetPolicy>(
             return refused(state, error, true);
         }
     };
-    perform ConversationOutput.publish(
+    perform ConversationOutput::publish(
         TraceEvent {
-            role = TraceRole.MainToMain,
-            kind = TraceKind.Consume,
+            role = TraceRole::MainToMain,
+            kind = TraceKind::Consume,
             name = "child-1",
             text = observed.result
         }
     );
     if observed.tool != None() {
-        perform ConversationOutput.publish(
+        perform ConversationOutput::publish(
             TraceEvent {
-                role = TraceRole.MainToMain,
-                kind = TraceKind.Tool,
+                role = TraceRole::MainToMain,
+                kind = TraceKind::Tool,
                 name = tool_name(observed.tool),
                 text = observed.outcome
             }
         );
     }
     let aggregate = Context {
-        phase = ChatStage.Aggregate,
+        phase = ChatStage::Aggregate,
         request,
         task,
         result = observed.result,
@@ -336,8 +336,8 @@ flow execute<P ~ ChatBudgetPolicy>(
             return refused(state, error, true);
         }
     };
-    stage(policy, turn, ReservationStage.Aggregate, before, state);
-    let answer = perform LegacyChatStages.main(aggregate);
+    stage(policy, turn, ReservationStage::Aggregate, before, state);
+    let answer = perform LegacyChatStages::main(aggregate);
     if !(if unicode {
         bounded(answer, message_bytes())
     } else {
@@ -345,7 +345,7 @@ flow execute<P ~ ChatBudgetPolicy>(
     }) {
         return refused(state, "invalid bounded final answer", true);
     }
-    perform HarnessProgress.write("FINAL " + answer);
+    perform HarnessProgress::write("FINAL " + answer);
     let selected = PriorRead {
         task,
         result = observed.result,
@@ -370,7 +370,7 @@ flow run_policy<P ~ ChatBudgetPolicy>(
 ) -> TurnResult {
     let invalid = policy.validate_invocation(invocation);
     if invalid != "" {
-        perform HarnessProgress.write("REFUSED " + invalid);
+        perform HarnessProgress::write("REFUSED " + invalid);
         return TurnResult {
             status = 1,
             state = invocation,
@@ -380,7 +380,7 @@ flow run_policy<P ~ ChatBudgetPolicy>(
     }
     let last_admission = policy.turn_limit() - 1;
     if invocation.admitted < 0 || invocation.admitted > last_admission {
-        perform HarnessProgress.write("REFUSED turn limit reached");
+        perform HarnessProgress::write("REFUSED turn limit reached");
         return TurnResult {
             status = 1,
             state = invocation,
@@ -402,7 +402,7 @@ flow run_policy<P ~ ChatBudgetPolicy>(
     let usage = match combined {
         Ok(value) => value,
         Err(error) => {
-            perform HarnessProgress.write("REFUSED " + error);
+            perform HarnessProgress::write("REFUSED " + error);
             return TurnResult {
                 status = 1,
                 state = invocation,
@@ -426,7 +426,7 @@ flow run_policy<P ~ ChatBudgetPolicy>(
 
 public flow run_mode(request: string, allowed: Array<string>, invocation: ReadInvocation, unicode: bool) -> TurnResult {
     return match select(invocation, unicode) {
-        SelectedBudget.Single(policy) => run_policy(policy, request, allowed, invocation),
-        SelectedBudget.Multi(policy) => run_policy(policy, request, allowed, invocation),
+        SelectedBudget::Single(policy) => run_policy(policy, request, allowed, invocation),
+        SelectedBudget::Multi(policy) => run_policy(policy, request, allowed, invocation),
     };
 }

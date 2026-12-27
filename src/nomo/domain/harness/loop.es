@@ -134,7 +134,7 @@ public flow response_text(raw: string, phase: string, excluded: string, maximum:
         || contains(folded, "api_key") {
         return shown(phase, "<redacted>", false, true);
     }
-    var prefix = TextBuilder.new();
+    var prefix = TextBuilder::new();
     var size: usize = 4;
     var clipped = false;
     let maximum_encoded = 384 - char_count(header(phase, false, false));
@@ -162,15 +162,15 @@ public enum ReadOperation {
 impl ReadOperation {
     public flow wire(self) -> string ![] {
         return match self {
-            ReadOperation.Read => "read",
-            ReadOperation.Search => "search"
+            ReadOperation::Read => "read",
+            ReadOperation::Search => "search"
         };
     }
 
     public flow parse(raw: string) -> ReadOperation ![] {
         return match raw {
-            "read" => ReadOperation.Read,
-            "search" => ReadOperation.Search,
+            "read" => ReadOperation::Read,
+            "search" => ReadOperation::Search,
             _ => abort("invalid ReadOperation spelling: " + raw)
         };
     }
@@ -183,22 +183,22 @@ public enum ReadAction {
 impl ReadAction {
     public flow operation(self) -> ReadOperation ![] {
         return match self {
-            ReadAction.Read(_) => ReadOperation.Read,
-            ReadAction.Search(_, _) => ReadOperation.Search
+            ReadAction::Read(_) => ReadOperation::Read,
+            ReadAction::Search(_, _) => ReadOperation::Search
         };
     }
 
     public flow files(self) -> Array<string> ![] {
         return match self {
-            ReadAction.Read(path) => [path],
-            ReadAction.Search(_, files) => files
+            ReadAction::Read(path) => [path],
+            ReadAction::Search(_, files) => files
         };
     }
 
     public flow wire_literal(self) -> string ![] {
         return match self {
-            ReadAction.Read(_) => "",
-            ReadAction.Search(literal, _) => literal
+            ReadAction::Read(_) => "",
+            ReadAction::Search(literal, _) => literal
         };
     }
 }
@@ -278,7 +278,7 @@ public flow read_selection_error(
     if invalid != "" {
         return invalid;
     }
-    if operation == ReadOperation.Read {
+    if operation == ReadOperation::Read {
         if files.len() != 1 {
             return "unsupported action or arity";
         }
@@ -351,9 +351,7 @@ flow frame_error(raw: string) -> string {
     };
 }
 
-flow framed(raw: string) -> bool {
-    return frame_error(raw) == "";
-}
+flow framed(raw: string) -> bool = frame_error(raw) == "";
 
 public flow decode_reply(raw: string, allowed: Array<string>, final_only: bool) -> Result<Action, string> {
     let invalid = allowed_error(allowed);
@@ -365,10 +363,10 @@ public flow decode_reply(raw: string, allowed: Array<string>, final_only: bool) 
     }
     let fields = match decode_fields(raw) {
         Ok(value) => value,
-        Err(FieldError.Json) => {
+        Err(FieldError::Json) => {
             return Err("invalid action JSON");
         }
-        Err(FieldError.Shape) => {
+        Err(FieldError::Shape) => {
             return Err("action fields must be strings");
         }
     };
@@ -380,7 +378,7 @@ public flow decode_reply(raw: string, allowed: Array<string>, final_only: bool) 
             || !text_printable(fields[1]) || trim(fields[1]) == "" {
             return Err("invalid bounded final answer");
         }
-        let action = Action.Final(fields[1]);
+        let action = Action::Final(fields[1]);
         return Ok(action);
     }
     if final_only {
@@ -403,15 +401,15 @@ public flow decode_reply(raw: string, allowed: Array<string>, final_only: bool) 
     } else {
         return Err("unsupported action or arity");
     }
-    let selected = read_selection_error(ReadOperation.parse(fields[0]), files, literal, allowed);
+    let selected = read_selection_error(ReadOperation::parse(fields[0]), files, literal, allowed);
     if selected != "" {
         return Err(selected);
     }
-    let action = Action.Tool(
+    let action = Action::Tool(
         if fields[0] == "read" {
-            ReadAction.Read(files[0])
+            ReadAction::Read(files[0])
         } else {
-            ReadAction.Search(literal, files)
+            ReadAction::Search(literal, files)
         }
     );
     return Ok(action);
@@ -443,10 +441,10 @@ flow work_category(raw: string, error: string) -> string {
     if error == "unsupported action or arity" {
         let fields = match decode_fields(raw) {
             Ok(value) => value,
-            Err(FieldError.Json) => {
+            Err(FieldError::Json) => {
                 return "json";
             }
-            Err(FieldError.Shape) => {
+            Err(FieldError::Shape) => {
                 return "shape";
             }
         };
@@ -482,14 +480,14 @@ public flow decode_work_reply(raw: string, allowed: Array<string>, final_only: b
         }
     };
     if !final_only && match action {
-        Action.Final(_) => true,
+        Action::Final(_) => true,
         _ => false
     }
     {
         return Err(response_error(raw, phase, "verb", maximum));
     }
     if final_only && match action {
-        Action.Final(text) => char_count(text) > message_bytes(),
+        Action::Final(text) => char_count(text) > message_bytes(),
         _ => false
     }
     {
@@ -501,7 +499,7 @@ public flow decode_work_reply(raw: string, allowed: Array<string>, final_only: b
 // Prompt.data uses the same checked HostValue -> JSON conversion. Inspect the
 // whole serialized record, including escaped strings, metadata and both paths.
 public flow context_error(context: Context) -> string {
-    let message = Message.new(context.wire());
+    let message = Message::new(context.wire());
     return context_json_error(
         message.cast<JsonValue>(),
         context_bytes(),
@@ -601,13 +599,9 @@ flow paths_error(names: Array<string>, maximum: usize, path_limit: usize) -> str
     return "";
 }
 
-public flow allowed_error(names: Array<string>) -> string {
-    return paths_error(names, 4, 128);
-}
+public flow allowed_error(names: Array<string>) -> string = paths_error(names, 4, 128);
 
-public flow candidate_error(names: Array<string>) -> string {
-    return paths_error(names, 256, 128);
-}
+public flow candidate_error(names: Array<string>) -> string = paths_error(names, 256, 128);
 
 // Bound the closed String/Bool payload before encoding. This is an input
 // allocation bound, not a token estimate or a generic typed-value serializer.
@@ -646,8 +640,8 @@ public flow tool_name(value: Option<ReadOperation>) -> string ![] {
 public flow recorded_tool(raw: string) -> Option<ReadOperation> ![] {
     return match raw {
         "" => None(),
-        "read" => Some(ReadOperation.Read),
-        "search" => Some(ReadOperation.Search),
+        "read" => Some(ReadOperation::Read),
+        "search" => Some(ReadOperation::Search),
         _ => abort("invalid recorded read operation")
     };
 }

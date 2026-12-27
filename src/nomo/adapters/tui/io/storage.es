@@ -1,5 +1,6 @@
 module nomo.adapters.tui.io.storage;
 
+import std.memory.{MemoryConflict, MemoryRegion, StorageError, Store};
 import nomo.adapters.tui.core.ports.Draft;
 import nomo.adapters.tui.core.ports.DraftRepository;
 import nomo.adapters.tui.core.ports.MessageOutbox;
@@ -63,7 +64,7 @@ impl NativeWorkbench {
                         },
                         None() => (),
                     }
-                    return Some(ModelTransfer { session, model, service, pane = nomo.adapters.tui.core.ports.Pane.Chat, scroll = 0, queues = [ScheduledQueue { session, model, messages = [send.text] }] });
+                    return Some(ModelTransfer { session, model, service, pane = nomo.adapters.tui.core.ports.Pane::Chat, scroll = 0, queues = [ScheduledQueue { session, model, messages = [send.text] }] });
                 }
             },
             None() => (),
@@ -95,9 +96,7 @@ impl NativeWorkbench ~ ModelPreferences {
 }
 
 impl NativeWorkbench ~ DraftRepository {
-    public flow load(self, key: string) -> Option<Draft> ![Memory, Error<StorageError>] {
-        return Data.Drafts.get(key);
-    }
+    public flow load(self, key: string) -> Option<Draft> ![Memory, Error<StorageError>] = Data.Drafts.get(key);
 
     public flow save(self, key: string, draft: Draft) -> unit ![Memory, Error<StorageError>, Error<MemoryConflict>] {
         Data.Drafts.put(key, draft);

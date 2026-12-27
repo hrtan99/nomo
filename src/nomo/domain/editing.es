@@ -196,14 +196,12 @@ flow lines(value: string) -> Array<Line> {
     ).collect();
 }
 
-flow same(left: Line, right: Line) -> bool {
-    return left.text == right.text && left.terminated == right.terminated;
-}
+flow same(left: Line, right: Line) -> bool = left.text == right.text && left.terminated == right.terminated;
 
 // Measure each entire encoded scalar before selecting it. In particular an
 // emoji's two JSON surrogate escapes are kept together. Never slice an escape.
 flow line_text(raw: string) -> Result<string, string> {
-    var selected = TextBuilder.new();
+    var selected = TextBuilder::new();
     var width: usize = 0;
     var clipped = false;
     @limits([Iterations(65538)]) for codepoint in std.text.chars(raw) {
@@ -692,20 +690,20 @@ public enum LiteralEditPhase {
 impl LiteralEditPhase {
     public flow wire(self) -> string ![] {
         return match self {
-            LiteralEditPhase.Intent => "intent",
-            LiteralEditPhase.Completed => "completed"
+            LiteralEditPhase::Intent => "intent",
+            LiteralEditPhase::Completed => "completed"
         };
     }
 
     public flow parse(raw: string) -> LiteralEditPhase ![] {
         return match raw {
-            "intent" => LiteralEditPhase.Intent,
-            "completed" => LiteralEditPhase.Completed,
+            "intent" => LiteralEditPhase::Intent,
+            "completed" => LiteralEditPhase::Completed,
             _ => abort("invalid LiteralEditPhase spelling: " + raw)
         };
     }
 }
 
 public flow wire_literal_edit(input: LiteralEditRecord) -> JsonValue ![] {
-    return json_fields(json_value(input), [("phase", JsonValue.String(input.phase.wire()))]);
+    return json_fields(json_value(input), [("phase", JsonValue::String(input.phase.wire()))]);
 }

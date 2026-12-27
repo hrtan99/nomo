@@ -1,5 +1,7 @@
 module nomo.adapters.filesystem.editing;
 
+import std.host.sandbox.DefaultCommandSandbox;
+import std.memory.{MemoryConflict, StorageError};
 import nomo.adapters.filesystem.workspace.read_text;
 import nomo.application.editing.ports.{EditApplier, MutationCommand, MutationFileAccess, OriginalReadFunction, OriginalReader, WorkEditor};
 import nomo.domain.commands.CommandRequest;
@@ -52,10 +54,10 @@ flow read_existing(name: string, maximum: EditLimit) -> Result<bytes, string> {
             return Err(error);
         }
     };
-    let message = Message.new(stat(target));
+    let message = Message::new(stat(target));
     let conversion: Option<Message<FileInfo>> = message.cast<FileInfo>();
     let info = match conversion {
-        Some(value) => value.body,
+        Some(value) => value.content,
         None() => {
             return Err("edit stat projection refused");
         }
@@ -73,7 +75,7 @@ flow read_existing(name: string, maximum: EditLimit) -> Result<bytes, string> {
         }
         Ok(bytes)
     } with {
-        Error<ReadLimitError>.raise(ReadLimitError.LimitExceeded(observed_limit)) => {
+        Error<ReadLimitError>::raise(ReadLimitError::LimitExceeded(observed_limit)) => {
             if observed_limit != maximum.bytes {
                 abort("unexpected edit read limit");
             }
@@ -105,8 +107,8 @@ flow read_original_with(name: string, maximum: EditLimit) -> Result<string, stri
 }
 
 public flow read_original(name: string) -> Result<string, string> ![
-    Fs.stat<EditableRoot>,
-    Fs.read<EditableRoot>,
+    Fs::stat<EditableRoot>,
+    Fs::read<EditableRoot>,
     Error<fs_IOError>,
     Error<IndexError>,
     Error<BudgetExceeded>
@@ -116,8 +118,8 @@ public flow read_original(name: string) -> Result<string, string> ![
 }
 
 public flow read_original_wide(name: string) -> Result<string, string> ![
-    Fs.stat<EditableRoot>,
-    Fs.read<EditableRoot>,
+    Fs::stat<EditableRoot>,
+    Fs::read<EditableRoot>,
     Error<fs_IOError>,
     Error<IndexError>,
     Error<BudgetExceeded>
@@ -177,9 +179,9 @@ flow apply_with(prepared: Prepared, maximum: EditLimit) -> Result<bool, string> 
 }
 
 public flow apply(prepared: Prepared) -> Result<bool, string> ![
-    Fs.stat<EditableRoot>,
-    Fs.read<EditableRoot>,
-    Fs.atomic_replace<EditableRoot>,
+    Fs::stat<EditableRoot>,
+    Fs::read<EditableRoot>,
+    Fs::atomic_replace<EditableRoot>,
     Error<fs_IOError>,
     Error<IndexError>,
     Error<BudgetExceeded>
@@ -208,9 +210,9 @@ impl WideEditFile ~ OriginalReader<EditableRoot> {
 
 impl LegacyEditFile ~ EditApplier<EditableRoot> {
     flow apply(self, prepared: Prepared) -> Result<bool, string> ![
-        Fs.stat<EditableRoot>,
-        Fs.read<EditableRoot>,
-        Fs.atomic_replace<EditableRoot>,
+        Fs::stat<EditableRoot>,
+        Fs::read<EditableRoot>,
+        Fs::atomic_replace<EditableRoot>,
         Error<fs_IOError>,
         Error<IndexError>,
         Error<BudgetExceeded>
@@ -224,9 +226,9 @@ impl LegacyEditFile ~ EditApplier<EditableRoot> {
 
 impl WideEditFile ~ EditApplier<EditableRoot> {
     flow apply(self, prepared: Prepared) -> Result<bool, string> ![
-        Fs.stat<EditableRoot>,
-        Fs.read<EditableRoot>,
-        Fs.atomic_replace<EditableRoot>,
+        Fs::stat<EditableRoot>,
+        Fs::read<EditableRoot>,
+        Fs::atomic_replace<EditableRoot>,
         Error<fs_IOError>,
         Error<IndexError>,
         Error<BudgetExceeded>
@@ -242,8 +244,8 @@ public type LegacyWorkEditor = {};
 
 impl LegacyWorkEditor ~ WorkEditor {
     flow read_original(self, path: string) -> Result<string, string> ![
-        Fs.stat<EditableRoot>,
-        Fs.read<EditableRoot>,
+        Fs::stat<EditableRoot>,
+        Fs::read<EditableRoot>,
         Error<fs_IOError>,
         Error<IndexError>,
         Error<BudgetExceeded>
@@ -252,9 +254,9 @@ impl LegacyWorkEditor ~ WorkEditor {
     }
 
     flow apply(self, prepared: Prepared) -> Result<bool, string> ![
-        Fs.stat<EditableRoot>,
-        Fs.read<EditableRoot>,
-        Fs.atomic_replace<EditableRoot>,
+        Fs::stat<EditableRoot>,
+        Fs::read<EditableRoot>,
+        Fs::atomic_replace<EditableRoot>,
         Error<fs_IOError>,
         Error<IndexError>,
         Error<BudgetExceeded>
@@ -273,15 +275,11 @@ flow location(name: string) -> WorkspacePath<ProjectRoot> {
 public type ProjectMutationFiles = { control: nomo.application.conversation.ports.TurnControl };
 
 impl ProjectMutationFiles ~ MutationFileAccess {
-    flow backup(self, id: string) -> string ![] {
-        return "/native-state/edits/" + id;
-    }
+    flow backup(self, id: string) -> string ![] = "/native-state/edits/" + id;
 
-    flow normalize(self, name: string) -> string ![] {
-        return relative_name(location(name));
-    }
+    flow normalize(self, name: string) -> string ![] = relative_name(location(name));
 
-    flow exists(self, name: string) -> bool ![Fs.list<ProjectRoot>, Error<fs_IOError>] {
+    flow exists(self, name: string) -> bool ![Fs::list<ProjectRoot>, Error<fs_IOError>] {
         for item in list(location(parent(name))) {
             if relative_name(item) == name {
                 return true;
@@ -290,36 +288,36 @@ impl ProjectMutationFiles ~ MutationFileAccess {
         return false;
     }
 
-    flow read(self, name: string) -> string ![Fs.read<ProjectRoot>, Error<fs_IOError>, Error<ReadLimitError>] {
+    flow read(self, name: string) -> string ![Fs::read<ProjectRoot>, Error<fs_IOError>, Error<ReadLimitError>] {
         return read_text(name);
     }
 
     flow replace(self, name: string, text: string) -> bool ![
-        Fs.atomic_replace<ProjectRoot>,
+        Fs::atomic_replace<ProjectRoot>,
         Error<fs_IOError>
     ] {
         let written = nomo.adapters.filesystem.workspace.replace_project_file(location(name), text);
-        if !written { self.control.deny("The Host did not authorize writing " + name + "."); }
+        if !written { self.control.fail_tool("The Host did not authorize writing " + name + "."); }
         return written;
     }
 
     flow command(self, program: string, arguments: Array<string>, call: i64) -> MutationCommand ![
-        SessionContext.current,
+        SessionContext::current,
         CommandOperations,
         Memory,
         Console,
-        Command.run<DefaultCommandSandbox>,
+        Command::run<DefaultCommandSandbox>,
         Error<StorageError>,
         Error<MemoryConflict>,
         Error<IOError>
     ] {
-        let result = perform CommandOperations.step(perform SessionContext.current(), CommandRequest {
+        let result = perform CommandOperations::step(perform SessionContext::current(), CommandRequest {
             program, arguments, stdin = None()
         }, call);
         return match result {
-            Ok(Some(output)) => if output.exit_code == 0 { MutationCommand.Succeeded } else { MutationCommand.Failed },
-            Ok(None()) => MutationCommand.Declined,
-            Err(_) => MutationCommand.Failed,
+            Ok(Some(output)) => if output.exit_code == 0 { MutationCommand::Succeeded } else { MutationCommand::Failed },
+            Ok(None()) => MutationCommand::Declined,
+            Err(_) => MutationCommand::Failed,
         };
     }
 }
@@ -328,8 +326,8 @@ public type NativeWorkEditor = {};
 
 impl NativeWorkEditor ~ WorkEditor {
     flow read_original(self, path: string) -> Result<string, string> ![
-        Fs.stat<EditableRoot>,
-        Fs.read<EditableRoot>,
+        Fs::stat<EditableRoot>,
+        Fs::read<EditableRoot>,
         Error<fs_IOError>,
         Error<IndexError>,
         Error<BudgetExceeded>
@@ -338,9 +336,9 @@ impl NativeWorkEditor ~ WorkEditor {
     }
 
     flow apply(self, prepared: Prepared) -> Result<bool, string> ![
-        Fs.stat<EditableRoot>,
-        Fs.read<EditableRoot>,
-        Fs.atomic_replace<EditableRoot>,
+        Fs::stat<EditableRoot>,
+        Fs::read<EditableRoot>,
+        Fs::atomic_replace<EditableRoot>,
         Error<fs_IOError>,
         Error<IndexError>,
         Error<BudgetExceeded>

@@ -1,0 +1,388 @@
+#!/usr/bin/env bash
+# Docker transport for the experimental Etas ABC session entries.
+set -euo pipefail
+# Parse the launch and its cleanup together. Bash may otherwise resume reading
+# a different revision of this file after a long-running Docker invocation.
+{
+umask 077
+
+root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
+image=nomo-dev:etas-abc-0330
+# Memory v1 and v2 share the Host. Only the compiler determines the
+# storage codec used by the application bytecode.
+sdk_version=0.43.0
+sdk="${sdk_version//./}"
+legacy=false
+runtime_graph="latest${sdk}abc"
+flow=native_project
+engine=auto
+prepare=false
+offline=false
+explicit_model=false
+model="${NOMO_MODEL_NAME:-doubao-seed-2.1-lite}"
+ark=https://ark.cn-beijing.volces.com/api/coding/v3
+service="${NOMO_MODEL_BASE_URL:-$ark}"
+if [[ "${1:-}" == prepare ]]; then prepare=true; shift; fi
+if [[ "${1:-}" == --help || "${1:-}" == -h ]]; then
+    cat <<'HELP'
+Usage: scripts/nomo-runtime [PROJECT_DIRECTORY] [--gui] [--model NAME] [--offline] [--engine interp|auto|jit] [NOMO OPTIONS]
+       scripts/nomo-runtime prepare [--gui]
+
+Compile Nomo to ABC, then execute it with agent-runtime in Docker.
+The first run builds the artifact; unchanged sources reuse it.
+The selected project is writable. Nomo asks before writes and general commands. Use /permissions to review access.
+ABC keeps separate conversation history and edit backups for each project.
+In the TUI, enter /provider to choose a service and load models with a key.
+CLI defaults to Ark Coding Plan with ~/API/ark. For a custom CLI provider,
+set NOMO_MODEL_NAME, NOMO_MODEL_BASE_URL and NOMO_MODEL_API_KEY_FILE.
+Use --offline for the isolated, read-only viewer without a model or commands.
+CLI: /status, /sessions, /new, /quit. TUI: Ctrl+P then Tab for providers, Ctrl+Q exits.
+The TUI uses the VT baseline and queries the terminal background for its theme.
+HELP
+    exit 0
+fi
+catalog_dir=''
+if [[ "${1:-}" == --discover-models ]]; then
+    catalog_dir=$2
+    shift 2
+fi
+setup_dir=''
+if [[ "${1:-}" == --configure-provider ]]; then
+    flow=native_tui
+    setup_dir=$2
+    setup_fields=("$3" "$4" "$5" --gui-providers "$6")
+    shift 6
+fi
+project="$PWD"
+if [[ $# -gt 0 && "$1" != --* ]]; then project="$1"; shift; fi
+project="$(cd -- "$project" && pwd -P)"
+arguments=()
+check_args=()
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --gui) flow=native_tui; shift ;;
+        --model) explicit_model=true; model="$2"; shift 2 ;;
+        --model=*) explicit_model=true; model="${1#*=}"; shift ;;
+        --offline) offline=true; shift ;;
+        --once|--id|--title|--import|--export) arguments+=("$1" "$2"); shift 2 ;;
+        --check|--check=*) check_args=("$@"); arguments+=("$@"); break ;;
+        --engine) engine="$2"; shift 2 ;;
+        *) arguments+=("$1"); shift ;;
+    esac
+done
+case "$engine" in interp|auto|jit) ;; *) echo 'Engine must be interp, auto or jit.' >&2; exit 64 ;; esac
+
+# A guest trap can skip the Etas terminal scope's close handler. Docker
+# restores termios but cannot undo escape sequences sent to the outer TTY.
+terminal_mode=''
+policy_file=''
+release_reports() {
+    printf '\033[?1000l\033[?1002l\033[?1003l\033[?1006l\033[?1004l\033[?2004l'
+}
+restore_terminal() {
+    if [[ -n "$terminal_mode" ]]; then
+        release_reports || true
+        printf '\033[0m\033[0 q\033[?1049l\033[?25h' || true
+        stty "$terminal_mode" 2>/dev/null || true
+        terminal_mode=''
+    fi
+}
+cleanup_runtime() {
+    restore_terminal
+    if [[ -n "$policy_file" ]]; then unlink "$policy_file"; fi
+}
+trap cleanup_runtime EXIT
+if [[ "$prepare" == false && -t 0 && -t 1 && ( "$flow" == native_tui || -n "$catalog_dir" ) ]]; then
+    trap 'exit 129' HUP
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    terminal_mode=$(stty -g)
+    release_reports
+fi
+
+# Resolve the project's storage format before looking up its artifact.
+# A verified migration leaves the original v1 database in place for rollback.
+if [[ "$prepare" == false && -z "$catalog_dir" && -z "$setup_dir" ]]; then
+    state_volume=nomo-abc-runtime-state-0351
+    project_key="$(printf '%s' "$project" | shasum -a 256)"
+    docker volume create "$state_volume" >/dev/null
+    state_path="$(docker run --rm --network none --read-only --user 0 \
+        --mount "type=volume,source=$state_volume,target=/runtime" "$image" \
+        /bin/sh -ec '
+            path=$1
+            if [ -f "/runtime/v2/$path/from-memory-v1.json" ]; then
+                path="v2/$path"
+                test -f "/runtime/$path/etas-memory.sqlite3" || {
+                    echo "The migrated Nomo database is missing. Restore it before opening this project." >&2
+                    exit 1
+                }
+            elif [ ! -f "/runtime/$path/etas-memory.sqlite3" ]; then
+                path="v2/$path"
+            fi
+            mkdir -p "/runtime/$path"
+            chown "$2:$3" "/runtime/$path"
+            chmod 0700 "/runtime/$path"
+            printf "%s" "$path"
+        ' sh "user-$(id -u)/${project_key%% *}" "$(id -u)" "$(id -g)")"
+    if [[ "$state_path" == user-* ]]; then legacy=true; fi
+fi
+if [[ "$legacy" == true ]]; then
+    cache="${NOMO_RUNTIME_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/nomo/etas-0.35.1-abc}"
+else
+    cache="${NOMO_RUNTIME_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/nomo}/etas-$sdk_version-abc"
+fi
+mkdir -p -- "$cache" "$root/.etas"
+cache="$(cd -- "$cache" && pwd -P)"
+fingerprint="$(python3 "$root/scripts/lib/etas_inputs.py" "$sdk")"
+common=(--rm --cpus 8 --memory 8g --memory-swap 8g --pids-limit 512
+    --user "$(id -u):$(id -g)" --group-add 10001 --read-only
+    --cap-drop ALL --security-opt no-new-privileges:true
+    --tmpfs /tmp:rw,size=2g,mode=1777
+    --tmpfs "/workspace/.etas:rw,uid=$(id -u),gid=$(id -g),mode=0700"
+    --mount "type=bind,source=$root,target=/workspace,readonly"
+    --mount "type=bind,source=$cache,target=/artifacts"
+    --mount type=volume,source=nomo-cargo-0230-20261126-f904fa0,target=/home/nomo/.cargo,readonly
+    -e HOME=/tmp -e XDG_CACHE_HOME=/artifacts/cache -e XDG_STATE_HOME=/artifacts/trust
+    -w /workspace)
+# Discovery always uses the current SDK and has no session storage.
+if [[ -n "$catalog_dir" ]]; then
+    src=packages/provider-catalog/catalog.es
+    version=$(cd "$root" && shasum -a 256 "$src" "config/etas-${sdk}-abc-official.json" | shasum -a 256)
+    base="provider-catalog-${version%% *}"
+    if [[ ! -s "$cache/$base.json" ]]; then
+        docker run "${common[@]}" --network none -e NOMO_NORMAL_GRAPH="$runtime_graph" -w /tmp "$image" /bin/bash -ec '
+            cp "/workspace/$1" catalog.es
+            python3 /workspace/scripts/nomo-verified-etas.py --no-config --cache off --format json \
+                compile --target abc --jobs 8 -O2 -o "/artifacts/$2.abc" catalog.es > output.json ||
+                { cat output.json >&2; exit 1; }
+            cp output.json "/artifacts/$2.json"' nomo-catalog "$src" "$base"
+    fi
+    digest=$(jq -er .digest "$cache/$base.json")
+    # Only the chosen HTTPS authority receives a grant. No project, history,
+    # model service, command or redirect permissions are needed.
+    jq -e '
+        .service | capture("^https://(?<host>[a-zA-Z0-9.-]+)(:(?<port>[0-9]+))?(/.*)?$") |
+        {console:true, terminal:{probe:"vt"}, clock:true, dirs:{"app.main.Setup":"/launch"},
+         writable:["app.main.Setup"], namespace:["app.main.Setup"],
+         network:[{host:(.host | ascii_downcase),port:((.port // "443") | tonumber)}]}' \
+        "$catalog_dir/provider.json" > "$catalog_dir/policy.json"
+    network=bridge
+    if jq -e '.service == "https://ark.cn-beijing.volces.com/api/coding/v3"' "$catalog_dir/provider.json" >/dev/null; then
+        network=none
+    fi
+    docker run "${common[@]}" -e NOMO_NORMAL_GRAPH="$runtime_graph" -i -t --detach-keys 'ctrl-]' \
+        --network "$network" --mount "type=bind,source=$catalog_dir,target=/launch" \
+        "$image" python3 scripts/nomo-verified-etas.py --no-config --quiet \
+        exec "/artifacts/$base.abc" --backend abc --engine "$engine" --digest "$digest" \
+        --policy /launch/policy.json --volatile --args "$(jq -er .service "$catalog_dir/provider.json")"
+    exit 0
+fi
+
+stamp="$cache/$flow.source"
+if [[ "$legacy" == true ]]; then
+    # Memory v1 needs the bytecode built before the language upgrade.
+    # Do not rebuild that cache with the new source or change the database.
+    if [[ ! -s "$cache/$flow.abc" || ! -s "$cache/$flow.compile.json" ]] ||
+        ! jq -e 'any(.bindings[]; .binding | startswith("etas.memory.v1."))' "$cache/$flow.abc.manifest.json" >/dev/null; then
+        echo "This project requires its Etas 0.35.1 Memory v1 build. Restore the $flow cache or migrate its history before opening it." >&2
+        exit 1
+    fi
+elif [[ ! -f "$cache/$flow.abc" || ! -s "$cache/$flow.compile.json" || ! -f "$stamp" || "$(< "$stamp")" != "$fingerprint" ]]; then
+    docker run "${common[@]}" -e NOMO_NORMAL_GRAPH="$runtime_graph" --network none "$image" /bin/bash -ec '
+        flow=$1
+        fingerprint=$2
+        base=/artifacts/$flow
+        entry=$flow
+        if [[ "$flow" == native_tui ]]; then entry=native_abc_tui; fi
+        # Docker Desktop bind mounts do not share flock across containers.
+        # Lock the read-only Linux cache directory for cold ABC builds only.
+        exec 9</home/nomo/.cargo
+        if ! flock -n 9; then
+            echo "[BUILD  ] Waiting for the current Nomo build…" >&2
+            flock 9
+        fi
+        if [[ -f "$base.abc" && -s "$base.compile.json" && -f "$base.source" && "$(< "$base.source")" == "$fingerprint" ]]; then
+            exit 0
+        fi
+        echo "[BUILD  ] Compiling Nomo for ABC runtime…" >&2
+        if python3 scripts/nomo-verified-etas.py --no-config --cache off --format json \
+            --profile-out "$base.compile.profile.json" compile --target abc --jobs 8 -O2 --flow "$entry" \
+            -o "$base.abc" . > "$base.compile.json" 2> "$base.compile.stderr"; then
+            printf "%s\n" "$fingerprint" > "$base.source"
+        else
+            status=$?
+            cat "$base.compile.stderr" "$base.compile.json" >&2
+            exit "$status"
+        fi' nomo-build "$flow" "$fingerprint"
+fi
+if [[ "$prepare" == true ]]; then echo "[READY  ] $cache/$flow.abc"; exit 0; fi
+digest="$(python3 - "$cache/$flow.compile.json" <<'PY'
+import json, sys
+with open(sys.argv[1]) as stream:
+    print(json.load(stream)['digest'])
+PY
+)"
+
+tty=()
+if [[ -t 0 && -t 1 ]]; then tty=(--detach-keys 'ctrl-]' -t); fi
+if [[ -n "$setup_dir" ]]; then
+    # Run only the Etas settings form. Never grant the model, project, history
+    # or network to this invocation. The only writable region is the staging dir.
+    jq -cn --args '$ARGS.positional' -- --configure-provider "${setup_fields[@]}" > "$setup_dir/catalog.json"
+    docker run "${common[@]}" -e NOMO_NORMAL_GRAPH="$runtime_graph" -i ${tty[@]+"${tty[@]}"} \
+        --network none --tmpfs /project:ro --mount "type=bind,source=$setup_dir,target=/launch" \
+        "$image" python3 scripts/nomo-verified-etas.py --no-config --quiet \
+        exec /artifacts/native_tui.abc --backend abc --engine "$engine" --digest "$digest" \
+        --policy /workspace/config/nomo-provider-policy.json --data-dir /tmp/setup \
+        --args --gui-catalog
+    exit 0
+fi
+
+model_choices=$model
+# The policy contains names and grants only. The SDK reads the key from its
+# environment, never from guest arguments, an artifact or the project folder.
+binding_args=()
+report=/artifacts/$flow.execution.json
+policy=/workspace/config/nomo-runtime-policy.json
+mount="type=bind,source=$project,target=/project"
+transport=()
+if [[ "$offline" == true ]]; then
+    model=preview-no-model
+    model_choices=$model
+    service=http://127.0.0.1:1/v1
+    mount="$mount,readonly"
+    transport+=(--network none)
+else
+    source "$root/scripts/lib/model-bindings.sh"
+    nomo_bindings_init "$service" "$root"
+    if [[ "$flow" == native_tui ]]; then
+        nomo_binding_open "$project" "${XDG_STATE_HOME:-$HOME/.local/state}/nomo/abc/model-preferences"
+        if [[ -z "$binding_key" ]]; then
+            nomo_provider_setup "$binding_service" startup
+            nomo_binding_open "$project" "${XDG_STATE_HOME:-$HOME/.local/state}/nomo/abc/model-preferences"
+            if [[ -z "$binding_key" ]]; then exit 0; fi
+        fi
+        service=$binding_service
+        if [[ "$explicit_model" == false && -n "$binding_model" ]]; then model=$binding_model; fi
+        model_choices=$(nomo_catalog_for "$service")
+        if [[ "$service" == "$binding_origin" ]]; then model_choices="$model_choices,${NOMO_MODEL_CHOICES:-}"; fi
+    else
+        nomo_key_source "$binding_origin" || true
+        if [[ -n "$binding_file" && -r "$binding_file" ]]; then binding_key=$(< "$binding_file"); fi
+    fi
+    if [[ -z "$binding_key" ]]; then
+        echo '[ERROR  ] No key for this provider. Open the TUI to add one, or use --offline.' >&2
+        exit 64
+    fi
+    transport+=(--network bridge -e NOMO_MODEL_API_KEY)
+fi
+if [[ "$flow" == native_tui || "$offline" == false ]]; then
+    policy_file="$(mktemp "$cache/policy-XXXXXXXX")"
+    python3 - "$root" "$flow" "$offline" "$service" "$model" "${NOMO_MODEL_ALLOW_PRIVATE:-false}" "$model_choices" "$legacy" > "$policy_file" <<'PY'
+import json, sys, tomllib
+from pathlib import Path
+root, flow, offline, url, name, private, choices, legacy = sys.argv[1:]
+root = Path(root)
+policy = json.loads((root / 'config/nomo-runtime-policy.json').read_text())
+profile = 'nomo-tui' if flow == 'native_tui' else 'nomo-native'
+settings = tomllib.loads((root / 'etas.toml').read_text())['runtime']['profiles'][profile]
+if flow == 'native_tui':
+    policy['clipboard_write_text'] = 'write_text' in settings['clipboard']['allow']
+if offline == 'false':
+    regions = [region for region, spec in settings['filesystem']['regions'].items() if spec['write']]
+    programs = settings['command']['allow']
+    if legacy == 'true':
+        # Frozen Memory v1 bytecode predates application-side access rules.
+        original = set(["/usr/bin/wc", "/usr/bin/git", "/usr/bin/python3", "/bin/sh", "/bin/cp", "/bin/mkdir", "/bin/rm", "/bin/mv", "/usr/bin/diff", "/usr/bin/rg", "/usr/bin/jq", "/home/nomo/.cargo/nomo-native-tools/taplo-0.10.0/bin/taplo"])
+        programs = [path for path in programs if path in original]
+    policy.update(writable=regions, namespace=regions,
+                  command=dict(isolation=settings['command']['isolation'],
+                               allowed_programs=programs),
+                  model=dict(base_url=url, name=name, api_key_env='NOMO_MODEL_API_KEY',
+                             allow_private=private == 'true',
+                             max_output_tokens=settings['model']['max_output_tokens']))
+    if flow == 'native_tui':
+        policy['model']['allowed_models'] = list(dict.fromkeys([name] + [m.strip() for m in choices.split(',') if m.strip()]))
+json.dump(policy, sys.stdout)
+PY
+    policy="/artifacts/${policy_file##*/}"
+fi
+
+# Mirror the exact Host policy for Etas preflight. Approval cannot add a program.
+programs=''
+if [[ "$offline" == false ]]; then programs=$(jq -r '.command.allowed_programs[]' "$policy_file"); fi
+entry=()
+launch=(--tmpfs /launch:rw,mode=1777)
+if [[ "$flow" == native_tui ]]; then
+    run_dir=$(mktemp -d "$cache/tui-XXXXXXXX")
+    report="/artifacts/${run_dir##*/}/execution.json"
+    # The shared artifact can be rebuilt while this window is open.
+    if [[ -f "$cache/$flow.abc.map" ]]; then cp "$cache/$flow.abc.map" "$run_dir/source.map"; fi
+    if [[ "$offline" == false ]]; then model_choices=$(jq -r '.model.allowed_models | join(",")' "$policy_file"); fi
+    settings=(--gui-settings --gui-model "$model" --gui-models "$model_choices" --gui-bound-catalog ${binding_args[@]+"${binding_args[@]}"}
+        --gui-default-model "$model" --gui-override "$explicit_model" --gui-confirm)
+    if [[ "$legacy" == false ]]; then settings+=(--gui-programs "$programs"); fi
+    settings+=(--gui-utc-offset "$(date +%z)" --gui-service "$service" --gui-host "abc-$$-$RANDOM")
+    mkdir -m 700 "$run_dir/launch"
+    jq -cn --args '$ARGS.positional' -- "${settings[@]}" > "$run_dir/launch/catalog.json"
+    launch=(--mount "type=bind,source=$run_dir/launch,target=/launch")
+    entry+=(--gui-catalog)
+else
+    entry+=(--nomo-confirm)
+    if [[ "$legacy" == false ]]; then entry+=(--nomo-programs "$programs"); fi
+fi
+runtime=(python3 scripts/nomo-verified-etas.py --no-config --quiet
+    exec "/artifacts/$flow.abc" --backend abc --engine "$engine" --digest "$digest"
+    --policy "$policy" --data-dir /native-state
+    --abc-report-out "$report"
+    --args ${entry[@]+"${entry[@]}"} --nomo-tool-rounds "${NOMO_NATIVE_MAX_TOOL_ROUNDS:-256}"
+    --workspace /project ${arguments[@]+"${arguments[@]}"})
+if [[ "$flow" == native_tui ]]; then
+    # Console.stderr must stay separate from the TUI-owned terminal.
+    runtime=(/bin/bash -c 'log=$1; shift; exec "$@" 2> "$log"' nomo-tui "${report%/*}/stderr" "${runtime[@]}")
+fi
+if NOMO_MODEL_API_KEY="${binding_key:-}" docker run "${common[@]}" -e NOMO_NORMAL_GRAPH="$runtime_graph" -i ${tty[@]+"${tty[@]}"} "${transport[@]}" \
+    --mount "$mount" \
+    --mount "type=volume,source=$state_volume,target=/native-state,volume-subpath=$state_path" \
+    "${launch[@]}" \
+    "$image" "${runtime[@]}"; then
+    status=0
+else
+    status=$?
+fi
+if [[ "$flow" == native_tui ]]; then
+    # Give the outer TTY back before processing any reports or handoffs.
+    restore_terminal
+    unlink "$run_dir/launch/catalog.json"
+    if [[ -f "$run_dir/launch/next-project" ]]; then unlink "$run_dir/launch/next-project"; fi
+    rmdir "$run_dir/launch"
+    if [[ "$status" != 0 ]]; then
+        printf '[ERROR  ] ABC TUI exited (%s). Diagnostics: %s\n' "$status" "$run_dir" >&2
+        printf '[INFO   ] Check Activity before repeating a command. Approved operations may have completed.\n' >&2
+        exit "$status"
+    fi
+    if [[ -f "$run_dir/source.map" ]]; then unlink "$run_dir/source.map"; fi
+    # Use this invocation's report for decisions even with multiple open windows.
+    binding_session=''
+    if [[ "$offline" == false && -s "$run_dir/execution.json" ]] &&
+        jq -e '.status == "Quiescent" and .result == 1' "$run_dir/execution.json" >/dev/null; then
+        sed -n 's/^NOMO_TUI_MODEL_HANDOFF //p' "$run_dir/stderr" > "$run_dir/choice"
+        nomo_binding_save "$run_dir/choice"
+        unlink "$run_dir/choice"
+    elif [[ "$offline" == false && -s "$run_dir/execution.json" ]] &&
+        jq -e '.status == "Quiescent" and .result == 2' "$run_dir/execution.json" >/dev/null; then
+        sed -n 's/^NOMO_TUI_PROVIDER_SETUP //p' "$run_dir/stderr" > "$run_dir/setup"
+        nomo_provider_resume "$run_dir/setup"
+        unlink "$run_dir/setup"
+    fi
+    if [[ -f "$run_dir/stderr" ]]; then mv -f "$run_dir/stderr" "$cache/native_tui.stderr"; fi
+    if [[ -f "$run_dir/execution.json" ]]; then mv -f "$run_dir/execution.json" "$cache/native_tui.execution.json"; fi
+    rmdir "$run_dir"
+    if [[ -n "$binding_session" ]]; then
+        unlink "$policy_file"
+        trap - EXIT
+        exec "$root/scripts/nomo-runtime" "$project" --gui --engine "$engine" --id "$binding_session" ${check_args[@]+"${check_args[@]}"}
+    fi
+fi
+exit "$status"
+}

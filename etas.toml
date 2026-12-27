@@ -944,7 +944,19 @@ write = true
 [runtime.profiles.nomo-native.clock]
 allow = ["now", "monotonic", "sleep"]
 [runtime.profiles.nomo-native.command]
-allow = ["/usr/bin/wc", "/usr/bin/git", "/usr/bin/python3", "/bin/sh", "/bin/cp", "/bin/mkdir", "/bin/rm", "/bin/mv", "/usr/bin/diff", "/usr/bin/rg", "/usr/bin/jq", "/home/nomo/.cargo/nomo-native-tools/taplo-0.10.0/bin/taplo"]
+allow = [
+    "/usr/bin/wc", "/usr/bin/git", "/usr/bin/python3", "/bin/sh",
+    "/bin/cp", "/bin/mkdir", "/bin/rm", "/bin/mv",
+    "/usr/bin/diff", "/usr/bin/rg", "/usr/bin/jq", "/home/nomo/.cargo/nomo-native-tools/taplo-0.10.0/bin/taplo",
+    "/usr/bin/cat", "/usr/bin/head", "/usr/bin/tail", "/usr/bin/pwd",
+    "/usr/bin/ls", "/usr/bin/grep", "/usr/bin/sed", "/usr/bin/sort",
+    "/usr/bin/uniq", "/usr/bin/cut", "/usr/bin/tr", "/usr/bin/find",
+    "/usr/bin/stat", "/usr/bin/du", "/usr/bin/file", "/usr/bin/printf",
+    "/usr/bin/basename", "/usr/bin/dirname", "/usr/bin/which", "/usr/bin/awk",
+    "/usr/bin/bash", "/usr/bin/rustc", "/usr/bin/cargo", "/usr/bin/gcc",
+    "/usr/bin/cc", "/usr/bin/clang", "/usr/bin/make", "/usr/bin/cmake",
+    "/usr/bin/ctest",
+]
 isolation = "trusted-unconfined"
 pty = true
 [runtime.profiles.nomo-native.policy]
@@ -990,7 +1002,19 @@ write = true
 [runtime.profiles.nomo-tui.clock]
 allow = ["now", "monotonic", "sleep"]
 [runtime.profiles.nomo-tui.command]
-allow = ["/usr/bin/wc", "/usr/bin/git", "/usr/bin/python3", "/bin/sh", "/bin/cp", "/bin/mkdir", "/bin/rm", "/bin/mv", "/usr/bin/diff", "/usr/bin/rg", "/usr/bin/jq", "/home/nomo/.cargo/nomo-native-tools/taplo-0.10.0/bin/taplo"]
+allow = [
+    "/usr/bin/wc", "/usr/bin/git", "/usr/bin/python3", "/bin/sh",
+    "/bin/cp", "/bin/mkdir", "/bin/rm", "/bin/mv",
+    "/usr/bin/diff", "/usr/bin/rg", "/usr/bin/jq", "/home/nomo/.cargo/nomo-native-tools/taplo-0.10.0/bin/taplo",
+    "/usr/bin/cat", "/usr/bin/head", "/usr/bin/tail", "/usr/bin/pwd",
+    "/usr/bin/ls", "/usr/bin/grep", "/usr/bin/sed", "/usr/bin/sort",
+    "/usr/bin/uniq", "/usr/bin/cut", "/usr/bin/tr", "/usr/bin/find",
+    "/usr/bin/stat", "/usr/bin/du", "/usr/bin/file", "/usr/bin/printf",
+    "/usr/bin/basename", "/usr/bin/dirname", "/usr/bin/which", "/usr/bin/awk",
+    "/usr/bin/bash", "/usr/bin/rustc", "/usr/bin/cargo", "/usr/bin/gcc",
+    "/usr/bin/cc", "/usr/bin/clang", "/usr/bin/make", "/usr/bin/cmake",
+    "/usr/bin/ctest",
+]
 isolation = "trusted-unconfined"
 pty = true
 [runtime.profiles.nomo-tui.policy]

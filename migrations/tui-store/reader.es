@@ -3,7 +3,7 @@ module nomo.adapters.storage.tui;
 import nomo.adapters.tui.controller.{Draft, ModelTransfer, ModelSubmission};
 import nomo.adapters.tui.core.ports as current;
 import nomo.adapters.tui.io.storage as target;
-import std.memory.MemoryCursor;
+import std.memory.{MemoryCursor, MemoryRegion, Store};
 
 alias DraftSchema = MemoryRegion<{ Drafts: Store<string, Draft> }>;
 let Drafts = std.memory.region<DraftSchema>(stable_id = "nomo-tui-drafts-v1", store = "tui-drafts");
@@ -16,9 +16,9 @@ let Migration = std.memory.region<MigrationSchema>(stable_id = "nomo-tui-store-u
 
 flow pane(old: nomo.adapters.tui.workspace.Pane) -> current.Pane {
     return match old {
-        nomo.adapters.tui.workspace.Pane.Chat => current.Pane.Chat,
-        nomo.adapters.tui.workspace.Pane.Activity => current.Pane.Activity,
-        nomo.adapters.tui.workspace.Pane.Graph => current.Pane.Graph,
+        nomo.adapters.tui.workspace.Pane::Chat => current.Pane::Chat,
+        nomo.adapters.tui.workspace.Pane::Activity => current.Pane::Activity,
+        nomo.adapters.tui.workspace.Pane::Graph => current.Pane::Graph,
     };
 }
 

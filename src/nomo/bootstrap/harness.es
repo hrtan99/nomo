@@ -174,14 +174,14 @@ public flow ascii_read_run_context(
         inspect_plan,
         inspect_all
     ) with {
-        HarnessProgress.write(line) => write(line);
+        HarnessProgress::write(line) => write(line);
     };
 }
 
 public flow ascii_read_run(request: string, allowed: Array<string>) -> i32 {
     let result = ascii_read_run_context(request, allowed, read_fresh(), "", false, false, false, false) with {
-        LegacyStringStages.main(context) => ascii_read_main_stage(context);
-        LegacyStringStages.child(task, files, selected) => ascii_read_child_turn(task, files, selected);
+        LegacyStringStages::main(context) => ascii_read_main_stage(context);
+        LegacyStringStages::child(task, files, selected) => ascii_read_child_turn(task, files, selected);
     };
     let report = match result {
         Ok(value) => value,
@@ -199,8 +199,8 @@ public flow ascii_read_run(request: string, allowed: Array<string>) -> i32 {
 
 public flow harness_tool_chat_run_turn(request: string, allowed: Array<string>, invocation: ReadInvocation) -> TurnResult {
     return ascii_chat_run_turn_controller(request, allowed, invocation) with {
-        LegacyChatStages.main(context) => harness_tool_chat_main_stage(context);
-        LegacyChatStages.child(task, files, selected, _, _, _, _) => ascii_read_child_turn(
+        LegacyChatStages::main(context) => harness_tool_chat_main_stage(context);
+        LegacyChatStages::child(task, files, selected, _, _, _, _) => ascii_read_child_turn(
             task,
             files,
             selected
@@ -319,7 +319,7 @@ public flow run_expanded_context(
         false,
         false
     ) with {
-        HarnessProgress.write(line) => write(line);
+        HarnessProgress::write(line) => write(line);
     };
 }
 
@@ -344,14 +344,14 @@ public flow unicode_read_run_context(
         inspect_plan,
         inspect_all
     ) with {
-        HarnessProgress.write(line) => write(line);
+        HarnessProgress::write(line) => write(line);
     };
 }
 
 public flow unicode_read_run(request: string, allowed: Array<string>) -> i32 {
     let result = unicode_read_run_context(request, allowed, read_fresh(), "", false, false, false, false) with {
-        LegacyStringStages.main(context) => unicode_read_main_stage(context);
-        LegacyStringStages.child(task, files, selected) => unicode_read_child_turn(task, files, selected);
+        LegacyStringStages::main(context) => unicode_read_main_stage(context);
+        LegacyStringStages::child(task, files, selected) => unicode_read_child_turn(task, files, selected);
     };
     let report = match result {
         Ok(value) => value,
@@ -373,7 +373,7 @@ type PublicStages = {
 
 impl PublicStages ~ ReadStages {
     flow main(self, context: Context) -> string ![] {
-        return infer_main(self.mode, Prompt.new().system(prompt_ChatMain()).data(input(context.wire())));
+        return infer_main(self.mode, Prompt::new().system(prompt_ChatMain()).data(input(context.wire())));
     }
 
     flow child(
@@ -396,7 +396,7 @@ type PrivateStages = {
 
 impl PrivateStages ~ ReadStages {
     flow main(self, context: Context) -> string ![] {
-        return infer_main(self.mode, Prompt.new().system(prompt_ChatMain()).data(input(context.wire())));
+        return infer_main(self.mode, Prompt::new().system(prompt_ChatMain()).data(input(context.wire())));
     }
 
     flow child(
@@ -422,7 +422,7 @@ impl HistoryStages ~ ReadStages {
     flow main(self, context: Context) -> string ![] {
         return infer_main(
             self.mode,
-            Prompt.new().system(prompt_HistoryChatMain()).data(
+            Prompt::new().system(prompt_HistoryChatMain()).data(
                 input((ConversationInput {
                     current = context,
                     history = self.history
@@ -475,13 +475,13 @@ public flow run_with_history(
 
 public flow model_tool_run_loop(raw: string, allowed: Array<string>, limits: Limits, previous: Session) -> LoopTurn {
     return model_tool_run_loop_with(raw, allowed, limits, previous, false, false) with {
-        LegacyChildModel.infer(context) => old_infer(context);
+        LegacyChildModel::infer(context) => old_infer(context);
     };
 }
 
 public flow model_tool_run_work_loop(raw: string, allowed: Array<string>, limits: Limits, previous: Session) -> LoopTurn {
     return model_tool_run_loop_with(raw, allowed, limits, previous, false, false) with {
-        LegacyChildModel.infer(context) => work_infer(context);
+        LegacyChildModel::infer(context) => work_infer(context);
     };
 }
 
@@ -493,7 +493,7 @@ public flow run_chain_work_loop(
     inspect_all: bool
 ) -> LoopTurn {
     return model_tool_run_loop_with(raw, allowed, limits, previous, true, inspect_all) with {
-        LegacyChildModel.infer(context) => work_infer(context);
+        LegacyChildModel::infer(context) => work_infer(context);
     };
 }
 
@@ -508,21 +508,21 @@ public flow model_tool_run_loop_with(
     inspect_all: bool
 ) -> LoopTurn {
     return legacy_model_tool_run_loop_controller(raw, allowed, limits, previous, work, inspect_all) with {
-        ReadTools.read(name) => read_legacy(name);
-        ReadTools.search(names, literal) => search_legacy(names, literal);
+        ReadTools::read(name) => read_legacy(name);
+        ReadTools::search(names, literal) => search_legacy(names, literal);
     };
 }
 
 public flow model_turn(raw: string, maximum: i32, budget: i32, previous: TraceState) -> TextTurn {
     return model_turn_controller(raw, maximum, budget, previous) with {
-        ModelText.infer(context) => main_stage(context);
-        ConversationOutput.publish(event) => publish(event);
+        ModelText::infer(context) => main_stage(context);
+        ConversationOutput::publish(event) => publish(event);
     };
 }
 
 flow selected(mode: LoopMode, raw: string, allowed: Array<string>, previous: Session) -> LoopTurn {
     return match mode {
-        LoopMode.Public(limits, work, inspect) => read_run_loop_controller(
+        LoopMode::Public(limits, work, inspect) => read_run_loop_controller(
             raw,
             allowed,
             limits,
@@ -530,24 +530,24 @@ flow selected(mode: LoopMode, raw: string, allowed: Array<string>, previous: Ses
             work,
             inspect
         ),
-        LoopMode.Private(limits, work) => if work {
+        LoopMode::Private(limits, work) => if work {
             run_private_work_loop_controller(raw, allowed, limits, previous)
         } else {
             run_private_loop_controller(raw, allowed, limits, previous)
         },
-        LoopMode.Chat(limits, hidden) => if hidden {
+        LoopMode::Chat(limits, hidden) => if hidden {
             run_private_chat_loop_controller(raw, allowed, limits, previous)
         } else {
             run_public_chat_loop_controller(raw, allowed, limits, previous)
         },
-        LoopMode.Expanded(wide, high_input) => run_expanded_work_loop_controller(
+        LoopMode::Expanded(wide, high_input) => run_expanded_work_loop_controller(
             raw,
             allowed,
             previous,
             wide,
             high_input
         ),
-        LoopMode.Multi(hidden, resilient, reasoning) => if hidden {
+        LoopMode::Multi(hidden, resilient, reasoning) => if hidden {
             run_private_multi_chat_loop_controller(raw, allowed, previous, resilient, reasoning)
         } else {
             run_public_multi_chat_loop_controller(raw, allowed, previous, resilient, reasoning)
@@ -564,8 +564,8 @@ flow run_tools<F ~ FileReader<ReadOnlyRoot>, S ~ LiteralSearcher<ReadOnlyRoot>>(
     previous: Session
 ) -> LoopTurn {
     return selected(mode, raw, allowed, previous) with {
-        ReadTools.read(name) => reader.read(name);
-        ReadTools.search(names, literal) => searcher.search(names, literal);
+        ReadTools::read(name) => reader.read(name);
+        ReadTools::search(names, literal) => searcher.search(names, literal);
     };
 }
 
@@ -579,7 +579,7 @@ flow run_native<M ~ ChildModel, F ~ FileReader<ReadOnlyRoot>, S ~ LiteralSearche
     previous: Session
 ) -> LoopTurn {
     return run_tools(reader, searcher, mode, raw, allowed, previous) with {
-        LegacyChildModel.infer(context) => model.infer(context);
+        LegacyChildModel::infer(context) => model.infer(context);
     };
 }
 
@@ -588,7 +588,7 @@ public flow read_model_run_loop(raw: string, allowed: Array<string>, limits: Lim
         StandardModel {},
         StandardFiles {},
         StandardFiles {},
-        LoopMode.Public(limits, false, false),
+        LoopMode::Public(limits, false, false),
         raw,
         allowed,
         previous
@@ -600,7 +600,7 @@ public flow read_model_run_work_loop(raw: string, allowed: Array<string>, limits
         StandardModel {},
         StandardFiles {},
         StandardFiles {},
-        LoopMode.Public(limits, true, false),
+        LoopMode::Public(limits, true, false),
         raw,
         allowed,
         previous
@@ -619,7 +619,7 @@ public flow read_model_run_loop_with(
     return run_tools(
         StandardFiles {},
         StandardFiles {},
-        LoopMode.Public(limits, work, inspect_all),
+        LoopMode::Public(limits, work, inspect_all),
         raw,
         allowed,
         previous
@@ -631,7 +631,7 @@ public flow run_private_loop(raw: string, allowed: Array<string>, limits: Limits
         StandardModel {},
         StandardFiles {},
         StandardFiles {},
-        LoopMode.Private(limits, false),
+        LoopMode::Private(limits, false),
         raw,
         allowed,
         previous
@@ -643,7 +643,7 @@ public flow run_private_work_loop(raw: string, allowed: Array<string>, limits: L
         StandardModel {},
         StandardFiles {},
         StandardFiles {},
-        LoopMode.Private(limits, true),
+        LoopMode::Private(limits, true),
         raw,
         allowed,
         previous
@@ -661,7 +661,7 @@ public flow run_chat_loop(
         StandardModel {},
         StandardFiles {},
         StandardFiles {},
-        LoopMode.Chat(limits, redacted),
+        LoopMode::Chat(limits, redacted),
         raw,
         allowed,
         previous
@@ -682,7 +682,7 @@ public flow run_expanded_work_loop(
         },
         WideFiles {},
         WideFiles {},
-        LoopMode.Expanded(wide, high_input),
+        LoopMode::Expanded(wide, high_input),
         raw,
         allowed,
         previous
@@ -706,7 +706,7 @@ public flow run_multi_chat_loop(
         },
         WideFiles {},
         MultiFiles {},
-        LoopMode.Multi(redacted, resilient, reasoning),
+        LoopMode::Multi(redacted, resilient, reasoning),
         raw,
         allowed,
         previous
@@ -749,8 +749,8 @@ flow run_output<S ~ ConversationSink>(
 ) -> TurnResult {
     let progress = ConsoleProgress {};
     return run_mode(request, allowed, invocation, unicode) with {
-        ConversationOutput.publish(event) => sink.publish(event);
-        HarnessProgress.write(line) => progress.write(line);
+        ConversationOutput::publish(event) => sink.publish(event);
+        HarnessProgress::write(line) => progress.write(line);
     };
 }
 
@@ -984,8 +984,8 @@ public flow run_public<S ~ ReadStages>(
     invocation: ReadInvocation
 ) -> TurnResult {
     return utf8_chat_run_turn_controller(request, allowed, invocation) with {
-        LegacyChatStages.main(context) => stages.main(context);
-        LegacyChatStages.child(task, files, selected, multi, resilient, high_input, reasoning) => stages.child(
+        LegacyChatStages::main(context) => stages.main(context);
+        LegacyChatStages::child(task, files, selected, multi, resilient, high_input, reasoning) => stages.child(
             task,
             files,
             selected,
@@ -1004,8 +1004,8 @@ public flow run_private<S ~ ReadStages>(
     invocation: ReadInvocation
 ) -> TurnResult {
     return run_private_turn_controller(request, allowed, invocation) with {
-        LegacyChatStages.main(context) => stages.main(context);
-        LegacyChatStages.child(task, files, selected, multi, resilient, high_input, reasoning) => stages.child(
+        LegacyChatStages::main(context) => stages.main(context);
+        LegacyChatStages::child(task, files, selected, multi, resilient, high_input, reasoning) => stages.child(
             task,
             files,
             selected,
@@ -1019,25 +1019,25 @@ public flow run_private<S ~ ReadStages>(
 
 public flow emit(state: TraceState, role: TraceRole, kind: TraceKind, name: string, text: string) -> TraceState {
     return text_emit(state, role, kind, name, text) with {
-        ConversationOutput.publish(event) => publish(event);
+        ConversationOutput::publish(event) => publish(event);
     };
 }
 
 public flow failure(state: TraceState, message: string, status: i32) -> TextTurn {
     return text_failure(state, message, status) with {
-        ConversationOutput.publish(event) => publish(event);
+        ConversationOutput::publish(event) => publish(event);
     };
 }
 
 public flow reject(state: TraceState, message: string) -> TextTurn {
     return text_reject(state, message) with {
-        ConversationOutput.publish(event) => publish(event);
+        ConversationOutput::publish(event) => publish(event);
     };
 }
 
 public flow turn(raw: string, maximum: i32, budget: i32, previous: TraceState) -> TextTurn {
     return turn_controller(raw, maximum, budget, previous) with {
-        ConversationOutput.publish(event) => publish(event);
+        ConversationOutput::publish(event) => publish(event);
     };
 }
 
@@ -1051,11 +1051,11 @@ public flow run_private_turn_controller(request: string, allowed: Array<string>,
 
 public flow run_text(request: string) -> i32 {
     return text_delegation_run(request) with {
-        TextDelegationStages.main(context) => delegation_main(context);
-        TextDelegationStages.child(context) => delegation_child(context);
-        TextDelegationOutput.precharged(phase, state) => precharged(phase, state);
-        TextDelegationOutput.settled(state) => settled(state);
-        TextDelegationOutput.refused(state, error) => text_delegation_refused(state, error);
-        TextDelegationOutput.line(text) => println(text);
+        TextDelegationStages::main(context) => delegation_main(context);
+        TextDelegationStages::child(context) => delegation_child(context);
+        TextDelegationOutput::precharged(phase, state) => precharged(phase, state);
+        TextDelegationOutput::settled(state) => settled(state);
+        TextDelegationOutput::refused(state, error) => text_delegation_refused(state, error);
+        TextDelegationOutput::line(text) => println(text);
     };
 }

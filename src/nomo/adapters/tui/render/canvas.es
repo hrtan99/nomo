@@ -52,7 +52,7 @@ impl PaintedRows {
 // Canvas owns geometry and the neutral source coordinates used by selection.
 public type SourceSlice = { document: usize, raw: string, first: usize, last: usize };
 impl SourceSlice {
-    public flow text(self) -> string { return std.text.get_byte_slice(self.raw, [self.first, self.last)).unwrap(); }
+    public flow text(self) -> string = std.text.get_byte_slice(self.raw, [self.first, self.last)).unwrap();
 }
 
 public spec TextRows {
@@ -161,7 +161,7 @@ public type Screen = { base: Frame, editor: Frame, status: Frame, sidebar: Frame
 
 impl Screen {
     public flow new(base: Frame) -> Screen {
-        return Screen { base, editor = Frame.empty(), status = Frame.empty(), sidebar = Frame.empty(), phase = Frame.empty() };
+        return Screen { base, editor = Frame::empty(), status = Frame::empty(), sidebar = Frame::empty(), phase = Frame::empty() };
     }
 
     public flow snapshot(self) -> Frame {
@@ -183,9 +183,7 @@ impl Screen {
     }
 }
 
-public flow escape() -> string {
-    return "\u{1b}[";
-}
+public flow escape() -> string = "\u{1b}[";
 
 // Text from the application is content, never terminal control sequences.
 
@@ -254,7 +252,7 @@ public flow clipped(text: string, columns: usize) -> string {
 }
 
 public flow fill_text(width: usize, glyph: char) -> string {
-    return string { scalars = Array.repeat(width, glyph) };
+    return string { scalars = Array::repeat(width, glyph) };
 }
 
 public flow fitted(text: string, width: usize) -> string {
@@ -262,9 +260,7 @@ public flow fitted(text: string, width: usize) -> string {
     return value + fill_text(width - cells, ' ');
 }
 
-public flow key(at: Point) -> string {
-    return from_usize(at.x) + ":" + from_usize(at.y);
-}
+public flow key(at: Point) -> string = from_usize(at.x) + ":" + from_usize(at.y);
 
 public type Painter = {
     palette: Palette,
@@ -278,7 +274,7 @@ impl Painter {
     }
 
     public flow append_bytes(var self, data: bytes) -> unit {
-        self = self { prefix = self.prefix + self.text.build().utf8 + data, text = TextBuilder.new() };
+        self = self { prefix = self.prefix + self.text.build().utf8 + data, text = TextBuilder::new() };
     }
 
     public flow append(var self, value: string) -> unit {
@@ -303,7 +299,7 @@ impl Painter {
         let span = Span { x, text, style, erased };
         let rows = match self.rows.get(y) {
             Some(row) => self.rows.set(y, row.push(span))?.unwrap(),
-            None() => self.rows.extend(Array.repeat(y - self.rows.len(), [])).push([span]),
+            None() => self.rows.extend(Array::repeat(y - self.rows.len(), [])).push([span]),
         };
         var output = self.text;
         output.append(escape() + from_usize(y) + ";" + from_usize(x) + "H" + style + text);

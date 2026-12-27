@@ -36,6 +36,12 @@ impl ConsoleCommandPreview ~ CommandPreviewSink {
     }
 }
 
+public flow confirm(description: string) -> bool ![Console, Error<IOError>] {
+    if description != "" { println(description); }
+    println("Type yes to approve this operation, or no to decline.");
+    return trim(read_line()) == "yes";
+}
+
 public flow next_request() -> Option<commands_Command> ![Console, Error<IOError>] {
     println("nomo> ");
     let raw = read_line();
@@ -56,112 +62,112 @@ public flow file_preview(preview: nomo.domain.changes.FilePreview) -> unit ![Con
 
 public flow show(event: ApplicationEvent) -> unit ![Console, Error<IOError>] {
     match event {
-        ApplicationEvent.Message(line) => println(line),
-        ApplicationEvent.TurnInterrupted(_) => println("You stopped this turn."),
-        ApplicationEvent.Workbench(_) => (),
-        ApplicationEvent.Help => {
+        ApplicationEvent::Message(line) => println(line),
+        ApplicationEvent::TurnInterrupted(_) => println("You stopped this turn."),
+        ApplicationEvent::Workbench(_) => (),
+        ApplicationEvent::Help => {
             println("Projects: /projects, /open [FOLDER_OR_NUMBER]. Project selection is native; the launcher attaches that folder's execution endpoint and keeps the current endpoint running.");
             println("Git: /diff [--staged] [JSON_PATHS], /git status, diff [--staged] [JSON_PATHS], log [COUNT], branches, init, branch NAME, switch NAME, commit JSON. Commit JSON contains message and paths.");
             println("Ask about the project; native tools provide recursive/glob discovery, literal/regex search, file reads, approved editing and Git operations.");
             println("Terminal: /exec JSON_ARGV, /spawn JSON_ARGV, /jobs, /poll JOB [MAX_BYTES], /send JOB JSON_STRING, /close-input JOB, /stop JOB, /job-output JOB. /jobs also lists migrated workspace jobs with [OLD JOB]; /archived-output JOB [PART] reads their retained raw output and next_part. /poll waits for output or termination. Saved job phases are historical observations; current Host handles are not durable across process restart.");
             println("PTY: /terminal start JSON_ARGV, /terminal list, /terminal read ID [OFFSET [MAX_BYTES]], /terminal output ID [OFFSET [MAX_BYTES]], /terminal write ID JSON_STRING, /terminal resize ID COLS ROWS, /terminal stop ID. One merged output stream is retained by a sole collector. read/output use independent archive offsets. Writes add no newline; an explicit control byte is child input. Ctrl-C cancels Nomo rather than automatically forwarding to the child. A fresh Host can read history but cannot reconnect a saved PTY.");
-            println("/new [TITLE], /sessions [all], /resume [ID], /rename TITLE, /history [TEXT], /page EVENT, /fork [EVENT], /export FILE, /import FILE, /copies, /resume-copy ID, /discard-copy ID, /runs, /resolve-run ID [NOTE], /config, /check, /compact, /status, /tree [PATH], /glob PATTERN, /search REGEX, /read FILE, /edits, /undo [EDIT], /rollback EDIT, /recover EDIT, /quit");
+            println("/new [TITLE], /sessions [all], /resume [ID], /rename TITLE, /history [TEXT], /page EVENT, /fork [EVENT], /export FILE, /import FILE, /copies, /resume-copy ID, /discard-copy ID, /runs, /resolve-run ID [NOTE], /config, /permissions [allow|ask|deny|reset] [NAME], /check, /compact, /status, /tree [PATH], /glob PATTERN, /search REGEX, /read FILE, /edits, /undo [EDIT], /rollback EDIT, /recover EDIT, /quit");
         },
-        ApplicationEvent.Welcome => println("[NATIVE ] Nomo native chat · /help · /quit"),
-        ApplicationEvent.Project(path) => println(
+        ApplicationEvent::Welcome => println("[NATIVE ] Nomo native chat · /help · /quit"),
+        ApplicationEvent::Project(path) => println(
             "[PROJECT] "
                 + path
         ),
-        ApplicationEvent.SessionHeader(value) => println(
+        ApplicationEvent::SessionHeader(value) => println(
             "[SESSION] " + value.id + " · "
                 + value.title
         ),
-        ApplicationEvent.CopyState(job) => println(
+        ApplicationEvent::CopyState(job) => println(
             "[COPY   ] " + job.phase.wire() + "; /resume-copy " + job.id
                 + " or /discard-copy " + job.id
         ),
-        ApplicationEvent.Pending(value) => println(
+        ApplicationEvent::Pending(value) => println(
             "[PENDING] " + value
                 + " has no recorded completion. Inspect actual state; it is not automatically replayed."
         ),
-        ApplicationEvent.UnresolvedAttempt(attempt) => println(
+        ApplicationEvent::UnresolvedAttempt(attempt) => println(
             "[RUN    ] " + attempt.id + " " + attempt.kind.wire()
                 + " " + attempt.phase.wire()
                 + "; no completion recorded. Inspect actual state, then /resolve-run ID [NOTE]."
         ),
-        ApplicationEvent.History(item) => println(
+        ApplicationEvent::History(item) => println(
             "[" + item.role + "/" + item.name + " #" + item.id + "] "
                 + item.text
         ),
-        ApplicationEvent.MoreHistory(index) => println(
+        ApplicationEvent::MoreHistory(index) => println(
             "[HISTORY] More events remain; /page "
                 + from_i64(index)
         ),
-        ApplicationEvent.Status(value) => {
+        ApplicationEvent::Status(value) => {
             json("[STATUS ] ", value, "status conversion failed", "status encoding failed");
             println("[BUDGET ] generation_allowance is configured allowance; context_bytes is an estimate, not measured token usage.");
         },
-        ApplicationEvent.Git(value) => json(
+        ApplicationEvent::Git(value) => json(
             "[GIT    ] ",
             value,
             "process conversion failed",
             "process encoding failed"
         ),
-        ApplicationEvent.CommandResult(value) => json(
+        ApplicationEvent::CommandResult(value) => json(
             "[JOB    ] ",
             value,
             "process conversion failed",
             "process encoding failed"
         ),
-        ApplicationEvent.ManagedTerminal(value) => json(
+        ApplicationEvent::ManagedTerminal(value) => json(
             "[PTY    ] ",
             nomo.domain.processes.wire_terminal(value),
             "terminal conversion failed",
             "terminal encoding failed"
         ),
-        ApplicationEvent.TerminalOutputPage(value) => json(
+        ApplicationEvent::TerminalOutputPage(value) => json(
             "[PTY OUT] ",
             nomo.domain.processes.wire_terminal_page(value),
             "terminal output conversion failed",
             "terminal output encoding failed"
         ),
-        ApplicationEvent.ProcessJob(value) => json(
+        ApplicationEvent::ProcessJob(value) => json(
             "[JOB    ] ",
             value.wire(),
             "process conversion failed",
             "process encoding failed"
         ),
-        ApplicationEvent.JobRead(value) => json(
+        ApplicationEvent::JobRead(value) => json(
             "[JOB    ] ",
             value.wire(),
             "process conversion failed",
             "process encoding failed"
         ),
-        ApplicationEvent.JobInput(value) => json(
+        ApplicationEvent::JobInput(value) => json(
             "[JOB    ] ",
             value.wire(),
             "process conversion failed",
             "process encoding failed"
         ),
-        ApplicationEvent.JobOutput(value) => json(
+        ApplicationEvent::JobOutput(value) => json(
             "[JOB    ] ",
-            JsonValue.Array(value.iter().map(item => item.wire()).collect()),
+            JsonValue::Array(value.iter().map(item => item.wire()).collect()),
             "process conversion failed",
             "process encoding failed"
         ),
-        ApplicationEvent.ArchivedProcessJob(value) => json(
+        ApplicationEvent::ArchivedProcessJob(value) => json(
             "[OLD JOB] ",
             value.wire(),
             "archived job conversion failed",
             "archived job encoding failed"
         ),
-        ApplicationEvent.ArchivedOutput(value) => json(
+        ApplicationEvent::ArchivedOutput(value) => json(
             "[OLD OUT] ",
             value,
             "archived output conversion failed",
             "archived output encoding failed"
         ),
-        ApplicationEvent.Discovery(value) => {
+        ApplicationEvent::Discovery(value) => {
             println(value.stdout);
             if value.stderr != "" {
                 println(value.stderr);
@@ -170,52 +176,52 @@ public flow show(event: ApplicationEvent) -> unit ![Console, Error<IOError>] {
                 println("[ERROR  ] Project discovery exited " + from_i32(value.exit_code));
             }
         },
-        ApplicationEvent.File(value) => json(
+        ApplicationEvent::File(value) => json(
             "[FILE   ] ",
             value,
             "file conversion failed",
             "file encoding failed"
         ),
-        ApplicationEvent.Edit(value) => json(
+        ApplicationEvent::Edit(value) => json(
             "[EDIT   ] ",
             wire_journal(value),
             "edit conversion failed",
             "edit encoding failed"
         ),
-        ApplicationEvent.EditResult(value) => json(
+        ApplicationEvent::EditResult(value) => json(
             "[EDIT   ] ",
             wire_change_outcome(value),
             "edit result conversion failed",
             "edit result encoding failed"
         ),
-        ApplicationEvent.Copy(value) => json(
+        ApplicationEvent::Copy(value) => json(
             "[COPY   ] ",
             wire_copy(value),
             "copy conversion failed",
             "copy encoding failed"
         ),
-        ApplicationEvent.UnfinishedCopy(job) => println(
+        ApplicationEvent::UnfinishedCopy(job) => println(
             "[COPY   ] Unfinished " + job.kind.wire() + " " + job.id
                 + "; /resume-copy " + job.id + " or /discard-copy "
                 + job.id
         ),
-        ApplicationEvent.Run(value, phase) => json(
+        ApplicationEvent::Run(value, phase) => json(
             "[RUN    ] ",
             wire_attempt(value, Some(phase)),
             "run conversion failed",
             "run encoding failed"
         ),
-        ApplicationEvent.Resolved(value, phase) => println(
+        ApplicationEvent::Resolved(value, phase) => println(
             "[RUN    ] " + value.id + " " + phase
                 + "; prior operations were not replayed."
         ),
-        ApplicationEvent.Config(value) => json(
+        ApplicationEvent::Config(value) => json(
             "[CONFIG ] ",
             value,
             "configuration conversion failed",
             "configuration encoding failed"
         ),
-        ApplicationEvent.Check(value) => json(
+        ApplicationEvent::Check(value) => json(
             "[CHECK  ] ",
             value,
             "check conversion failed",
@@ -226,7 +232,7 @@ public flow show(event: ApplicationEvent) -> unit ![Console, Error<IOError>] {
 
 public flow events() -> ![ApplicationEvents => Console, Error<IOError>] ![] {
     return handler {
-        ApplicationEvents.show(event) => show(event);
+        ApplicationEvents::show(event) => show(event);
     };
 }
 
@@ -314,17 +320,17 @@ public flow publish(event: TraceEvent) -> unit ![Error<IOError>] ~ ConsoleEventS
     let kind = event.kind;
     let name = event.name;
     let text = event.text;
-    if kind == TraceKind.Error {
+    if kind == TraceKind::Error {
         println("error: " + text);
     }
-    else if role == TraceRole.Model {
-        println(if kind == TraceKind.Text {
+    else if role == TraceRole::Model {
+        println(if kind == TraceKind::Text {
             "model: text " + name
         } else {
             "model: tool " + name
         });
     }
-    else if role == TraceRole.Tool {
+    else if role == TraceRole::Tool {
         println("tool: " + name + ": " + text);
     }
     else {
@@ -417,9 +423,7 @@ impl TerminalWorkOutput ~ WorkOutputSink {
         expanded_ledger_mode(state, wide, high_input);
     }
 
-    flow refused(self, error: string) -> i32 ![Error<IOError>] {
-        return simple_refused(error);
-    }
+    flow refused(self, error: string) -> i32 ![Error<IOError>] = simple_refused(error);
 
     flow completed(self, answer: string, saved: string, state: WorkLedger, wide: bool, high_input: bool) -> i32 ![
         Error<IOError>,

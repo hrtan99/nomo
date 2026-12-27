@@ -7,15 +7,7 @@ import nomo.domain.harness.chat.TurnResult;
 import nomo.domain.sessions.chain.{CapturedShow, ObservationPass, ObservedRow, WorkChain, Snapshot as chain_Snapshot, TurnRequest, WorkOutcome};
 import nomo.domain.sessions.chat.ChatSessionState;
 import nomo.domain.sessions.work.{CheckObservation, CheckAttempt, ExecutedCheck, Facts, FollowupAttempt, WorkAttempt};
-import std.memory.{
-    MemoryEntry,
-    MemoryVersion,
-    MemoryWriteReceipt,
-    MemoryWriteRejection,
-    StorageOperationRef,
-    WriteCondition,
-    WriteOutcome
-};
+import std.memory.{MemoryEntry, MemoryVersion, MemoryWriteReceipt, MemoryWriteRejection, StorageError, StorageOperationRef, WriteCondition, WriteOutcome};
 
 // Storage adapters keep their schema, CAS and redaction rules. The use case
 // owns the shared create/load/reserve/readback and completion ordering.

@@ -8,7 +8,7 @@ public type Column = { alignment: Alignment, preferred: usize };
 
 public type Cell = { first: usize, last: usize };
 
-public flow blank(byte: u8) -> bool { return byte == 32 || byte == 9 || byte == 13; }
+public flow blank(byte: u8) -> bool = byte == 32 || byte == 9 || byte == 13;
 
 public flow trim_cell(input: bytes, first: usize, last: usize) -> Cell ![Error<IndexError>] {
     var a = first;
@@ -76,7 +76,7 @@ public flow columns(input: bytes, header: Array<Cell>, rule: Array<Cell>) -> Arr
             first = first + 1;
         }
         result = result.push(Column {
-            alignment = if left && right { Alignment.Center } else if right { Alignment.Right } else { Alignment.Left },
+            alignment = if left && right { Alignment::Center } else if right { Alignment::Right } else { Alignment::Left },
             preferred = 3,
         });
     }

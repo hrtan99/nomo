@@ -1,5 +1,6 @@
 module nomo.adapters.cli.harness;
 
+import std.memory.StorageError;
 import nomo.domain.harness.delegation.DelegationStatus;
 import nomo.domain.harness.edit.{EditStage};
 import nomo.adapters.cli.console.{
@@ -27,7 +28,7 @@ import nomo.adapters.model.work.{
     work_chain_model_aggregate
 };
 import nomo.adapters.storage.edits.edit_operation_store_available;
-import nomo.application.editing.ports.{Approval as ports_Approval, EditOriginal};
+import nomo.application.editing.ports.EditOriginal;
 import nomo.application.harness.ports.{DiagnosticOutput, HarnessProgress, LegacyEditStages, LegacyStringStages};
 import nomo.application.harness.work.{
     HarnessWorkStage,
@@ -59,7 +60,7 @@ import nomo.domain.harness.work.{WorkLedger, fresh as work_fresh};
 import nomo.domain.sessions.chain.ParentFacts;
 import nomo.domain.sessions.work.{Completed, Failure, Pending, Summary};
 import nomo.domain.text.within;
-import std.effects.Fs;
+import std.effects.{Approval, Fs};
 import std.fs.IOError as fs_IOError;
 import std.io.{IOError, println, read_line};
 import std.text.{char_count, from_i32, split};
@@ -150,7 +151,7 @@ public flow harness_chat_run(args: Array<string>) -> i32 {
                             turns = turns + 1;
                             spent = outcome.ledger.spent;
                             emit(outcome, turns);
-                            if outcome.status != DelegationStatus.Completed {
+                            if outcome.status != DelegationStatus::Completed {
                                 stop("child refused", turns, spent);
                                 return 1;
                             }
@@ -207,10 +208,10 @@ flow harness_edit_entry_help() -> unit {
 public flow harness_edit_entry_run(args: Array<string>) -> i32 ![
     Console,
     Memory,
-    ports_Approval,
-    Fs.stat<EditableRoot>,
-    Fs.read<EditableRoot>,
-    Fs.atomic_replace<EditableRoot>,
+    Approval,
+    Fs::stat<EditableRoot>,
+    Fs::read<EditableRoot>,
+    Fs::atomic_replace<EditableRoot>,
     Error<StorageError>,
     Error<IndexError>,
     Error<IOError>,
@@ -246,7 +247,7 @@ public flow harness_edit_entry_run(args: Array<string>) -> i32 ![
             return harness_edit_entry_refused(state, error);
         }
     };
-    let initial = edit_context(EditStage.Plan, selected, input.request, "", before);
+    let initial = edit_context(EditStage::Plan, selected, input.request, "", before);
     let invalid = context_error(initial);
     if invalid != "" {
         return harness_edit_entry_refused(state, invalid);
@@ -257,7 +258,7 @@ public flow harness_edit_entry_run(args: Array<string>) -> i32 ![
             return harness_edit_entry_refused(state, error);
         }
     };
-    harness_edit_entry_stage(EditStage.Plan, state);
+    harness_edit_entry_stage(EditStage::Plan, state);
     let task = match decode_plan(plan(initial)) {
         Ok(value) => value,
         Err(error) => {
@@ -271,7 +272,7 @@ public flow harness_edit_entry_run(args: Array<string>) -> i32 ![
         }
     };
     display("EVENT main -> child-1 request ", task);
-    let delegated = edit_context(EditStage.Child, selected, input.request, task, before);
+    let delegated = edit_context(EditStage::Child, selected, input.request, task, before);
     let invalid_child = context_error(delegated);
     if invalid_child != "" {
         return harness_edit_entry_refused(state, invalid_child);
@@ -282,7 +283,7 @@ public flow harness_edit_entry_run(args: Array<string>) -> i32 ![
             return harness_edit_entry_refused(state, error);
         }
     };
-    harness_edit_entry_stage(EditStage.Child, state);
+    harness_edit_entry_stage(EditStage::Child, state);
     let request = match decode_edit(propose(delegated)) {
         Ok(value) => value,
         Err(error) => {
@@ -331,7 +332,7 @@ public flow harness_edit_entry_run(args: Array<string>) -> i32 ![
             return harness_edit_entry_refused(state, "edit completed; " + error);
         }
     };
-    harness_edit_entry_stage(EditStage.Aggregate, state);
+    harness_edit_entry_stage(EditStage::Aggregate, state);
     let answer = aggregate(final_context);
     let invalid_answer = text_error(answer, "final answer");
     if invalid_answer != "" {
@@ -397,7 +398,7 @@ public flow harness_entry_run(args: Array<string>) -> i32 {
         "LEDGER maximum=" + from_i32(outcome.ledger.maximum) + " spent=" + from_i32(outcome.ledger.spent)
             + " reserved=" + from_i32(outcome.ledger.reserved)
     );
-    if outcome.status != DelegationStatus.Completed {
+    if outcome.status != DelegationStatus::Completed {
         return 1;
     }
     return 0;
@@ -432,9 +433,7 @@ public flow harness_model_entry_run(args: Array<string>) -> i32 {
     return run_text(request.once().unwrap());
 }
 
-public flow harness_model_tools_chat_run(args: Array<string>) -> i32 {
-    return run_mode(args, false);
-}
+public flow harness_model_tools_chat_run(args: Array<string>) -> i32 = run_mode(args, false);
 
 flow harness_model_tools_entry_help() -> unit {
     println("Nomo model/tool harness: new --once TEXT --allow FILE[,FILE] (either flag order).");
@@ -586,9 +585,9 @@ public flow prepare_with<effect E>(
     E
 ] {
     return work_prepare_with(application(input), original_error, chain_read, inspect_plan, inspect_all) with {
-        HarnessWorkStage.write(name, state) => stage_log(name, state);
-        HarnessProgress.write(line) => println(line);
-        DiagnosticOutput.write(line) => println(line);
+        HarnessWorkStage::write(name, state) => stage_log(name, state);
+        HarnessProgress::write(line) => println(line);
+        DiagnosticOutput::write(line) => println(line);
     };
 }
 
@@ -600,18 +599,18 @@ public flow prepare_unicode<effect E>(
     Console,
     LegacyStringStages,
     LegacyEditStages,
-    Fs.stat<EditableRoot>,
-    Fs.read<EditableRoot>,
+    Fs::stat<EditableRoot>,
+    Fs::read<EditableRoot>,
     Error<fs_IOError>,
     Error<IOError>,
     Error<IndexError>,
     E
 ] {
     return work_prepare_unicode(application(input), original_error) with {
-        HarnessWorkStage.write(name, state) => stage_log(name, state);
-        EditOriginal.read(path) => read_original(path);
-        HarnessProgress.write(line) => println(line);
-        DiagnosticOutput.write(line) => println(line);
+        HarnessWorkStage::write(name, state) => stage_log(name, state);
+        EditOriginal::read(path) => read_original(path);
+        HarnessProgress::write(line) => println(line);
+        DiagnosticOutput::write(line) => println(line);
     };
 }
 
@@ -624,18 +623,18 @@ public flow prepare_expanded_unicode<effect E>(
     Console,
     LegacyStringStages,
     LegacyEditStages,
-    Fs.stat<EditableRoot>,
-    Fs.read<EditableRoot>,
+    Fs::stat<EditableRoot>,
+    Fs::read<EditableRoot>,
     Error<fs_IOError>,
     Error<IOError>,
     Error<IndexError>,
     E
 ] {
     return work_prepare_expanded_unicode(application(input), original_error, wide, false) with {
-        HarnessWorkStage.write(name, state) => stage_log(name, state);
-        EditOriginal.read(path) => read_original_wide(path);
-        HarnessProgress.write(line) => println(line);
-        DiagnosticOutput.write(line) => println(line);
+        HarnessWorkStage::write(name, state) => stage_log(name, state);
+        EditOriginal::read(path) => read_original_wide(path);
+        HarnessProgress::write(line) => println(line);
+        DiagnosticOutput::write(line) => println(line);
     };
 }
 
@@ -655,15 +654,15 @@ public flow prepare<effect E>(
     Console,
     LegacyStringStages,
     LegacyEditStages,
-    Fs.stat<EditableRoot>,
-    Fs.read<EditableRoot>,
+    Fs::stat<EditableRoot>,
+    Fs::read<EditableRoot>,
     Error<fs_IOError>,
     Error<IOError>,
     Error<IndexError>,
     E
 ] {
     return prepare_with<![E]>(input, original_error, stage_log, chain_read, inspect_plan, inspect_all) with {
-        EditOriginal.read(path) => read_original(path);
+        EditOriginal::read(path) => read_original(path);
     };
 }
 
@@ -674,11 +673,11 @@ public flow prepare_work(input: Work) -> Result<Pending, Failure> {
         state: WorkLedger
     ) => harness_work_entry_stage(name, state);
     return prepare<![Error<IOError>]>(input, original, log, false, false, false) with {
-        LegacyStringStages.main(value) => read_main(value);
-        LegacyStringStages.child(task, files, selected) => ascii_read_work_child_turn(task, files, selected);
-        LegacyEditStages.plan(value) => edit_plan(value);
-        LegacyEditStages.child(value) => edit_child(value);
-        LegacyEditStages.aggregate(value) => harness_work_model_aggregate(value);
+        LegacyStringStages::main(value) => read_main(value);
+        LegacyStringStages::child(task, files, selected) => ascii_read_work_child_turn(task, files, selected);
+        LegacyEditStages::plan(value) => edit_plan(value);
+        LegacyEditStages::child(value) => edit_child(value);
+        LegacyEditStages::aggregate(value) => harness_work_model_aggregate(value);
     };
 }
 
@@ -703,16 +702,16 @@ flow prepare_chain_mode(
         state: WorkLedger
     ) => chain_stage(name, state, user_context);
     return prepare<![Error<IOError>]>(input, original, log, true, inspect_plan, inspect_all) with {
-        LegacyStringStages.main(value) => read_main(value);
-        LegacyStringStages.child(task, files, selected) => chain_child_turn(
+        LegacyStringStages::main(value) => read_main(value);
+        LegacyStringStages::child(task, files, selected) => chain_child_turn(
             task,
             files,
             selected,
             inspect_all
         );
-        LegacyEditStages.plan(value) => work_plan(value, parent);
-        LegacyEditStages.child(value) => child(value, parent);
-        LegacyEditStages.aggregate(value) => work_chain_model_aggregate(value, parent);
+        LegacyEditStages::plan(value) => work_plan(value, parent);
+        LegacyEditStages::child(value) => child(value, parent);
+        LegacyEditStages::aggregate(value) => work_chain_model_aggregate(value, parent);
     };
 }
 
@@ -752,9 +751,9 @@ public flow finish_summary<effect E>(
     inspect_all: bool
 ) -> Result<Summary, Failure> ![Console, LegacyEditStages, Error<IOError>, Error<IndexError>, E] {
     return work_finish_summary(completed, work, inspect_all) with {
-        HarnessWorkStage.write(name, state) => stage_log(name, state);
-        HarnessProgress.write(line) => println(line);
-        DiagnosticOutput.write(line) => println(line);
+        HarnessWorkStage::write(name, state) => stage_log(name, state);
+        HarnessProgress::write(line) => println(line);
+        DiagnosticOutput::write(line) => println(line);
     };
 }
 
@@ -763,9 +762,9 @@ public flow finish_history_summary<effect E>(
     stage_log: (string, WorkLedger) -> unit ![E]
 ) -> Result<Summary, Failure> ![Console, LegacyEditStages, Error<IOError>, Error<IndexError>, E] {
     return work_finish_history_summary(completed) with {
-        HarnessWorkStage.write(name, state) => stage_log(name, state);
-        HarnessProgress.write(line) => println(line);
-        DiagnosticOutput.write(line) => println(line);
+        HarnessWorkStage::write(name, state) => stage_log(name, state);
+        HarnessProgress::write(line) => println(line);
+        DiagnosticOutput::write(line) => println(line);
     };
 }
 
@@ -775,9 +774,9 @@ public flow summarize(completed: Completed) -> Result<Summary, Failure> {
         state: WorkLedger
     ) => harness_work_entry_stage(name, state);
     return finish_summary<![Error<IOError>]>(completed, log, false, false) with {
-        LegacyEditStages.plan(value) => edit_plan(value);
-        LegacyEditStages.child(value) => edit_child(value);
-        LegacyEditStages.aggregate(value) => harness_work_model_aggregate(value);
+        LegacyEditStages::plan(value) => edit_plan(value);
+        LegacyEditStages::child(value) => edit_child(value);
+        LegacyEditStages::aggregate(value) => harness_work_model_aggregate(value);
     };
 }
 
@@ -792,9 +791,9 @@ flow summarize_chain_mode(
         state: WorkLedger
     ) => chain_stage(name, state, user_context);
     return finish_summary<![Error<IOError>]>(completed, log, true, inspect_all) with {
-        LegacyEditStages.plan(value) => work_plan(value, parent);
-        LegacyEditStages.child(value) => child(value, parent);
-        LegacyEditStages.aggregate(value) => work_chain_model_aggregate(value, parent);
+        LegacyEditStages::plan(value) => work_plan(value, parent);
+        LegacyEditStages::child(value) => child(value, parent);
+        LegacyEditStages::aggregate(value) => work_chain_model_aggregate(value, parent);
     };
 }
 
@@ -815,11 +814,11 @@ public flow summarize_user_context(completed: Completed, parent: Array<ParentFac
 public flow harness_work_entry_run(args: Array<string>) -> i32 ![
     Console,
     Memory,
-    ports_Approval,
-    Fs.read<ReadOnlyRoot>,
-    Fs.stat<EditableRoot>,
-    Fs.read<EditableRoot>,
-    Fs.atomic_replace<EditableRoot>,
+    Approval,
+    Fs::read<ReadOnlyRoot>,
+    Fs::stat<EditableRoot>,
+    Fs::read<EditableRoot>,
+    Fs::atomic_replace<EditableRoot>,
     Error<StorageError>,
     Error<IndexError>,
     Error<IOError>,
@@ -871,9 +870,7 @@ public flow harness_work_entry_run(args: Array<string>) -> i32 ![
     return 0;
 }
 
-public flow read_model_tools_chat_run(args: Array<string>) -> i32 {
-    return run_mode(args, true);
-}
+public flow read_model_tools_chat_run(args: Array<string>) -> i32 = run_mode(args, true);
 
 flow read_model_tools_entry_help() -> unit {
     println("Nomo model/tool harness: new --once TEXT --allow FILE[,FILE...] (either flag order).");
