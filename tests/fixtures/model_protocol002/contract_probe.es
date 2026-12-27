@@ -47,8 +47,8 @@ import nomo.domain.harness.loop.ReadLedger;
 import nomo.adapters.cli.chains.render;
 
 type Check = { label: string, passed: bool };
-flow slash() -> string { return std.text.from_char('\\'); }
-flow checks() -> Array<Check> { return __CHECKS__; }
+flow slash() -> string = std.text.from_char('\\');
+flow checks() -> Array<Check> = __CHECKS__;
 flow issue(phase: string, raw: string) -> string {
     if phase == "read-plan" { return match decode_read_plan(raw) { Ok(_) => "", Err(error) => error }; }
     if phase == "read-child-action" || phase == "read-child-final" {
@@ -69,8 +69,8 @@ flow legacy_error(kind: string, raw: string, expected: string) -> bool {
 flow legacy_final(raw: string, expected: string) -> bool {
     return match decode_reply(raw, ["a.txt"], true) { Ok(value) => value.operation == "final" && value.text == expected, Err(_) => false };
 }
-flow refused(phase: string, raw: string) -> bool { return issue(phase, raw) != ""; }
-flow diagnosed(phase: string, raw: string, expected: string) -> bool { return issue(phase, raw) == expected; }
+flow refused(phase: string, raw: string) -> bool = issue(phase, raw) != "";
+flow diagnosed(phase: string, raw: string, expected: string) -> bool = issue(phase, raw) == expected;
 flow plan(phase: string, raw: string, expected: string) -> bool {
     let decoded = if phase == "read-plan" { decode_read_plan(raw) } else { decode_work_plan(raw) };
     return match decoded { Ok(value) => value == expected, Err(_) => false };
@@ -113,11 +113,11 @@ flow typed_context_roundtrip(before: string) -> bool {
         ledger = ReadLedger { steps = 7, calls = 4, tokens = 8192, tools = 1, scan = 4096 } };
     let value = WorkContext { edit = edit, evidence = evidence };
     if work_context_error(value) != "" { return false; }
-    let message = Message.new(value); let converted: Option<Message<JsonValue>> = message.cast<JsonValue>();
+    let message = Message::new(value); let converted: Option<Message<JsonValue>> = message.cast<JsonValue>();
     let json = match converted { Some(item) => item.body, None() => { return false; } };
     let encoded = match stringify(json) { Ok(item) => item, Err(_) => { return false; } };
     let parsed = match parse(encoded) { Ok(item) => item, Err(_) => { return false; } };
-    let restored_message = Message.new(parsed); let restored: Option<Message<WorkContext>> = restored_message.cast<WorkContext>();
+    let restored_message = Message::new(parsed); let restored: Option<Message<WorkContext>> = restored_message.cast<WorkContext>();
     return match restored { Some(item) => item.body == value && item.body.edit.before == before && item.body.edit.before_bytes == byte_count(utf8_encode(before)), None() => false };
 }
 

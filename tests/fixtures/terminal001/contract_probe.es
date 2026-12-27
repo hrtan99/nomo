@@ -25,8 +25,8 @@ import nomo.adapters.cli.terminal.state_line;
 import nomo.adapters.cli.terminal.request_line;
 
 type Check = { label: string, passed: bool };
-flow slash() -> string { return std.text.from_char('\\'); }
-flow checks() -> Array<Check> { return __CHECKS__; }
+flow slash() -> string = std.text.from_char('\\');
+flow checks() -> Array<Check> = __CHECKS__;
 flow parsed(args: Array<string>, expected: Config) -> bool {
     return match parse(args) { Ok(value) => value == expected, Err(_) => false };
 }
@@ -51,11 +51,11 @@ flow command(raw: string, expected: string, text: string) -> bool {
     return match line(raw) {
         Err(_) => expected == "invalid",
         Ok(value) => match value {
-            LineCommand.Request(actual) => expected == "request" && actual == text,
-            LineCommand.Help => expected == "help" && text == "",
-            LineCommand.Show => expected == "show" && text == "",
-            LineCommand.Exit => expected == "exit" && text == "",
-            LineCommand.Eof => expected == "eof" && text == "",
+            LineCommand::Request(actual) => expected == "request" && actual == text,
+            LineCommand::Help => expected == "help" && text == "",
+            LineCommand::Show => expected == "show" && text == "",
+            LineCommand::Exit => expected == "exit" && text == "",
+            LineCommand::Eof => expected == "eof" && text == "",
         },
     };
 }
@@ -63,11 +63,11 @@ flow non_work(raw: string) -> bool {
     return match line(raw) {
         Err(_) => false,
         Ok(value) => match value {
-            LineCommand.Request(_) => false,
-            LineCommand.Help => true,
-            LineCommand.Show => true,
-            LineCommand.Exit => true,
-            LineCommand.Eof => true,
+            LineCommand::Request(_) => false,
+            LineCommand::Help => true,
+            LineCommand::Show => true,
+            LineCommand::Exit => true,
+            LineCommand::Eof => true,
         },
     };
 }
@@ -101,14 +101,14 @@ flow sequence() -> bool {
         match after_turn(stopped, true, false) { Ok(_) => false, Err(_) => true };
 }
 flow stopped_refused(last: i32) -> bool {
-    let value = State.Stopped(last);
+    let value = State::Stopped(last);
     return work_error(value) != "" && match after_turn(value, true, false) { Ok(_) => false, Err(_) => true };
 }
 flow rendered(state: State, root: string, child: string, workspace: string, path: string, cap: string, once: bool, expected: string) -> bool {
     return match state_line(state, root, child, workspace, path, cap, once) { Ok(value) => value == expected && printable(value) && len(value) <= 4096, Err(_) => false };
 }
 flow render_refused(last: i32) -> bool {
-    return match state_line(State.Stopped(last), "root-op", "child-op", "owned", "target.txt", "", false) { Ok(_) => false, Err(_) => true };
+    return match state_line(State::Stopped(last), "root-op", "child-op", "owned", "target.txt", "", false) { Ok(_) => false, Err(_) => true };
 }
 flow rendered_request(raw: string, expected: string) -> bool {
     return match request_line(raw) { Ok(value) => value == expected && printable(value), Err(_) => false };

@@ -44,7 +44,7 @@ flow changed(child: Session, characters: usize, stopped: bool) -> Session {
         spent = child.history.spent, stopped = stopped }, calls = child.calls, tokens = child.tokens,
         tools = child.tools, scan = child.scan };
 }
-flow checks() -> Array<Check> { return __CHECKS__; }
+flow checks() -> Array<Check> = __CHECKS__;
 
 flow evaluate(item: Check) -> bool {
     if item.mode == "defaults" {

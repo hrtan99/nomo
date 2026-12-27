@@ -16,13 +16,13 @@ import nomo.domain.editing.propose;
 import nomo.domain.editing.validate;
 
 type Check = { label: string, mode: string, request: Request, expected: Proposal, error: string };
-flow slash() -> string { return std.text.from_char('\\'); }
-flow checks() -> Array<Check> { return __CHECKS__; }
+flow slash() -> string = std.text.from_char('\\');
+flow checks() -> Array<Check> = __CHECKS__;
 // Decode an independent JSON U+0000 escape, rather than trusting both supplied
 // request and expected source literals to share the same NUL representation.
 flow encoded_nul(value: string) -> bool {
     let json = match parse("\"" + slash() + "u0000\"") { Ok(item) => item, Err(_) => { return false; } };
-    let message = Message.new(json);
+    let message = Message::new(json);
     let converted: Option<Message<string>> = message.cast<string>();
     let decoded = match converted { Some(item) => item.body, None() => { return false; } };
     let roundtrip = match utf8_decode(utf8_encode(decoded), Strict) { Ok(item) => item, Err(_) => { return false; } };

@@ -9,7 +9,7 @@ public flow main(args: Array<string>) -> i32 ![
 ] {
     let history = NativeHistory { control = None(), reply = None() };
     let session = history.create("/project", "Preparation fixture");
-    let padding = std.text.join(Array.repeat(126, "abcdefghijklmnop"), "");
+    let padding = std.text.join(Array::repeat(126, "abcdefghijklmnop"), "");
     var i: i64 = 0;
     while i < 331 {
         let id = std.text.from_i64(i);

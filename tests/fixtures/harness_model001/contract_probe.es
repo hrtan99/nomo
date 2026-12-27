@@ -30,7 +30,7 @@ flow ledger_matches(value: Result<Ledger, string>, item: Check) -> bool {
 flow observe(args: Array<string>) -> i32 {
     let raw = read_all();
     let parsed = match parse(raw) { Ok(value) => value, Err(_) => abort("fixture JSON") };
-    let message = Message.new(parsed);
+    let message = Message::new(parsed);
     let conversion: Option<Message<Array<Check>>> = message.cast<Array<Check>>();
     let checks = match conversion { Some(value) => value.body, None() => abort("fixture typed inputs") };
     let zero = Ledger { steps = 0, calls = 0, tokens = 0 };

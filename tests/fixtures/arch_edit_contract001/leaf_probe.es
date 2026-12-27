@@ -8,7 +8,7 @@ import nomo.domain.editing.Request;
 import nomo.domain.editing.Proposal;
 
 type Check = { label: string, passed: bool };
-flow slash() -> string { return std.text.from_char('\\'); }
+flow slash() -> string = std.text.from_char('\\');
 flow prepared(name: string, before: string, target: string, replacement: string, after: string) -> bool {
     let expected = Prepared { request = Request { path = name, original = before, target = target, replacement = replacement },
         proposal = Proposal { path = name, before = before, after = after } };
@@ -17,7 +17,7 @@ flow prepared(name: string, before: string, target: string, replacement: string,
 flow refused(name: string, before: string, target: string, replacement: string, error: string) -> bool {
     return match prepare_original(name, before, target, replacement) { Ok(_) => false, Err(value) => value == error };
 }
-flow checks() -> Array<Check> { return __CHECKS__; }
+flow checks() -> Array<Check> = __CHECKS__;
 public flow pure_probe() -> bool {
     for item in checks() limit Iterations(16) { if !item.passed { return false; } }
     return true;

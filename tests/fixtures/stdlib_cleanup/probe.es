@@ -80,7 +80,7 @@ public flow run(args: Array<string>) -> i32 ![
         allowed = ["a.txt"],
         final_only = false
     };
-    let result = match select(context, [EventPolicy.Task], 1048576) {
+    let result = match select(context, [EventPolicy::Task], 1048576) {
         Ok(value) => value,
         Err(_) => abort("selection"),
     };
@@ -116,7 +116,7 @@ public flow unicode(args: Array<string>) -> i32 ![
     let expected: Array<string> = __SCALAR_JSON__;
     var exact = true;
     for (index, code) in scalars.iter().enumerate() {
-        let character = char.from_u32(code).unwrap();
+        let character = char::from_u32(code).unwrap();
         let value = match json([from_char(character)]) {
             Ok(item) => item,
             Err(error) => abort(error)
@@ -163,7 +163,7 @@ public flow search(args: Array<string>) -> i32 ![
     Error<IOError>,
     Error<IndexError>,
     Error<BudgetExceeded>,
-    Fs.read<ReadOnlyRoot>,
+    Fs::read<ReadOnlyRoot>,
     Error<FileError>
 ] {
     let search = search_files(["a.txt", "鹈鹕.txt"], "needle");
@@ -269,7 +269,7 @@ public flow references(args: Array<string>) -> i32 ![
     };
     let selected = match select(
         optional_events,
-        [EventPolicy.Task, EventPolicy.Optional, EventPolicy.Optional],
+        [EventPolicy::Task, EventPolicy::Optional, EventPolicy::Optional],
         512
     ) {
         Ok(value) => value,

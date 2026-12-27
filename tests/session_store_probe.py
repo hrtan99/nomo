@@ -99,7 +99,7 @@ public flow main(args: Array<string>) -> i32 ![Console, Memory, Error<StorageErr
     let id = args[1];
     let save_id = args[2];
     if args[0] == "setup" {
-        let history = Conversation.load(SessionConfig.continue_or_new(session_key(id, save_id)));
+        let history = Conversation::load(SessionConfig::continue_or_new(session_key(id, save_id)));
         if count(history.messages) != 0 { abort("setup history is not empty"); }
         println("SETUP_EMPTY");
         return 0;
@@ -108,9 +108,9 @@ public flow main(args: Array<string>) -> i32 ![Console, Memory, Error<StorageErr
     let requested = Request { session_id = id, mode = saved.mode, binding = saved.binding, caps = saved.current_caps };
     if args[0] == "seed-raw" || args[0] == "seed-two" {
         let payload = match parse(args[4]) { Ok(value) => value, Err(_) => { abort("bad seeded JSON"); } };
-        let first = Message.with_session(Message.new(payload), SessionConfig.continue_or_new(session_key(id, save_id)));
+        let first = Message::with_session(Message::new(payload), SessionConfig::continue_or_new(session_key(id, save_id)));
         if args[0] == "seed-two" {
-            let second = Message.with_session(Message.new(payload), SessionConfig.continue_or_new(session_key(id, save_id)));
+            let second = Message::with_session(Message::new(payload), SessionConfig::continue_or_new(session_key(id, save_id)));
         }
         println("SEEDED_RAW");
         return 0;
@@ -131,7 +131,7 @@ public flow main(args: Array<string>) -> i32 ![Console, Memory, Error<StorageErr
     match result {
         Err(error) => { println("REFUSED " + error); return 1; }
         Ok(value) => {
-            let message = Message.new(value);
+            let message = Message::new(value);
             let conversion: Option<Message<JsonValue>> = message.cast<JsonValue>();
             let converted = match conversion { Some(item) => item.body, None => { abort("fixture output cast"); } };
             let json = match stringify(converted) { Ok(item) => item, Err(_) => { abort("fixture output JSON"); } };

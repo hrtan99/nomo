@@ -33,15 +33,15 @@ import nomo.domain.harness.edit.context as leaf_context;
 import nomo.domain.harness.edit.completed_context as leaf_completed_context;
 
 type Check = { label: string, passed: bool };
-flow slash() -> string { return std.text.from_char('\\'); }
+flow slash() -> string = std.text.from_char('\\');
 flow encoded(fields: Array<string>) -> string {
-    let message = Message.new(fields); let conversion: Option<Message<JsonValue>> = message.cast<JsonValue>();
+    let message = Message::new(fields); let conversion: Option<Message<JsonValue>> = message.cast<JsonValue>();
     let data = match conversion { Some(value) => value.body, None() => { return ""; } };
     return match stringify(data) { Ok(value) => value, Err(_) => "" };
 }
 flow same_fields(body: string, fields: Array<string>) -> bool {
     let parsed = match parse(body) { Ok(value) => value, Err(_) => { return false; } };
-    let message = Message.new(parsed); let conversion: Option<Message<Array<string>>> = message.cast<Array<string>>();
+    let message = Message::new(parsed); let conversion: Option<Message<Array<string>>> = message.cast<Array<string>>();
     return match conversion { Some(value) => value.body == fields, None() => false };
 }
 flow captured(value: Captured, binding: Binding, evidence: Evidence, task: string, before: string, after: string,
@@ -83,7 +83,7 @@ flow projected(selector: Selector, binding: Binding, before: string, after: stri
         completed_context("request", "task", before, confirmed) == completed &&
         leaf_completed_context("request", "task", before, confirmed) == completed;
 }
-flow checks() -> Array<Check> { return __CHECKS__; }
+flow checks() -> Array<Check> = __CHECKS__;
 public flow pure_probe() -> bool {
     for item in checks() limit Iterations(16) { if !item.passed { return false; } }
     return true;

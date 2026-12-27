@@ -51,16 +51,16 @@ impl InterruptedPublication ~ ResultPublication {
     flow acknowledge(self, id: string, call: i64, note: string) -> i64 ![Memory, Error<StorageError>, Error<MemoryConflict>, Error<BudgetExceeded>] { return (NativeHistory { control = None(), reply = None() }).acknowledge(id, call, note); }
 }
 
-flow main(args: Array<string>) -> i32 ![Memory, Console, Command.run<DefaultCommandSandbox>, Error<StorageError>, Error<MemoryConflict>, Error<IOError>, Error<IndexError>, Error<BudgetExceeded>] {
+flow main(args: Array<string>) -> i32 ![Memory, Console, Command::run<DefaultCommandSandbox>, Error<StorageError>, Error<MemoryConflict>, Error<IOError>, Error<IndexError>, Error<BudgetExceeded>] {
     let archive = NativeHistory { control = None(), reply = None() };
     let repository = NativeAttempts { host = "", control = None() };
     if args[0] == "command-port" {
         let saved = archive.create("command-port", "Synthetic command port; no shell execution");
         let request = CommandRequest { program = "synthetic-no-shell", arguments = ["literal a", "café"], stdin = Some("stdin café\n") };
         let observed = command_run(RecordedCommand {}, QuietPreview {}, repository, archive, archive, archive,
-            saved.id, CommandMode.Mutating, request);
+            saved.id, CommandMode::Mutating, request);
         let json = match parse(observed.output.stdout) { Ok(value) => value, Err(_) => abort("recorded command is not JSON"), };
-        let value: Option<Message<CommandRequest>> = Message.new(json).cast<CommandRequest>();
+        let value: Option<Message<CommandRequest>> = Message::new(json).cast<CommandRequest>();
         let recorded = match value { Some(value) => value.body, None() => abort("recorded command shape changed"), };
         if recorded.program != "synthetic-no-shell" || recorded.arguments.len() != 2 || recorded.arguments[0] != "literal a" || recorded.arguments[1] != "café" {
             abort("command port changed program or argv");
@@ -73,10 +73,10 @@ flow main(args: Array<string>) -> i32 ![Memory, Console, Command.run<DefaultComm
             CommandRequest { program = "synthetic-step", arguments = [], stdin = None() }, parent);
         if archive.load(saved.id).pending != pending || repository.list(saved.id, false).len() != 1 { abort("subordinate step replaced its parent"); }
         command_run(RecordedCommand {}, QuietPreview {}, repository, archive, archive, archive, saved.id,
-            CommandMode.Observation("fixture_readonly"), CommandRequest { program = "synthetic-observation", arguments = [], stdin = None() });
+            CommandMode::Observation("fixture_readonly"), CommandRequest { program = "synthetic-observation", arguments = [], stdin = None() });
         if archive.load(saved.id).pending != pending || repository.list(saved.id, false).len() != 2 { abort("observation replaced its parent"); }
         handle { tool_finished("fixture_journal", parent, Result { status = "synthetic complete" }); }
-            with { SessionContext.current() => saved.id; };
+            with { SessionContext::current() => saved.id; };
         println("COMMAND PORT recorded exact argv/stdin; parent retained; no shell execution");
         return 0;
     }
@@ -132,7 +132,7 @@ flow main(args: Array<string>) -> i32 ![Memory, Console, Command.run<DefaultComm
     let before = archive.load(id);
     let pending = match pending_request(id) { Some(value) => value, None() => abort("pending receipt missing"), };
     handle { tool_finished(pending.name, pending.call, Result { status = "complete" }); }
-        with { SessionContext.current() => id; };
+        with { SessionContext::current() => id; };
     let after = archive.load(id);
     if after.pending != "" || after.next_event != before.next_event || after.next_event != 2 { abort("receipt was duplicated or not settled"); }
     let rows = archive.messages(id, 0);

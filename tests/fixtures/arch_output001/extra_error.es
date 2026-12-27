@@ -4,7 +4,7 @@ import nomo.domain.conversation.Event;
 import nomo.application.harness.ports.ConsoleEventSink;
 
 flow bad(event: Event) -> unit ![Error<string>] ~ ConsoleEventSink {
-    perform Error<string>.raise("intentional outside-bound error");
+    perform Error<string>::raise("intentional outside-bound error");
 }
 public flow main(args: Array<string>) -> i32 {
     let event = Event { role = "user", kind = "input", name = "", text = "exact" };

@@ -39,7 +39,7 @@ flow observed(history: NativeHistory, session: string, name: string, text: strin
 
 type FixtureSource = {};
 impl FixtureSource ~ ConfigurationFile {
-    flow read(self) -> Option<string> { return Some("keep_messages = 2\n"); }
+    flow read(self) -> Option<string> = Some("keep_messages = 2\n");
 }
 
 type FixtureConversion = { history: NativeHistory };
@@ -76,7 +76,7 @@ flow configured(history: NativeHistory, session: string) -> Settings {
     return loader.load(session);
 }
 
-public flow main(args: Array<string>) -> i32 ![CommandOperations, Memory, Console, Command.run<DefaultCommandSandbox>, Fs.read<ProjectRoot>, Fs.list<ProjectRoot>, Error<FileError>, Error<ReadLimitError>, Error<StorageError>, Error<MemoryConflict>, Error<IOError>, Error<IndexError>, Error<BudgetExceeded>] {
+public flow main(args: Array<string>) -> i32 ![CommandOperations, Memory, Console, Command::run<DefaultCommandSandbox>, Fs::read<ProjectRoot>, Fs::list<ProjectRoot>, Error<FileError>, Error<ReadLimitError>, Error<StorageError>, Error<MemoryConflict>, Error<IOError>, Error<IndexError>, Error<BudgetExceeded>] {
     let history = NativeHistory { control = None(), reply = None() };
     let session = history.create("configuration-workspace", "Configuration contract");
     let first = configured(history, session.id);
@@ -86,15 +86,15 @@ public flow main(args: Array<string>) -> i32 ![CommandOperations, Memory, Consol
     }
     if history.load(session.id).next_event != 2 { abort("cache hit repeated conversion or lost saved observations"); }
     let guidance = load_guidance("src/future/new.py") with {
-        InstructionFiles.normalize(path) => {
+        InstructionFiles::normalize(path) => {
             if path != "src/future/new.py" { abort("instruction input changed"); }
             resume path;
         }
-        InstructionFiles.entries(scope) => {
+        InstructionFiles::entries(scope) => {
             println("PORT scope " + scope);
             if scope == "." { ["AGENTS.md", "src"] } else { ["src/AGENTS.md"] }
         }
-        InstructionFiles.text(path) => {
+        InstructionFiles::text(path) => {
             println("PORT guidance " + path);
             if path == "AGENTS.md" { "Root guidance" } else { "Scoped guidance" }
         }
@@ -107,7 +107,7 @@ public flow main(args: Array<string>) -> i32 ![CommandOperations, Memory, Consol
     return 0;
 }
 
-public flow physical_guidance(args: Array<string>) -> i32 ![Console, Fs.read<ProjectRoot>, Fs.list<ProjectRoot>, Error<FileError>, Error<ReadLimitError>, Error<IOError>] {
+public flow physical_guidance(args: Array<string>) -> i32 ![Console, Fs::read<ProjectRoot>, Fs::list<ProjectRoot>, Error<FileError>, Error<ReadLimitError>, Error<IOError>] {
     let guidance = (ProjectInstructionFiles {}).read("src/future/new.py");
     if guidance != [ProjectInstruction { scope = ".", path = "AGENTS.md", text = "Root guidance" },
                     ProjectInstruction { scope = "src", path = "src/AGENTS.md", text = "Scoped guidance" }] {

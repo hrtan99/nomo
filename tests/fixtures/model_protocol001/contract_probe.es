@@ -11,8 +11,8 @@ import nomo.domain.harness.read.decode_read_plan;
 import nomo.domain.harness.loop.returned_text;
 
 type Check = { label: string, passed: bool };
-flow slash() -> string { return std.text.from_char('\\'); }
-flow checks() -> Array<Check> { return __CHECKS__; }
+flow slash() -> string = std.text.from_char('\\');
+flow checks() -> Array<Check> = __CHECKS__;
 flow accepted(raw: string, expected: string) -> bool {
     return match decode_read_plan(raw) { Ok(actual) => actual == expected, Err(_) => false };
 }

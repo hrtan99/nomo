@@ -37,11 +37,11 @@ flow returned(status: i32) -> i32 {
     return 0;
 }
 
-public flow interactive(args: Array<string>) -> i32 ![Console, Memory, Approval, Fs.read<ReadOnlyRoot>, Fs.stat<EditableRoot>, Fs.read<EditableRoot>, Fs.atomic_replace<EditableRoot>, Error<StorageError>, Error<IndexError>, Error<ConsoleError>, Error<FileError>] {
+public flow interactive(args: Array<string>) -> i32 ![Console, Memory, Approval, Fs::read<ReadOnlyRoot>, Fs::stat<EditableRoot>, Fs::read<EditableRoot>, Fs::atomic_replace<EditableRoot>, Error<StorageError>, Error<IndexError>, Error<ConsoleError>, Error<FileError>] {
     return returned(terminal(args));
 }
 
-public flow once(args: Array<string>) -> i32 ![Console, Memory, Approval, Fs.read<ReadOnlyRoot>, Fs.stat<EditableRoot>, Fs.read<EditableRoot>, Fs.atomic_replace<EditableRoot>, Error<StorageError>, Error<IndexError>, Error<ConsoleError>, Error<FileError>] {
+public flow once(args: Array<string>) -> i32 ![Console, Memory, Approval, Fs::read<ReadOnlyRoot>, Fs::stat<EditableRoot>, Fs::read<EditableRoot>, Fs::atomic_replace<EditableRoot>, Error<StorageError>, Error<IndexError>, Error<ConsoleError>, Error<FileError>] {
     return returned(terminal_once(args));
 }
 
@@ -51,18 +51,18 @@ flow encoded(fields: Array<string>) -> string {
 }
 flow stopped_value() -> WorkOutcome {
     let state = WorkLedger { read = ReadLedger { steps = 2, calls = 1, tokens = 2048, tools = 0, scan = 0 }, edit = edit_fresh() };
-    return WorkOutcome.Stopped(WorkStop { state = state, error = "v2 work-chain commit unknown; admission retained, no retry" });
+    return WorkOutcome::Stopped(WorkStop { state = state, error = "v2 work-chain commit unknown; admission retained, no retry" });
 }
 flow fake_work(mode: string, request: TurnRequest) -> WorkOutcome {
     let value = work(request);
-    let next = match request { TurnRequest.New(_) => false, TurnRequest.Continue(_) => true };
-    let parent = match request { TurnRequest.New(_) => "", TurnRequest.Continue(item) => item.parent };
+    let next = match request { TurnRequest::New(_) => false, TurnRequest::Continue(_) => true };
+    let parent = match request { TurnRequest::New(_) => "", TurnRequest::Continue(item) => item.parent };
     let id = if next { "child-op" } else { "root-op" };
     let selected = Selector { id = id, workspace = "owned", path = "target.txt" };
     let expected = WorkRequest { selected = selected, request = if next { "second" } else { "first" }, allowed = ["context.txt", "other.txt"], cap = turn_caps() };
     if value != expected || parent != (if next { "root-op" } else { "" }) { abort("D4 full typed work binding changed"); }
     println("WORK_PORT " + encoded([if next { "continue" } else { "new" }, id, parent, value.request]));
-    let result = if mode == "stop" || mode == "unknown" || (mode == "stop-second" && next) { stopped_value() } else { WorkOutcome.Completed };
+    let result = if mode == "stop" || mode == "unknown" || (mode == "stop-second" && next) { stopped_value() } else { WorkOutcome::Completed };
     let status = present_outcome(result);
     return result;
 }
@@ -85,13 +85,13 @@ public flow typed(args: Array<string>) -> i32 ![Console, Error<IndexError>, Erro
     let mode = args[0]; var selected: Array<string> = []; var index: usize = 1;
     while index < args.len() limit Iterations(20) { selected = selected.push(args[index]); index = index + 1; }
     let result = handle if mode == "once" || mode == "once-stop" || mode == "once-missing" { run_once_with_operations(selected) } else { run_with_operations(selected) } with {
-        TerminalWork.execute(request) => fake_work(if mode == "once-stop" { "stop" } else { mode }, request);
-        TerminalRead.show(selector) => fake_show(mode, selector);
-        TerminalRead.latest(workspace, path) => fake_latest(mode, workspace, path);
+        TerminalWork::execute(request) => fake_work(if mode == "once-stop" { "stop" } else { mode }, request);
+        TerminalRead::show(selector) => fake_show(mode, selector);
+        TerminalRead::latest(workspace, path) => fake_latest(mode, workspace, path);
     };
     return returned(result);
 }
 
 // Static probes only: these expose the same production-independent core.
-public flow unbound_interactive(args: Array<string>) -> i32 ![Console, TerminalWork.execute, TerminalRead.show, TerminalRead.latest, Error<IndexError>, Error<ConsoleError>] { return run_with_operations(args); }
-public flow unbound_once(args: Array<string>) -> i32 ![Console, TerminalWork.execute, TerminalRead.show, TerminalRead.latest, Error<IndexError>, Error<ConsoleError>] { return run_once_with_operations(args); }
+public flow unbound_interactive(args: Array<string>) -> i32 ![Console, TerminalWork::execute, TerminalRead::show, TerminalRead::latest, Error<IndexError>, Error<ConsoleError>] { return run_with_operations(args); }
+public flow unbound_once(args: Array<string>) -> i32 ![Console, TerminalWork::execute, TerminalRead::show, TerminalRead::latest, Error<IndexError>, Error<ConsoleError>] { return run_once_with_operations(args); }

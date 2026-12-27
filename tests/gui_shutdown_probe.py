@@ -81,7 +81,7 @@ profile = "test"
 ''')
     (project / 'src/main.es').write_text(
         'module main; flow main(args: Array<string>) -> i32 { '
-        'perform std.effects.Console.stderr_write("FORCE_READY\\n"); '
+        'perform std.effects.Console::stderr_write("FORCE_READY\\n"); '
         'std.io.println("' + 'x' * (1024 * 1024) + '"); return 0; }\n')
     command = ['docker', 'run', '--rm', '--network', 'none', '--init',
                '--cpus', '4', '--memory', '4g', '--memory-swap', '4g',
@@ -110,7 +110,7 @@ def gui_exit(evidence, demo, *, stop_kind='signal'):
         'MINIMAX_API_KEY': 'synthetic-unused', 'NOMO_MODEL_API_KEY': '', 'NOMO_MODEL_API_KEY_FILE': '',
         'NOMO_MODEL_BASE_URL': 'http://127.0.0.1:1/v1', 'NOMO_MODEL_ALLOW_PRIVATE': 'true',
         'NOMO_NATIVE_STATE': str(evidence / 'state'),
-        'NOMO_APPLICATION_CACHE_DIR': str(Path.home() / '.cache/nomo/etas-0.27.6'),
+        'NOMO_APPLICATION_CACHE_DIR': str(Path.home() / '.cache/nomo/etas-0.43.0'),
     }, command=[str(ROOT / 'gui/run'), *(['--demo'] if demo else [str(evidence / 'project')])], cwd=ROOT)
     fcntl.ioctl(ui.slave, termios.TIOCSWINSZ, struct.pack('HHHH', 49, 256, 0, 0))
     try:

@@ -13,8 +13,8 @@ import nomo.domain.harness.edit.Context as EditContext;
 import nomo.domain.harness.loop.ReadLedger;
 
 type Check = { label: string, passed: bool };
-flow slash() -> string { return std.text.from_char('\\'); }
-flow checks() -> Array<Check> { return __CHECKS__; }
+flow slash() -> string = std.text.from_char('\\');
+flow checks() -> Array<Check> = __CHECKS__;
 
 flow projected(path: string, original: string, target: string, replacement: string, expected: string, error: string) -> bool {
     let contribution = Contribution { target = target, replacement = replacement };

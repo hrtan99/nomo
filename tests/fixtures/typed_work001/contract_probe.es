@@ -38,8 +38,8 @@ import nomo.domain.harness.typed_work.stop;
 import nomo.domain.harness.typed_work.reservation_error;
 
 type Check = { label: string, passed: bool };
-flow slash() -> string { return std.text.from_char('\\'); }
-flow checks() -> Array<Check> { return __CHECKS__; }
+flow slash() -> string = std.text.from_char('\\');
+flow checks() -> Array<Check> = __CHECKS__;
 flow plan_context(phase: string) -> ReadContext {
     return ReadContext { phase = phase, request = "Change chosen using observed context", task = if phase == "plan" { "" } else { "Read context.txt" },
         result = if phase == "plan" { "" } else { "Observed supporting text." }, tool = if phase == "plan" { "" } else { "read" },

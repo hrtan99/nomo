@@ -12,7 +12,7 @@ import nomo.domain.wire.ascii_json_with;
 import nomo.application.resources.EditableRoot;
 import nomo.domain.editing.prepare_original;
 import nomo.domain.editing.Selector;
-import nomo.application.editing.ports.Approval;
+import std.effects.Approval;
 import nomo.application.editing.workflow.execute_execute as execute;
 import nomo.application.editing.workflow.build_preview;
 import nomo.application.editing.ports.WorkConfirmation;
@@ -24,8 +24,8 @@ import nomo.adapters.storage.edits.FirstEditJournal;
 import nomo.adapters.cli.editing.LegacyWorkOutput;
 
 type Check = { label: string, before: string, after: string, expected: string, error: string };
-flow slash() -> string { return std.text.from_char('\\'); }
-flow checks() -> Array<Check> { return __CHECKS__; }
+flow slash() -> string = std.text.from_char('\\');
+flow checks() -> Array<Check> = __CHECKS__;
 
 flow terminal_safe(value: string) -> bool {
     let bytes = utf8_encode(value);
@@ -48,7 +48,7 @@ flow evaluate(item: Check) -> bool {
 
 public flow pure_probe() -> bool {
     @limits([Iterations(32)]) for item in checks() { if !evaluate(item) { return false; } }
-    let control = match char.from_u32(127) { Some(value) => std.text.from_char(value), None() => { return false; } };
+    let control = match char::from_u32(127) { Some(value) => std.text.from_char(value), None() => { return false; } };
     match ascii_json_with("\"" + control + "\"", 16, 16, "encoded", "display") {
         Ok(value) => { if value != "\"" + slash() + "u007f\"" { return false; } },
         Err(_) => { return false; }
@@ -76,7 +76,7 @@ impl DeniedConfirmation ~ WorkConfirmation {
 
 // A substituted confirmation port, not a native approval exercise. The real
 // application controller returns before its journal/File branches.
-public flow denied(args: Array<string>) -> i32 ![Console, Memory, Approval, Fs.stat<EditableRoot>, Fs.read<EditableRoot>, Fs.atomic_replace<EditableRoot>, Error<StorageError>, Error<IndexError>, Error<ConsoleError>, Error<FileError>, Error<BudgetExceeded>] {
+public flow denied(args: Array<string>) -> i32 ![Console, Memory, Approval, Fs::stat<EditableRoot>, Fs::read<EditableRoot>, Fs::atomic_replace<EditableRoot>, Error<StorageError>, Error<IndexError>, Error<ConsoleError>, Error<FileError>, Error<BudgetExceeded>] {
     let prepared = match prepare_original("docs/说明.txt", "head\n前😀 old\nend\n", "old", "新😀") {
         Ok(value) => value, Err(error) => abort(error),
     };

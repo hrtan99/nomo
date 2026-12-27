@@ -19,7 +19,7 @@ import nomo.bootstrap.harness.model_tool_run_loop as run_loop;
 // arbitrary typed numeric Prompt.data inputs. Full typed equality is checked
 // before the report is encoded, with unchanged declared constructor order.
 flow report(value: LoopTurn) -> i32 {
-    let message = Message.new(value);
+    let message = Message::new(value);
     let converted: Option<Message<JsonValue>> = message.cast<JsonValue>();
     let json = match converted { Some(item) => item.body, None() => abort("caller report conversion") };
     let text = match stringify(json) { Ok(item) => item, Err(_) => abort("caller report encoding") };
@@ -42,7 +42,7 @@ public flow negative(args: Array<string>) -> i32 {
     if context_error(complete) != "" { abort("negative legacy character premise differs"); }
     let too_large = match measure_context(complete, 2048) {
         Ok(_) => false,
-        Err(error) => error == Refusal.TooLarge,
+        Err(error) => error == Refusal::TooLarge,
     };
     if !too_large { abort("negative UTF-8 premise differs"); }
     let expected = __NEGATIVE_EXPECTED__;

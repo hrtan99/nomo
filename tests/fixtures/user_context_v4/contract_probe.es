@@ -71,16 +71,16 @@ flow observed() -> bool {
     let parent = match first(true) { Ok(value) => value, Err(_) => { return false; } };
     var calls: i32 = 0;
     let good = handle { successor_observed(parent, "opaque-version", "child-op", "update target from context", ["context.txt"], turn_caps()) } with {
-        RootObservation.observe() => { calls = calls + 1; resume Ok(identity("fixture", "root-a")); }
+        RootObservation::observe() => { calls = calls + 1; resume Ok(identity("fixture", "root-a")); }
     };
     let valid = match good { Ok(value) => linked(parent, "opaque-version", value) == "", Err(_) => false };
     let wrong = handle { successor_observed(parent, "opaque-version", "child-op", "update target from context", ["context.txt"], turn_caps()) } with {
-        RootObservation.observe() => { calls = calls + 1; resume Ok(identity("fixture", "root-b")); }
+        RootObservation::observe() => { calls = calls + 1; resume Ok(identity("fixture", "root-b")); }
     };
     let refused = match wrong { Ok(_) => false, Err(_) => true };
     let bad = match first(false) { Ok(value) => value, Err(_) => { return false; } };
     let premature = handle { successor_observed(bad, "opaque-version", "child-op", "update target from context", ["context.txt"], turn_caps()) } with {
-        RootObservation.observe() => { calls = calls + 1; resume Ok(identity("fixture", "root-a")); }
+        RootObservation::observe() => { calls = calls + 1; resume Ok(identity("fixture", "root-a")); }
     };
     let preflight_refused = match premature { Ok(_) => false, Err(_) => true };
     let cap = turn_caps();
@@ -88,11 +88,11 @@ flow observed() -> bool {
         read_tools = cap.read_tools, scan = cap.scan, edit_reads = cap.edit_reads, edit_read_bytes = cap.edit_read_bytes,
         atomic = cap.atomic, atomic_bytes = cap.atomic_bytes };
     let insufficient = handle { successor_observed(parent, "opaque-version", "child-op", "update target from context", ["context.txt"], lower) } with {
-        RootObservation.observe() => { calls = calls + 1; resume Ok(identity("fixture", "root-a")); }
+        RootObservation::observe() => { calls = calls + 1; resume Ok(identity("fixture", "root-a")); }
     };
     let budget_refused = match insufficient { Ok(_) => false, Err(_) => true };
     let failed = handle { successor_observed(parent, "opaque-version", "child-op", "update target from context", ["context.txt"], turn_caps()) } with {
-        RootObservation.observe() => { calls = calls + 1; resume Err("synthetic identity unavailable"); }
+        RootObservation::observe() => { calls = calls + 1; resume Err("synthetic identity unavailable"); }
     };
     let observation_refused = match failed { Ok(_) => false, Err(error) => error == "synthetic identity unavailable" };
     return valid && refused && calls == 3 && preflight_refused && budget_refused && observation_refused;
@@ -100,11 +100,11 @@ flow observed() -> bool {
 flow observed_initial() -> bool {
     var calls: i32 = 0;
     let valid = handle { initial_observed("root-op", "owned", "target.txt", "update target from context", ["context.txt"], turn_caps()) } with {
-        RootObservation.observe() => { calls = calls + 1; resume Ok(identity("fixture", "root-a")); }
+        RootObservation::observe() => { calls = calls + 1; resume Ok(identity("fixture", "root-a")); }
     };
     let accepted = match valid { Ok(row) => validate(row) == "", Err(_) => false };
     let invalid = handle { initial_observed("", "owned", "target.txt", "update target from context", ["context.txt"], turn_caps()) } with {
-        RootObservation.observe() => { calls = calls + 1; resume Ok(identity("fixture", "root-a")); }
+        RootObservation::observe() => { calls = calls + 1; resume Ok(identity("fixture", "root-a")); }
     };
     let refused = match invalid { Ok(_) => false, Err(_) => true };
     return accepted && refused && calls == 1;

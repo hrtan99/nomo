@@ -7,7 +7,7 @@ import nomo.application.workspace.ports.NomoRead;
 
 type FixtureRoot;
 impl FixtureRoot ~ Region;
-flow bad(name: string) -> string ~ NomoRead<FixtureRoot> { return name; }
+flow bad(name: string) -> string ~ NomoRead<FixtureRoot> = name;
 public flow main(args: Array<string>) -> i32 {
     let value = bad("a.txt");
     return 0;

@@ -27,7 +27,7 @@ type Check = { label: string, mode: string, saved: Successor, requested: Identit
     raw: string, accepted: bool, status: i32, resolved: bool, present: bool, mutation: string,
     args: Array<string>, help: bool };
 
-flow slash() -> string { return std.text.from_char('\\'); }
+flow slash() -> string = std.text.from_char('\\');
 flow event(role: string, kind: string, name: string, text: string) -> Event {
     return Event { role = role, kind = kind, name = name, text = text };
 }
@@ -49,8 +49,8 @@ flow receipt(item: Check) -> TurnResult {
     var selected: Option<Completed> = None(); if item.present { selected = Some(completed); }
     return TurnResult { status = item.status, state = state, resolved = item.resolved, completed = selected };
 }
-flow checks() -> Array<Check> { return __CHECKS__; }
-flow failure(error: string) -> bool { return len(error) > 0 && len(error) <= 160 && printable(error); }
+flow checks() -> Array<Check> = __CHECKS__;
+flow failure(error: string) -> bool = len(error) > 0 && len(error) <= 160 && printable(error);
 flow result(actual: Result<Successor, string>, item: Check) -> bool {
     return match actual { Ok(value) => item.accepted && value == item.saved,
         Err(error) => !item.accepted && failure(error) };

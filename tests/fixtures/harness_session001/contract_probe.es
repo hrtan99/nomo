@@ -21,7 +21,7 @@ import nomo.domain.sessions.checkpoints.checkpoint_from_turn as from_turn;
 type Check = { label: string, mode: string, saved: Checkpoint, requested: Identity,
     turn: TurnResult, raw: string, accepted: bool, expected: Checkpoint };
 
-flow slash() -> string { return std.text.from_char('\\'); }
+flow slash() -> string = std.text.from_char('\\');
 
 flow event(role: string, kind: string, name: string, text: string) -> Event {
     return Event { role = role, kind = kind, name = name, text = text };
@@ -39,7 +39,7 @@ flow receipt(saved: Checkpoint, status: i32, resolved: bool, present: bool) -> T
     return TurnResult { status = status, state = state, resolved = resolved, completed = selected };
 }
 
-flow checks() -> Array<Check> { return __CHECKS__; }
+flow checks() -> Array<Check> = __CHECKS__;
 
 flow result(actual: Result<Checkpoint, string>, item: Check) -> bool {
     return match actual {

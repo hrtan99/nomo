@@ -15,8 +15,8 @@ import nomo.domain.context.SelectionRefusal;
 import nomo.domain.context.select;
 
 type Check = { label: string, passed: bool };
-flow slash() -> string { return std.text.from_char('\\'); }
-flow checks() -> Array<Check> { return __CHECKS__; }
+flow slash() -> string = std.text.from_char('\\');
+flow checks() -> Array<Check> = __CHECKS__;
 flow unknown_tokens(value: Measurement) -> bool {
     return match value.tokens { None() => true, Some(_) => false };
 }
@@ -31,7 +31,7 @@ flow measure_refused(raw: string, maximum: usize, expected: Refusal) -> bool {
 }
 flow decoded_context(raw: string, expected: Context) -> bool {
     let json = match parse(raw) { Ok(value) => value, Err(_) => { return false; } };
-    let message = Message.new(json);
+    let message = Message::new(json);
     let converted: Option<Message<Context>> = message.cast<Context>();
     return match converted { Some(value) => value.body == expected, None() => false };
 }

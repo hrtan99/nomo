@@ -133,7 +133,7 @@ flow assert_settle(item: Case) -> unit {
 
 public flow main(args: Array<string>) -> i32 {
     let parsed = match parse(read_all()) { Ok(value) => value, Err(_) => abort("invalid synthetic JSON"), };
-    let message = Message.new(parsed);
+    let message = Message::new(parsed);
     let conversion: Option<Message<Array<Case>>> = message.cast<Array<Case>>();
     let fixtures = match conversion { Some(value) => value.body, None() => abort("invalid fixture shape"), };
     if fixtures.len() == 0 || fixtures.len() > 512 { abort("invalid fixture count"); }

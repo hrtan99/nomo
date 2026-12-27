@@ -4,7 +4,7 @@ import nomo.application.editing.ports.OriginalReader;
 type FixtureRoot;
 impl FixtureRoot ~ Region;
 flow bad(path: string) -> Result<string, string> ![Error<string>] ~ OriginalReader<FixtureRoot> {
-    if path != "" { perform Error<string>.raise("intentional outside-bound error"); }
+    if path != "" { perform Error<string>::raise("intentional outside-bound error"); }
     return Err("unused");
 }
-public flow observe(args: Array<string>) -> i32 { return 0; }
+public flow observe(args: Array<string>) -> i32 = 0;

@@ -36,14 +36,14 @@ flow completed(request: string, maximum: ReadLedger, tokens: i32) -> TurnResult 
 }
 flow high_input_child(value: Invocation) -> bool {
     return match select(value, true) {
-        SelectedBudget.Multi(policy) => policy.high_input_child(),
-        SelectedBudget.Single(_) => false,
+        SelectedBudget::Multi(policy) => policy.high_input_child(),
+        SelectedBudget::Single(_) => false,
     };
 }
 flow reasoning_child(value: Invocation) -> bool {
     return match select(value, true) {
-        SelectedBudget.Multi(policy) => policy.reasoning_child(),
-        SelectedBudget.Single(_) => false,
+        SelectedBudget::Multi(policy) => policy.reasoning_child(),
+        SelectedBudget::Single(_) => false,
     };
 }
 public flow probe(args: Array<string>) -> i32 ![Console, Error<std.io.IOError>, Error<IndexError>] {
@@ -59,12 +59,12 @@ public flow probe(args: Array<string>) -> i32 ![Console, Error<std.io.IOError>, 
     let saved = match complete(reserved, completed("question", multi_resilient_maximum(48), 393216)) { Ok(value) => value, Err(_) => abort("new accounting refused"), };
     if saved.invocation.usage.tokens != 393216 || saved.phase != "ready" { abort("new usage changed"); }
     let full = fresh_high_input_events();
-    if full.format != 19 || full.invocation.maximum != multi_full_maximum(48) || invalid(full) != "" || main_mode(full.invocation) != MainMode.Full { abort("full-output event session refused"); }
+    if full.format != 19 || full.invocation.maximum != multi_full_maximum(48) || invalid(full) != "" || main_mode(full.invocation) != MainMode::Full { abort("full-output event session refused"); }
     let full_reserved = match begin(full, "question") { Ok(value) => value, Err(_) => abort("full reservation refused"), };
     let full_saved = match complete(full_reserved, completed("question", multi_full_maximum(48), 393216)) { Ok(value) => value, Err(_) => abort("full settlement refused"), };
     if full_saved.phase != "ready" || full_saved.invocation.usage.tokens != 393216 { abort("full settlement changed"); }
     let input = ChatSession { format = 18, phase = "ready", invocation = Invocation { usage = fresh_ledger(), maximum = multi_input_reasoning_maximum(48), admitted = 0, prior = empty() }, last_request = "", pending = "" };
-    if input.format != 18 || input.invocation.maximum != multi_input_reasoning_maximum(48) || invalid(input) != "" || main_mode(input.invocation) != MainMode.HighInput || !high_input_child(input.invocation) || !reasoning_child(input.invocation) { abort("high-input event session changed"); }
+    if input.format != 18 || input.invocation.maximum != multi_input_reasoning_maximum(48) || invalid(input) != "" || main_mode(input.invocation) != MainMode::HighInput || !high_input_child(input.invocation) || !reasoning_child(input.invocation) { abort("high-input event session changed"); }
     if high_input_child(new.invocation) { abort("resilient session selected high-input child"); }
     let input_reserved = match begin(input, "question") { Ok(value) => value, Err(_) => abort("high-input reservation refused"), };
     match complete(input_reserved, completed("question", multi_input_reasoning_maximum(48), 20480)) { Ok(_) => abort("legacy accounting accepted for reasoning high-input session"), Err(_) => (), }

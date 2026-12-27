@@ -13,7 +13,7 @@ flow seed(args: Array<string>) -> i32 {
     Drafts.Drafts.put("native-test", Draft { left = "left-鹈鹕", right = "-right" });
     Routes.Routes.put("old-host", ModelTransfer {
         session = "native-test", service = "demo", model = "demo-model",
-        pane = nomo.adapters.tui.workspace.Pane.Graph, scroll = 17,
+        pane = nomo.adapters.tui.workspace.Pane::Graph, scroll = 17,
         queues = [nomo.adapters.tui.controller.ScheduledQueue {
             session = "native-test", model = "demo-model", messages = ["one", "two"]
         }]
@@ -34,7 +34,7 @@ flow verify(args: Array<string>) -> i32 {
         abort("original draft removed");
     }
     let route = (target.NativeWorkbench {}).claim("old-host", "native-test", "demo-model", "demo").unwrap();
-    if route.pane != current.Pane.Graph || route.scroll != 17 || route.queues.get(0).unwrap().messages != ["one", "two"] {
+    if route.pane != current.Pane::Graph || route.scroll != 17 || route.queues.get(0).unwrap().messages != ["one", "two"] {
         abort("handoff changed");
     }
     if (target.NativeWorkbench {}).claim("old-host", "native-test", "demo-model", "demo") != None() {

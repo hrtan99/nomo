@@ -63,7 +63,7 @@ flow mismatch(error: string) -> Result<Report, Failure> {
 }
 flow deterministic(request: string, initial: ReadLedger, chosen: LoopTurn, plan: string, answer: string, require_tool: bool, compatible: bool) -> Result<Report, Failure> {
     return run_context(request, ["a.txt"], initial, "fixture-", require_tool, compatible, false, false) with {
-        LegacyStringStages.main(context) => {
+        LegacyStringStages::main(context) => {
             let expected = Context { phase = context.phase, request = "Q", task = if context.phase == "plan" { "" } else { "T" },
                 result = if context.phase == "plan" { "" } else { "Seen blue" },
                 tool = if context.phase == "aggregate" && chosen.state.tools == 1 { "read" } else { "" },
@@ -72,7 +72,7 @@ flow deterministic(request: string, initial: ReadLedger, chosen: LoopTurn, plan:
             let response = if context.phase == "plan" { plan } else { answer };
             response
         }
-        LegacyStringStages.child(task, allowed, selected) => {
+        LegacyStringStages::child(task, allowed, selected) => {
             let expected = add(empty_history(), event("user", "context", "original", "Q"));
             if task != "T" || allowed != ["a.txt"] || selected != expected { finish mismatch("fixture selected child context changed"); }
             resume chosen;
@@ -82,13 +82,13 @@ flow deterministic(request: string, initial: ReadLedger, chosen: LoopTurn, plan:
 // Every dispatch in these precondition cases terminates the handler immediately.
 flow no_dispatch(request: string, initial: ReadLedger) -> Result<Report, Failure> {
     return run_context(request, ["a.txt"], initial, "trap-", false, false, false, false) with {
-        LegacyStringStages.main(_) => finish mismatch("UNEXPECTED main dispatch");
-        LegacyStringStages.child(_, _, _) => finish mismatch("UNEXPECTED child dispatch");
+        LegacyStringStages::main(_) => finish mismatch("UNEXPECTED main dispatch");
+        LegacyStringStages::child(_, _, _) => finish mismatch("UNEXPECTED child dispatch");
     };
 }
 flow child_controller(raw: string, previous: Session, trap: bool) -> LoopTurn {
     return run_loop_with(raw, ["a.txt"], default_limits(), previous, false, false) with {
-        LegacyChildModel.infer(value) => {
+        LegacyChildModel::infer(value) => {
             let seeded = add(previous.history, event("user", "input", "", raw));
             let expected = ChildContext { history = seeded.events, allowed = ["a.txt"], final_only = false };
             if trap || value != expected { finish LoopTurn { state = previous, status = 99 }; }
@@ -116,9 +116,9 @@ flow summary_mismatch(state: WorkLedger, error: string) -> Result<Summary, WorkF
 flow summary_controller(value: Completed, answer: string, trap: bool) -> Result<Summary, WorkFailure> {
     let log = (name: string, state: WorkLedger) => ();
     return finish_summary(value, log, true, false) with {
-        LegacyEditStages.plan(_) => finish summary_mismatch(value.state, "UNEXPECTED edit plan");
-        LegacyEditStages.child(_) => finish summary_mismatch(value.state, "UNEXPECTED edit child");
-        LegacyEditStages.aggregate(context) => {
+        LegacyEditStages::plan(_) => finish summary_mismatch(value.state, "UNEXPECTED edit plan");
+        LegacyEditStages::child(_) => finish summary_mismatch(value.state, "UNEXPECTED edit child");
+        LegacyEditStages::aggregate(context) => {
             if trap || context != value.context { finish summary_mismatch(value.state, "UNEXPECTED edit aggregate"); }
             resume answer;
         }

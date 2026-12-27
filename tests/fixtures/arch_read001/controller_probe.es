@@ -21,7 +21,7 @@ import nomo.application.workspace.ports.ReadTools;
 
 type FixtureRoot;
 impl FixtureRoot ~ Region;
-flow slash() -> string { return std.text.from_char('\\'); }
+flow slash() -> string = std.text.from_char('\\');
 // Two stateless implementations interpret only the explicitly admitted fixture.
 public flow fixture_read_a(name: string) -> Outcome ![Error<IndexError>] ~ NomoRead<FixtureRoot> {
     if name == "fail.txt" { abort("D2_EXPECTED_BACKEND_ABORT"); }
@@ -70,7 +70,7 @@ flow exercise(label: string, alternate: bool, allowed: Array<string>, command: s
     limits: Limits, initial: Context, completed: Context, expected: LoopTurn,
     models: usize, reads: usize, searches: usize) -> bool {
     let actual = run_loop_controller("Task", allowed, limits, previous, false, false) with {
-        LegacyChildModel.infer(value) => {
+        LegacyChildModel::infer(value) => {
             println("PORT " + label + " Model");
             if models == 0 { abort("unexpected source Model interpretation"); }
             let required = if value.final_only { completed } else { initial };
@@ -78,13 +78,13 @@ flow exercise(label: string, alternate: bool, allowed: Array<string>, command: s
             let reply = if value.final_only { "[\"final\",\"Seen blue\"]" } else { command };
             reply
         }
-        ReadTools.read(name) => {
+        ReadTools::read(name) => {
             println("PORT " + label + " Read");
             if reads == 0 || name != allowed[0] { abort("unexpected source read interpretation"); }
             let result = if alternate { fixture_read_b(name) } else { fixture_read_a(name) };
             result
         }
-        ReadTools.search(names, literal) => {
+        ReadTools::search(names, literal) => {
             println("PORT " + label + " Search");
             if searches == 0 || names != allowed || literal != "blue" { abort("unexpected source search interpretation"); }
             let result = if alternate { fixture_search_b(names, literal) } else { fixture_search_a(names, literal) };
@@ -102,15 +102,15 @@ public flow observe(args: Array<string>) -> i32 {
 public flow backend_abort(args: Array<string>) -> i32 {
     let limits = Limits { steps = 3, calls = 2, tokens = 4096, scan = 4096 };
     let result = run_loop_controller("Task", ["fail.txt"], limits, fresh_loop(), false, false) with {
-        LegacyChildModel.infer(_) => {
+        LegacyChildModel::infer(_) => {
             println("PORT backend_abort Model");
             "[\"read\",\"fail.txt\"]"
         }
-        ReadTools.read(name) => {
+        ReadTools::read(name) => {
             println("PORT backend_abort Read");
             fixture_read_a(name)
         }
-        ReadTools.search(_, _) => abort("unexpected search before backend abort");
+        ReadTools::search(_, _) => abort("unexpected search before backend abort");
     };
     return result.status;
 }

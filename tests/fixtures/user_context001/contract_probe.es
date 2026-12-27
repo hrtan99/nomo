@@ -46,7 +46,7 @@ flow graph_guard() -> bool {
     let binding = match bind("child", "owned", "demo/value.txt", prepared) { Ok(value) => value, Err(_) => { return false; } };
     let journal = ObservedJournal { key = "turn:2", version = "v2", value = CapturedJournal { format = 2, chain = "root", turn = 2, phase = "intent", binding = binding } };
     let orphan = Snapshot { root = Some(observed), child = None(), root_journal = None(), child_journal = Some(journal) };
-    let refused_parent = match select(plain, "owned", "demo/value.txt", Selector.Parent) { Ok(_) => false, Err(_) => true };
+    let refused_parent = match select(plain, "owned", "demo/value.txt", Selector::Parent) { Ok(_) => false, Err(_) => true };
     return selection_error(plain, "owned", "demo/value.txt") == "" && !eligible(plain, "owned", "demo/value.txt") && refused_parent &&
         selection_error(child, "owned", "demo/value.txt") == "user-context work cannot have a successor or second journal" &&
         selection_error(orphan, "owned", "demo/value.txt") == "user-context work cannot have a successor or second journal";
@@ -69,14 +69,14 @@ public flow user_ledger(args: Array<string>) -> i32 { user_context_ledger(fresh(
 
 public flow old_outcome(args: Array<string>) -> i32 {
     let stop = WorkStop { state = fresh(), error = "same diagnostic" };
-    if project_outcome(DetailedWorkOutcome.Stopped(stop)) != WorkOutcome.Stopped(stop) { abort("old projection changed"); }
-    let status = present_detailed_outcome(DetailedWorkOutcome.Stopped(stop));
+    if project_outcome(DetailedWorkOutcome::Stopped(stop)) != WorkOutcome::Stopped(stop) { abort("old projection changed"); }
+    let status = present_detailed_outcome(DetailedWorkOutcome::Stopped(stop));
     if status != 1 { abort("old refusal status changed"); } return 0;
 }
 public flow user_outcome(args: Array<string>) -> i32 {
     let stop = WorkStop { state = fresh(), error = "same diagnostic" };
-    if project_outcome(DetailedWorkOutcome.UserContextStopped(stop)) != WorkOutcome.Stopped(stop) { abort("user projection changed"); }
-    let status = present_detailed_outcome(DetailedWorkOutcome.UserContextStopped(stop));
+    if project_outcome(DetailedWorkOutcome::UserContextStopped(stop)) != WorkOutcome::Stopped(stop) { abort("user projection changed"); }
+    let status = present_detailed_outcome(DetailedWorkOutcome::UserContextStopped(stop));
     if status != 1 { abort("user refusal status changed"); } return 0;
 }
 

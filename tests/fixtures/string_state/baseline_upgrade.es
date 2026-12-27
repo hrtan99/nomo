@@ -122,7 +122,7 @@ public flow upgrade_0(value: T2) -> T1 ![] {
         session = value.session,
         name = value.name,
         call = value.call,
-        phase = T0.parse(value.phase),
+        phase = T0::parse(value.phase),
         steps = value.steps,
         message = value.message,
         owner_call = value.owner_call,
@@ -132,7 +132,7 @@ public flow upgrade_0(value: T2) -> T1 ![] {
 
 public flow upgrade_1(value: T5) -> T4 ![] {
     return T4 {
-        phase = T3.parse(value.phase),
+        phase = T3::parse(value.phase),
         paths = value.paths
     };
 }
@@ -144,7 +144,7 @@ public flow upgrade_2(value: T8) -> T7 ![] {
         program = value.program,
         arguments = value.arguments,
         handle = value.handle,
-        phase = T6.parse(value.phase)
+        phase = T6::parse(value.phase)
     };
 }
 
@@ -152,7 +152,7 @@ public flow upgrade_3(value: T11) -> T10 ![] {
     return T10 {
         job = value.job,
         call = value.call,
-        phase = T9.parse(value.phase),
+        phase = T9::parse(value.phase),
         exit_code = value.exit_code,
         stdout = value.stdout,
         stderr = value.stderr,
@@ -164,7 +164,7 @@ public flow upgrade_3(value: T11) -> T10 ![] {
 public flow upgrade_4(value: T18) -> T17 ![] {
     return T17 {
         format = value.format,
-        phase = T12.parse(value.phase),
+        phase = T12::parse(value.phase),
         invocation = upgrade_5(value.invocation),
         last_request = value.last_request,
         pending = value.pending
@@ -201,8 +201,8 @@ public flow upgrade_7(value: T24) -> T23 ![] {
 
 public flow upgrade_8(value: T22) -> T21 ![] {
     return T21 {
-        role = T19.parse(value.role),
-        kind = T20.parse(value.kind),
+        role = T19::parse(value.role),
+        kind = T20::parse(value.kind),
         name = value.name,
         text = value.text
     };
@@ -211,7 +211,7 @@ public flow upgrade_8(value: T22) -> T21 ![] {
 public flow upgrade_9(value: T27) -> T26 ![] {
     return T26 {
         format = value.format,
-        slot = T25.parse(value.slot),
+        slot = T25::parse(value.slot),
         id = value.id,
         digest = value.digest,
         stdout = value.stdout,
@@ -224,7 +224,7 @@ public flow upgrade_9(value: T27) -> T26 ![] {
 public flow upgrade_10(value: T30) -> T29 ![] {
     return T29 {
         format = value.format,
-        phase = T28.parse(value.phase),
+        phase = T28::parse(value.phase),
         session_id = value.session_id,
         save_id = value.save_id,
         binding = value.binding,
@@ -250,9 +250,7 @@ public flow upgrade_12(value: T38) -> T37 ![] {
     };
 }
 
-public flow upgrade_13(value: T31) -> T32 ![] {
-    return edit(value.phase, value.binding);
-}
+public flow upgrade_13(value: T31) -> T32 ![] = edit(value.phase, value.binding);
 
 public flow upgrade_14(value: T34) -> T33 ![] {
     return T33 {
@@ -278,7 +276,7 @@ public flow upgrade_15(value: T36) -> T35 ![] {
 public flow upgrade_16(value: T43) -> T42 ![] {
     return T42 {
         format = value.format,
-        phase = T41.parse(value.phase),
+        phase = T41::parse(value.phase),
         binding = value.binding
     };
 }
@@ -295,7 +293,7 @@ public flow upgrade_17(value: T45) -> T44 ![] {
 public flow upgrade_18(value: T48) -> T47 ![] {
     return T47 {
         format = value.format,
-        phase = T46.parse(value.phase),
+        phase = T46::parse(value.phase),
         identity = value.identity,
         body = value.body
     };
@@ -304,7 +302,7 @@ public flow upgrade_18(value: T48) -> T47 ![] {
 public flow upgrade_19(value: T51) -> T50 ![] {
     return T50 {
         format = value.format,
-        phase = T49.parse(value.phase),
+        phase = T49::parse(value.phase),
         predecessor = value.predecessor,
         successor = value.successor,
         predecessor_version = value.predecessor_version,
@@ -331,7 +329,7 @@ public flow upgrade_20(value: T53) -> T52 ![] {
 public flow upgrade_21(value: T56) -> T55 ![] {
     return T55 {
         format = value.format,
-        phase = T54.parse(value.phase),
+        phase = T54::parse(value.phase),
         id = value.id,
         workspace = value.workspace,
         path = value.path,
@@ -346,7 +344,7 @@ public flow upgrade_21(value: T56) -> T55 ![] {
 public flow upgrade_22(value: T61) -> T60 ![] {
     return T60 {
         format = value.format,
-        phase = T57.parse(value.phase),
+        phase = T57::parse(value.phase),
         id = value.id,
         workspace = value.workspace,
         path = value.path,
@@ -426,14 +424,14 @@ public flow upgrade_29(value: T74) -> T73 ![] {
         format = value.format,
         id = value.id,
         target = value.target,
-        choice = T72.parse(value.choice)
+        choice = T72::parse(value.choice)
     };
 }
 
 public flow upgrade_30(value: T88) -> T87 ![] {
     return T87 {
         format = value.format,
-        phase = T75.parse(value.phase),
+        phase = T75::parse(value.phase),
         save_id = value.save_id,
         session_key = value.session_key,
         snapshot = upgrade_31(value.snapshot)
@@ -445,9 +443,9 @@ public flow upgrade_31(value: T86) -> T85 ![] {
         format = value.format,
         session_id = value.session_id,
         generation = value.generation,
-        mode = T76.parse(value.mode),
+        mode = T76::parse(value.mode),
         binding = value.binding,
-        lifecycle = T77.parse(value.lifecycle),
+        lifecycle = T77::parse(value.lifecycle),
         history = upgrade_32(value.history),
         references = value.references.iter().map(item => upgrade_33(item)).collect(),
         operations = value.operations.iter().map(item => upgrade_34(item)).collect(),
@@ -466,14 +464,12 @@ public flow upgrade_32(value: T79) -> T78 ![] {
     };
 }
 
-public flow upgrade_33(value: T80) -> T81 ![] {
-    return reference(value.operation, value.phase);
-}
+public flow upgrade_33(value: T80) -> T81 ![] = reference(value.operation, value.phase);
 
 public flow upgrade_34(value: T84) -> T83 ![] {
     return T83 {
         id = value.id,
-        status = T82.parse(value.status),
+        status = T82::parse(value.status),
         attempts = value.attempts,
         tokens = value.tokens,
         scan_bytes = value.scan_bytes
@@ -485,7 +481,7 @@ public flow upgrade_35(value: T91) -> T90 ![] {
         format = value.format,
         chain = value.chain,
         turn = value.turn,
-        phase = T89.parse(value.phase),
+        phase = T89::parse(value.phase),
         binding = value.binding
     };
 }
@@ -493,7 +489,7 @@ public flow upgrade_35(value: T91) -> T90 ![] {
 public flow upgrade_36(value: T97) -> T96 ![] {
     return T96 {
         format = value.format,
-        phase = T92.parse(value.phase),
+        phase = T92::parse(value.phase),
         chain = value.chain,
         turn = value.turn,
         id = value.id,
@@ -516,7 +512,7 @@ public flow upgrade_36(value: T97) -> T96 ![] {
 public flow upgrade_37(value: T95) -> T94 ![] {
     return T94 {
         format = value.format,
-        phase = T93.parse(value.phase),
+        phase = T93::parse(value.phase),
         binding = value.binding,
         body = value.body
     };
@@ -527,12 +523,12 @@ public flow upgrade_38(value: T101) -> T100 ![] {
         id = value.id,
         workspace = value.workspace,
         title = value.title,
-        kind = T98.parse(value.kind),
+        kind = T98::parse(value.kind),
         source = value.source,
         digest = value.digest,
         total = value.total,
         cursor = value.cursor,
-        phase = T99.parse(value.phase)
+        phase = T99::parse(value.phase)
     };
 }
 
@@ -541,7 +537,7 @@ public flow upgrade_39(value: T104) -> T103 ![] {
         id = value.id,
         workspace = value.workspace,
         arguments = value.arguments,
-        phase = T102.parse(value.phase),
+        phase = T102::parse(value.phase),
         exit_code = value.exit_code,
         output_bytes = value.output_bytes,
         parts = value.parts,
@@ -553,9 +549,9 @@ public flow upgrade_40(value: T108) -> T107 ![] {
     return T107 {
         id = value.id,
         session = value.session,
-        kind = T105.parse(value.kind),
+        kind = T105::parse(value.kind),
         label = value.label,
-        phase = T106.parse(value.phase),
+        phase = T106::parse(value.phase),
         input_event = value.input_event,
         through = value.through,
         result_event = value.result_event,
@@ -568,7 +564,7 @@ public flow upgrade_41(value: T110) -> T109 ![] {
         format = value.format,
         chain = value.chain,
         turn = value.turn,
-        phase = T89.parse(value.phase),
+        phase = T89::parse(value.phase),
         root = value.root,
         binding = value.binding
     };

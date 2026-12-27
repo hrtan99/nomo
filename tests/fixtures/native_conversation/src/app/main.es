@@ -25,7 +25,8 @@ import nomo.domain.conversation.Summary;
 
 flow settings() -> Settings {
     return Settings { context_window = 262144, max_output_tokens = 131072, compact_ratio = 0.001,
-        keep_messages = 0, command_timeout = 600, ignore = [], instructions = [], check = [] };
+        keep_messages = 0, command_timeout = 600, ignore = [], instructions = [], check = [],
+        permissions = nomo.domain.permissions.defaults() };
 }
 
 flow context(history: NativeHistory, attempts: NativeAttempts, session: string, request: string, configuration: Settings) -> Turn {
@@ -62,20 +63,20 @@ public flow main(args: Array<string>) -> i32 ![Memory, Console, Error<StorageErr
     var index: i32 = 0;
     @limits([Iterations(32)]) while index < 32   { request = request + "Continue the same coding objective. "; index = index + 1; }
     let accepted = turn(history, history, history, attempts, history, rolling_context(), saved.id, request) with {
-        ConversationContext.settings(session) => {
+        ConversationContext::settings(session) => {
             if session != saved.id || history.load(session).next_event != 1 { abort("settings were not loaded after the user append"); }
             println("PORT settings");
             settings()
         }
-        ConversationContext.acquire(session, task, configuration, _) => context(history, attempts, session, task, configuration);
-        ConversationModel.summarize(input) => {
+        ConversationContext::acquire(session, task, configuration, _) => context(history, attempts, session, task, configuration);
+        ConversationModel::summarize(input) => {
             dispatched(history, attempts, saved.id, "summary", 32768);
             if input.request != "" || input.initial_request != request || input.history.len() != 1 || input.history[0].text != request {
                 abort("summary did not receive complete original context");
             }
             resume Ok(Summary { text = "A compact summary" });
         }
-        ConversationModel.code(input, encoded) => {
+        ConversationModel::code(input, encoded) => {
             if encoded != (rolling_context()).encode(input) { abort("coding received a stale prompt"); }
             dispatched(history, attempts, saved.id, "coding", 163840);
             if input.request != request || input.initial_request != request || input.summary != "A compact summary" || input.history.len() != 0 {
@@ -83,8 +84,8 @@ public flow main(args: Array<string>) -> i32 ![Memory, Console, Error<StorageErr
             }
             resume Ok(Answer { text = "Completed deterministic turn" });
         }
-        ConversationOutput.answer(text) => println("OUTPUT " + text);
-        ConversationOutput.write(line) => println("OUTPUT " + line);
+        ConversationOutput::answer(text) => println("OUTPUT " + text);
+        ConversationOutput::write(line) => println("OUTPUT " + line);
     };
     let selected = history.load(saved.id);
     if !accepted || selected.next_event != 3 || selected.first_user != 0 || selected.summary_event != 1 || selected.summary_through != 0 {

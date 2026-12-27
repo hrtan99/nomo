@@ -8,8 +8,8 @@ import nomo.adapters.cli.chains.show_hint;
 import nomo.adapters.cli.chains.continue_hint;
 
 type Check = { label: string, input: string, accepted: bool, expected: string };
-flow slash() -> string { return std.text.from_char('\\'); }
-flow checks() -> Array<Check> { return __CHECKS__; }
+flow slash() -> string = std.text.from_char('\\');
+flow checks() -> Array<Check> = __CHECKS__;
 flow evaluate(item: Check) -> bool {
     return match argument(item.input) { Ok(value) => item.accepted && value == item.expected, Err(_) => !item.accepted };
 }

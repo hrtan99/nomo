@@ -11,8 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import base64, fcntl, json, os, pty, re, select, signal, struct, subprocess, sys, termios, threading, time, tempfile
 
 OUT = Path('/proof')
-CLI = '/home/nomo/.cargo/etas-0303-release/install/bin/etas'
-SOURCE_CLI = '/home/nomo/.cargo/etas-0264-release/install/bin/etas'
+CLI = '/home/nomo/.cargo/etas-0430-abc0191-release/install/bin/etas'
 STAGES = {}
 PROMPT = '\n'.join(['请只回复测试确认。', *[f'    line_{i} = {i}' for i in range(12)], '\t# 鹈鹕 café', '不要修改文件。'])
 BACKGROUND_QUERY = '\x1b]11;?\x1b\\'
@@ -148,9 +147,9 @@ class Terminal:
         y, x = map(int, painted.groups())
         self.wait(f'\x1b[{y};{x + column}H\x1b[?25h', start)
 
-    def expect_copy(self, text, start):
+    def expect_copy(self, text, start, timeout=120):
         payload = base64.b64encode(text.encode()).decode()
-        self.wait(f'\x1b]52;;{payload}\x1b\\', start)
+        self.wait(f'\x1b]52;;{payload}\x1b\\', start, timeout)
 
     def command_shortcut(self, char):
         profile = Path(__file__).resolve().parents[1] / 'gui/Nomo.itermkeymap'
@@ -175,7 +174,7 @@ class Terminal:
         if marker != 'READY':
             self.wait('READY', at)
 
-    def finish(self, expected=0):
+    def finish_terminal(self, expected=0):
         deadline = time.monotonic() + 60
         while self.process.poll() is None and time.monotonic() < deadline: self.pump()
         self.process.wait(timeout=5)
@@ -195,6 +194,8 @@ class Terminal:
 
         assert self.data.rfind(b'\x1b[?2004l') > self.data.rfind(b'\x1b[?2004h') >= 0, 'paste mode not released'
 
+    def finish(self, expected=0):
+        self.finish_terminal(expected)
         report = json.loads((OUT / (self.name + '.trace.json')).read_text())
         assert report['outcome']['kind'] == ('completed' if expected == 0 else 'failed'), report['outcome']
         assert report['termination']['local_work_settled'] is True
@@ -310,6 +311,8 @@ def typing(ui):
         at = ui.send(character)
         ui.wait(draft, at)
         latencies.append(round((time.monotonic() - before) * 1000, 3))
+        # Both test terminals have a 100-cell composer with a 3-cell prompt.
+        assert ' ▸ \x1b[97X'.encode() in ui.data[at:], 'typing changed the draft background width'
     size = len(ui.data) - start
     clears = ui.data[start:].count(b'\x1b[2J')
     assert clears == 0, 'typing repainted the entire conversation'
@@ -327,6 +330,24 @@ def typing(ui):
     at = ui.send(b'\x15')
     ui.wait('\x1b[?25h', at)
     return {'key_ms': latencies, 'output_bytes': size, 'screen_clears': clears}
+
+
+def paste_navigation(ui):
+    # A paste can share an event batch with the first cursor movement.
+    at = ui.send(b'\x1b[200~abcdef\r\nx\r\n12345\x1b[201~\x1b[A')
+    ui.wait_caret('x', 1, at)
+    ui.wait_caret('abcdef', 5, ui.send(b'\x1b[A'))
+    ui.wait_caret('12345', 5, ui.send(b'\x1b[B\x1b[B'))
+    ui.wait_caret('abcdef', 2, ui.send(b'\x1b[<0;36;44M\x1b[<0;36;44m'))
+    ui.wait_caret('ab!cdef', 3, ui.send('!'))
+    ui.wait(' Message Nomo', ui.send(b'\x15'))
+    # A full soft-wrapped row and a partial row at the 132-column test size.
+    at = ui.paste('a' * 97 + '鹈e\u0301')
+    ui.wait_caret('鹈e\u0301', 3, at)
+    ui.wait_caret('a' * 97, 3, ui.send(b'\x1b[A'))
+    ui.wait_caret('鹈e\u0301', 3, ui.send(b'\x1b[B'))
+    ui.wait_caret('鹈e\u0301', 2, ui.send(b'\x1b[D'))
+    ui.wait(' Message Nomo', ui.send(b'\x15'))
 
 
 def long_draft(ui):
@@ -372,6 +393,7 @@ def live():
         ui.wait('? Conversation number or ID', at)
         ui.wait(' Your answer…', at)
         ui.command('1')
+        paste_navigation(ui)
         # Select the second of two identical words by its displayed position.
         at = ui.paste('abc abc tail')
         ui.wait('abc abc tail', at)
@@ -718,8 +740,10 @@ def busy():
 def tool():
     server = ThreadingHTTPServer(('127.0.0.1', 0), Model)
     server.requests = []
+    server.conversation_title = 'Command retry'
     server.command_requests = (1, 3)
     server.failures = {4: (503, {'error': {'message': 'Temporarily unavailable'}})}
+    server.answers = {5: 'RETRY_AFTER_COMMAND_OK'}
     server.gate = threading.Event()
     server.answer = '\n'.join(f'Interaction transcript line {i:03d}' for i in range(80)) + '\nMODEL_TOOL_VERIFIED'
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -752,15 +776,17 @@ def tool():
         ui.wait('Completed in', at)
         at = ui.send(b'\x1b[<64;45;20M')
         ui.wait('Interaction transcript line 043', at)
-        assert b'MODEL_TOOL_VERIFIED' not in ui.data[at:]
+        # The final Markdown frame can arrive after READY and before the
+        # wheel repaint. Inspect only the frame containing the scrolled rows.
+        first = ui.data.index(b'Interaction transcript line 043', at)
+        ui.wait('Interaction transcript line 078', first)
+        assert b'MODEL_TOOL_VERIFIED' not in ui.data[first:]
         top = re.search(rb'\x1b\[5;31H\x1b\[[0-9;]*mInteraction transcript line (\d+)', ui.data[at:])
         assert top, 'missing first visible row after scrolling'
         at = ui.send(b'\x1b[<0;59;5M\x1b[<32;61;5M\x1b[<0;61;5m')
         ui.expect_copy(top[1].decode(), at)
-        # Release copies once; the following full paint must retain the visible selection.
-        ui.wait('Drag to copy', at)
-        after_frame = ui.data.index(b'Drag to copy', at)
-        ui.wait('\x1b[5;59H\x1b[0;7m' + top[1].decode(), after_frame, timeout=3)
+        # Release copies once. Incremental paints can leave the footer untouched.
+        ui.wait('\x1b[5;59H\x1b[0;7m' + top[1].decode(), at, timeout=5)
         # Scroll the selected line out of view, then back. Wheel input must
         # preserve its buffer anchor and must never write the clipboard again.
         after_copy = len(ui.data)
@@ -801,14 +827,15 @@ def tool():
         ui.wait('\x1b[?25h', at)
         at = ui.send('Run the synthetic command again.\r')
         ui.wait('Type `yes` to approve:', at)
-        ui.command('yes', 'Model error')
-        assert len(server.requests) == 4
+        ui.command('yes', 'RETRY_AFTER_COMMAND_OK')
+        assert len(server.requests) == 5
+        assert server.requests[3]['messages'] == server.requests[4]['messages']
         assert 'model-tool-ok' in json.dumps(server.requests[-1]['messages'])
         assert b'Tool requested' in ui.data[at:] and b'Tool returned' in ui.data[at:]
         assert 'command · exit 0'.encode() in ui.data
         ui.send(b'\x11')
-        record('tool', dict(ui.finish(), model_requests=4, native_approvals=2,
-                           failure_after_tool=True,
+        record('tool', dict(ui.finish(), model_requests=5, native_approvals=2,
+                           recovered_after_tool=True,
                            input_while_model_waiting=True, draft_not_submitted=True,
                            thinking_timer=True, completed_duration=True, mouse_wheel=True,
                            drag_copy=True, mouse_model_picker=True, mouse_activity=True,
@@ -822,20 +849,20 @@ def tool():
 def recovery():
     server = ThreadingHTTPServer(('127.0.0.1', 0), Model)
     server.requests = []
+    server.conversation_title = 'Model recovery'
     usage = {'prompt_tokens': 100, 'completion_tokens': 30, 'total_tokens': 130}
     def response(reason, **fields):
         return (200, {'choices': [{'message': {'role': 'assistant', **fields}, 'finish_reason': reason}],
                       'usage': usage})
 
     rejected = {'error': {'message': 'Synthetic provider error'}}
-    unavailable = 'The model request failed.'
     cases = [
-        ('Authentication', (401, rejected), unavailable),
-        ('Rate limit', (429, rejected), unavailable),
-        ('Service unavailable', (503, rejected), unavailable),
-        ('Connection closed', 'disconnect', unavailable),
-        ('Request timed out', 'timeout', unavailable),
-        ('Malformed JSON', (200, b'{'), unavailable),
+        ('Authentication', (401, rejected), 'HTTP 401'),
+        ('Rate limit', (429, rejected), 'HTTP 429'),
+        ('Service unavailable', (503, rejected), 'HTTP 503'),
+        ('Connection closed', 'disconnect', 'could not be reached'),
+        ('Request timed out', 'timeout', 'request timed out'),
+        ('Malformed JSON', (200, b'{'), 'invalid response'),
         ('Blank answer', response('stop', content='   '), 'empty reply'),
         ('Refusal', response('content_filter', content=None), 'declined to generate'),
         ('Unknown tool', response('tool_calls', content=None, tool_calls=[{'id': 'unknown',
@@ -843,45 +870,70 @@ def recovery():
             'invalid tool request'),
         ('Truncation', response('length', content='unfinished'), 'reached its output limit'),
     ]
-    server.failures = {i: reply for i, (_, reply, _) in enumerate(cases, 1)}
-    server.failures[len(cases) + 2] = (402, rejected)
+    transient = {'Rate limit', 'Service unavailable', 'Connection closed', 'Request timed out'}
+    server.failures = {}
+    for label, reply, _ in cases:
+        server.failures[len(server.failures) + 1] = reply
+        if label in transient:
+            server.failures[len(server.failures) + 1] = reply
+    team = len(server.failures) + 1
+    server.pty_calls = {team: ('delegate_team', {'mode': 'map_reduce', 'mission': 'Compare designs.',
+                                               'briefs': ['Review A.', 'Review B.']})}
+    server.failures.update({team + 1: (429, rejected), team + 2: (503, rejected), team + 4: (402, rejected)})
     server.answer = 'RECOVERY_OK'
     threading.Thread(target=server.serve_forever, daemon=True).start()
     environment = {'NOMO_MODEL_BASE_URL': f'http://127.0.0.1:{server.server_port}/v1',
                    'NOMO_MODEL_ALLOW_PRIVATE': 'true', 'MINIMAX_API_KEY': 'synthetic-unused'}
     environment.update(ETAS_HOST_MODEL_REQUEST_DEADLINE_MS='1500', ETAS_HOST_MODEL_CONNECT_TIMEOUT_MS='1000')
     ui = Terminal('recovery', 'live', ['--workspace', '/project'], environment)
+    def rendered_since(offset):
+        # Wrapped JSON fields and paths may contain cursor and style sequences.
+        return re.sub(rb'\x1b\[[0-9;?]*[a-zA-Z]', b'', ui.data[offset:])
+
     try:
         ui.wait('READY')
-        for i, (label, _, expected) in enumerate(cases, 1):
+        for label, _, expected in cases:
+            before = len(server.requests)
             at = ui.send(label + ' synthetic request\r')
             ui.wait(expected, at)
             ui.wait('READY', at)
             assert b'\x1b[?1049l' not in ui.data[at:]
             assert b'RECOVERY REQUIRED' not in ui.data[at:]
-            assert len(server.requests) == i, label
+            assert len(server.requests) - before == (2 if label in transient else 1), label
+        at = ui.send('Compare the two designs.\r')
+        ui.wait('No agent returned a result.', at)
+        ui.wait('HTTP 429', at)
+        ui.wait('HTTP 503', at)
+        ui.wait('READY', ui.data.index(b'No agent returned a result.', at))
+        assert len(server.requests) == team + 2, 'a failed team triggered another request'
+        assert b'Synthetic provider error' not in ui.data[at:]
         at = ui.send('Final explicit synthetic request\r')
         ui.wait('RECOVERY_OK', at)
         ui.wait('READY', at)
         fcntl.ioctl(ui.slave, termios.TIOCSWINSZ, struct.pack('HHHH', 48, 200, 0, 0))
-        ui.command('/runs', '"phase":"failed"')
+        at = ui.send('/runs\r')
+        ui.wait('"recovery_event"', at)
+        ui.wait('READY', ui.data.index(b'"recovery_event"', at))
+        assert b'"phase":"failed"' in rendered_since(at)
         at = ui.send('/compact\r')
         ui.wait('Model error', at)
-        ui.wait('The model request failed.', at)
+        ui.wait('HTTP 402', at)
         ui.wait('READY', at)
         assert b'Summary saved' not in ui.data[at:]
         Path('/project/.nomo.toml').write_text('[project]\nmax_output_tokens = 4096\n')
         at = ui.send('Check the configured output limit\r')
         for program in [b'/bin/taplo', b'/usr/bin/jq']:
             ui.wait('Type `yes` to approve:', at)
-            assert program in ui.data[at:] and b'max_output_tokens' in ui.data[at:]
+            approval = rendered_since(at)
+            assert program in approval and b'max_output_tokens' in approval
             at = ui.send('yes\r')
         ui.wait('Set max_output_tokens to 131072', at)
         ui.wait('READY', at)
         ui.send(b'\x11')
         record('recovery', ui.finish())
         trace = json.loads((OUT / 'recovery.trace.json').read_text())
-        assert any(event.get('outcome', {}).get('code') == 'ProviderRejected' for event in trace['events'])
+        assert any(event['outcome'].get('code') == 'ProviderRejected' for event in trace['events']
+                   if event['kind'] == 'host_request_finished')
     finally:
         ui.close()
         server.shutdown()
@@ -889,14 +941,15 @@ def recovery():
     try:
         restored.wait('READY')
         restored.wait('Model error')
-        restored.wait('reached its output limit')
+        restored.wait('No agent returned a result.')
+        restored.wait('HTTP 503')
         restored.wait('RECOVERY_OK')
         restored.send(b'\x11')
         record('restored', restored.finish())
     finally:
         restored.close()
-    assert len(server.requests) == len(cases) + 2
-    record('requests', {'local_provider': len(server.requests), 'external_provider': 0, 'automatic_replays': 0})
+    assert len(server.requests) == team + 4
+    record('requests', {'local_provider': len(server.requests), 'external_provider': 0, 'model_retries': len(transient)})
 
 
 def models():
@@ -1108,14 +1161,11 @@ def write_approval_recovery():
     try:
         ui.wait('Nomo · Opening workspace')
         opening_ms = round((time.monotonic() - ui.started) * 1000)
-        ui.wait('Checking the Nomo build.')
         ui.wait('READY')
         ready_ms = round((time.monotonic() - ui.started) * 1000)
         run, = (evidence / 'state/traces').glob('run-*')
-        profile = json.loads((run / 'compile.profile.json').read_text())
-        hit = next(c['value'] for c in profile['counters'] if c['name'] == 'compile.artifact_hit')
-        print('launcher', dict(opening_ms=opening_ms, ready_ms=ready_ms, artifact_hit=hit,
-                               compile_ms=round(profile['total_duration_ns'] / 1e6)), flush=True)
+        assert_prepared_tui(run)
+        print('launcher', dict(opening_ms=opening_ms, ready_ms=ready_ms), flush=True)
         ui.command('/rename Backup checks', 'Backup checks')
         ui.command('/undo', 'There is no applied edit to undo.')
         at = ui.send('First write.\r')
@@ -1491,7 +1541,7 @@ def markdown_quote():
 
     body = 'start ' + 'crossing the margin ' * 12 + '**last**'
     quoted = '> ' + body + '\ncontinued here\n>\n> final'
-    answer = quoted + '\n\nOutside the quote.'
+    answer = quoted + '\n---\nOutside the quote.\n\n***\n\n___\n\n  * * *\n\n```text\n---\n```'
     server = ThreadingHTTPServer(('127.0.0.1', 0), Model)
     server.requests, server.answer = [], answer
     server.conversation_title = 'Quote'
@@ -1518,15 +1568,19 @@ def markdown_quote():
         at = ui.send(b'\r')
         ui.wait('Outside the quote.', at)
         ui.wait('100 in / 30 out', at)
-        wait_for(ui, lambda: any('│ start' in text for text in screen(ui.data[at:]).values()))
+        wait_for(ui, lambda: list(screen(ui.data[at:]).values()).count('─' * 94) == 4)
         rows = screen(ui.data[at:])
         top = next(n for n, row in rows.items() if row.startswith('│ start'))
         bottom = next(n for n, row in rows.items() if row.startswith('│ final'))
         assert bottom - top >= 5 and all(rows[n].startswith('│') for n in range(top, bottom + 1)), rows
         assert rows[bottom - 2] == '│ continued here' and rows[bottom - 1] == '│'
+        assert rows[bottom + 1] == '─' * 94 and '---' in rows.values(), rows
         assert any(row.startswith('Outside the quote.') for row in rows.values())
         copied = ui.send(f'\x1b[<0;31;{top}M\x1b[<32;37;{bottom}M\x1b[<0;37;{bottom}m')
         ui.expect_copy(quoted, copied)
+        y = bottom + 1
+        copied = ui.send(f'\x1b[<0;31;{y}M\x1b[<32;124;{y}M\x1b[<0;124;{y}m')
+        ui.expect_copy('---', copied)
         payload = next(m['content'] for m in server.requests[0]['messages'] if m['role'] == 'user')
         size, count = len(payload.encode()), len(json.loads(payload)['history'])
         at = ui.send('/context\r')
@@ -1886,6 +1940,26 @@ def markdown(single_paragraph=False, unicode_body=False):
         server.server_close()
 
 
+def check_team_graph(ui, start, *, integrated):
+    # A flat tool list also contains all three names. Check the branches
+    # and the columns they connect, without fixing the terminal coordinates.
+    ui.wait('3 team members' if integrated else '2 team members', start)
+    for label in ('map_reduce', 'Specialist 1', 'Specialist 2', '┤'):
+        ui.wait(label, start)
+    if integrated:
+        ui.wait('Integrator', start)
+        ui.wait('├', start)
+    else:
+        ui.wait('•', start)
+    positions = {label: (int(y), int(x)) for y, x, label in re.findall(
+        rb'\x1b\[(\d+);(\d+)H(?:\x1b\[[0-9;]*m)*(map_reduce|Specialist [12]|Integrator)\x1b',
+        ui.data[start:])}
+    a, b = positions[b'Specialist 1'], positions[b'Specialist 2']
+    assert a[0] != b[0] and positions[b'map_reduce'][1] < a[1] == b[1], positions
+    if integrated:
+        assert positions[b'Integrator'][1] > a[1], positions
+
+
 def team_collaboration():
     gate = threading.Barrier(2, timeout=12)
     both_started = threading.Event()
@@ -1902,7 +1976,9 @@ def team_collaboration():
         def do_POST(self):
             request = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
             messages = request['messages']
-            if any('specialist delegated by Nomo' in str(m['content']) for m in messages if m['role'] == 'system'):
+            if any('Write a short conversation title' in str(m.get('content', '')) for m in messages):
+                body = completion(request, None, {'text': 'Collaboration'}, 'title')
+            elif any('specialist delegated by Nomo' in str(m['content']) for m in messages if m['role'] == 'system'):
                 task = json.loads(next(m['content'] for m in messages if m['role'] == 'user'))
                 role = task['role']
                 workers.append(role)
@@ -1940,8 +2016,7 @@ def team_collaboration():
         assert both_started.wait(10)
         graph = ui.send(b'\t')
         ui.wait('Agent topology', graph)
-        ui.wait('Specialist 1', graph)
-        ui.wait('Specialist 2', graph)
+        check_team_graph(ui, graph, integrated=False)
         continue_workers.set()
         ui.send(b'\t')
         ui.wait('TEAM_WORK_VERIFIED', at, timeout=35)
@@ -1972,9 +2047,10 @@ def team_collaboration():
             restored.wait('READY')
             graph = restored.send(b'\t')
             restored.wait('Agent topology', graph)
-            restored.wait('Specialist 1', graph)
-            restored.wait('Specialist 2', graph)
-            assert '─›'.encode() in restored.data[graph:]
+            check_team_graph(restored, graph, integrated=True)
+            details = restored.send(b'5')
+            restored.wait('From Specialist 1, Specialist 2', details)
+            restored.wait('JOINT_REPORT', details)
             restored.send(bytes([17]))
             restored.finish()
         finally:
@@ -3024,13 +3100,258 @@ def inside(mode):
         elif mode == 'pending-scroll':
             switch_scroll_latency(two_pending=True)
         else:
-            {'streaming': streaming_reply, 'switch-scroll': switch_scroll_latency, 'recent-sessions': recent_sessions, 'navigation': navigation_latency, 'switch-busy': switch_during_generation, 'controls': conversation_controls, 'latency': session_latency, 'drag': drag, 'demo': demo, 'live': live, 'recovery': recovery, 'models': models, 'smoke': smoke, 'titles': session_titles, 'markdown-quote': markdown_quote, 'markdown-table': markdown_table, 'markdown': markdown, 'markdown-long': lambda: markdown(True), 'markdown-unicode': lambda: markdown(True, True), 'team': team_collaboration, 'parallel-tools': parallel_tools, 'live-tools': live_tools, 'pending-command': pending_command_recovery, 'tool': tool, 'busy': busy, 'startup': startup_inside}[mode]()
+            {'streaming': streaming_reply, 'switch-scroll': switch_scroll_latency, 'recent-sessions': recent_sessions, 'navigation': navigation_latency, 'switch-busy': switch_during_generation, 'controls': conversation_controls, 'latency': session_latency, 'drag': drag, 'demo': demo, 'live': live, 'recovery': recovery, 'models': models, 'smoke': smoke, 'titles': session_titles, 'markdown-quote': markdown_quote, 'markdown-table': markdown_table, 'markdown': markdown, 'markdown-long': lambda: markdown(True), 'markdown-unicode': lambda: markdown(True, True), 'team': team_collaboration, 'parallel-tools': parallel_tools, 'live-tools': live_tools, 'pending-command': pending_command_recovery, 'tool': tool, 'busy': busy}[mode]()
     finally:
         record('resources', {name: (Path('/sys/fs/cgroup') / name).read_text()
                             for name in ['memory.max', 'memory.peak', 'memory.events']})
 
 
+def runtime_terminal():
+    """Exercise the real ABC launcher, including its model-free TUI policy."""
+    global OUT
+    root = Path(__file__).resolve().parents[1]
+    OUT = Path(tempfile.mkdtemp(prefix='nomo-abc-terminal-'))
+    project = OUT / 'project'
+    project.mkdir()
+    print(f'Evidence: {OUT}', flush=True)
+    ui = Terminal('runtime', 'live', [], command=[
+        str(root / 'gui/run'), str(project), '--runtime', '--offline',
+    ], cwd=root)
+    try:
+        ui.wait(BACKGROUND_QUERY, timeout=600)
+        at = ui.send(b'\x1b]11;rgb:ffff/ffff/ffff\x07')
+        ui.wait('READY')
+        for style in (LIGHT_INK, '48;2;239;242;248', '48;2;220;225;249'):
+            ui.wait(style, at, 5)
+        at = ui.send(b'\x1b]11;rgb:10/18/20\x1b\\')
+        for style in (DARK_INK, '48;2;27;34;48', '48;2;45;51;79'):
+            ui.wait(style, at, 5)
+        assert b'Select text: drag' not in ui.data
+        paste_navigation(ui)
+        at = ui.paste('abc abc tail')
+        ui.wait('abc abc tail', at, 5)
+        at = ui.send(b'\x1b[<0;38;46M\x1b[<32;41;46M\x1b[<0;41;46m')
+        ui.expect_copy('abc', at, 5)
+        ui.send(b'\x11')
+        ui.finish_terminal()
+        assert b'Run activity' not in ui.data[at:]
+        record('runtime_terminal', dict(light=True, dark=True, osc52=True, restored=True))
+    finally:
+        ui.close()
+
+
+def provider_terminal(name, project, server, runtime):
+    root = Path(__file__).resolve().parents[1]
+    env = dict(NOMO_MODEL_BASE_URL=f'http://host.docker.internal:{server.server_port}/v1',
+               NOMO_MODEL_ALLOW_PRIVATE='true', NOMO_MODEL_NAME='alpha-test', NOMO_MODEL_CHOICES='beta-test',
+               NOMO_MODEL_API_KEY='synthetic', NOMO_MODEL_API_KEY_FILE='', NOMO_NATIVE_STATE=str(OUT/'native'),
+               XDG_CONFIG_HOME=str(OUT/'config'), XDG_STATE_HOME=str(OUT/'state'),
+               ARK_API_KEY_FILE=str(OUT/'missing'), MINIMAX_API_KEY_FILE=str(OUT/'missing'))
+    cmd = [str(root/'gui/run'), str(project)] + (['--runtime'] if runtime else [])
+    return Terminal(name, 'live', [], environment=env, command=cmd, cwd=root)
+
+
+def runtime_permissions():
+    """Exercise the project floor, transient TUI controls and command approval."""
+    global OUT
+    OUT = Path(tempfile.mkdtemp(prefix='nomo-permissions-'))
+    print(f'Evidence: {OUT}', flush=True)
+    project = OUT / 'project'
+    project.mkdir()
+    (project / 'note.txt').write_text('one two\n')
+    (project / '.nomo.toml').write_text('[permissions]\nask = ["read_file"]\ndeny = ["python3"]\n')
+    server = ThreadingHTTPServer(('127.0.0.1', 0), Model)
+    server.requests = []
+    server.conversation_title = 'Permission test'
+    server.pty_calls = {
+        1: ('count_file', {'pathname': 'note.txt'}),
+        3: ('run_command', {'program': '/usr/bin/python3', 'arguments': ['--version']}),
+        5: ('run_command', {'program': 'head', 'arguments': ['note.txt']}),
+        7: ('read_file', {'pathname': 'note.txt'}),
+        9: ('search_project', {'pathname': '.', 'pattern': 'two', 'regex': False}),
+        11: ('write_file', {'pathname': 'note.txt', 'content': 'three\n'}),
+    }
+    server.answers = {2: 'COUNT_OK', 4: 'DENIED_OK', 6: 'APPROVED_OK',
+                      8: 'READ_OK', 10: 'SEARCH_OK', 12: 'EDIT_OK'}
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    ui = provider_terminal('permissions', project, server, True)
+    try:
+        ui.wait('READY', timeout=180)
+        for command, expected in [('/permissions', 'Permissions · this workspace'),
+                                  ('/permissions ask python3', 'The project denies python3'),
+                                  ('/permissions deny head', 'Deny · head'),
+                                  ('/permissions reset head', 'Ask · head'),
+                                  ('Count this file.', 'COUNT_OK'),
+                                  ('Run the blocked program.', 'DENIED_OK')]:
+            at = ui.send(command + '\r')
+            ui.wait(expected, at, 18)
+            ui.wait('READY', at, 10)
+            assert b'Type yes to approve' not in ui.data[at:]
+        assert 'bytes' in str(server.requests[1]['messages'][-1]) and '8' in str(server.requests[1]['messages'][-1])
+        assert 'does not allow /usr/bin/python3' in str(server.requests[3]['messages'][-1])
+        at = ui.send('Show the first line.\r')
+        ui.wait('Type yes to approve', at, 15)
+        assert b'/usr/bin/head' in ui.data[at:]
+        at = ui.send('yes\r')
+        ui.wait('APPROVED_OK', at, 15)
+        assert 'one two' in str(server.requests[5]['messages'][-1])
+        ui.wait('READY', at, 10)
+        at = ui.send('Read the file.\r')
+        ui.wait('Type yes to approve', at, 15)
+        assert b'read_file' in ui.data[at:] and b'note.txt' in ui.data[at:]
+        at = ui.send('yes\r')
+        ui.wait('READ_OK', at, 15)
+        ui.wait('READY', at, 10)
+        at = ui.send('Search the project.\r')
+        ui.wait('SEARCH_OK', at, 15)
+        assert b'Type yes to approve' not in ui.data[at:]
+        assert 'note.txt:1:one two' in str(server.requests[9]['messages'][-1])
+        ui.wait('READY', at, 10)
+        at = ui.send('Update the file.\r')
+        for preview in (b'/bin/mkdir', b'0-0.before', b'three', b'0-0.after'):
+            ui.wait(preview.decode(), at, 15)
+            ui.wait('Type yes to approve', ui.data.index(preview, at), 15)
+            at = ui.send('yes\r')
+        ui.wait('EDIT_OK', at, 15)
+        assert (project / 'note.txt').read_text() == 'three\n'
+        ui.send(b'\x11')
+        ui.finish_terminal()
+        record('permissions', dict(automatic=2, denied=1, approvals=6))
+    finally:
+        ui.close()
+        server.shutdown()
+        server.server_close()
+
+
+def runtime_recovery():
+    """One rejected program, one approved command and a transient post-tool failure."""
+    global OUT
+    OUT = Path(tempfile.mkdtemp(prefix='nomo-runtime-recovery-'))
+    project = OUT / 'project'
+    project.mkdir()
+    (project / 'note.txt').write_text('abc')
+    server = ThreadingHTTPServer(('127.0.0.1', 0), Model)
+    server.requests = []
+    server.conversation_title = 'Retry test'
+    server.pty_calls = {
+        1: ('run_command', {'program': 'node', 'arguments': ['--version']}),
+        3: ('run_command', {'program': 'wc', 'arguments': ['-c', 'note.txt']}),
+    }
+    server.failures = {4: (503, {'error': {'message': 'Temporary outage'}})}
+    server.answers = {2: 'PROGRAM_REFUSED', 5: 'COMMAND_RECOVERED'}
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    ui = provider_terminal('runtime-recovery', project, server, True)
+    try:
+        ui.wait('READY', timeout=600)
+        at = ui.send('Check the unavailable program.\r')
+        ui.wait('PROGRAM_REFUSED', at, 15)
+        ui.wait('READY', at)
+        assert b'Type yes to approve' not in ui.data[at:]
+        assert 'does not allow node' in str(server.requests[1]['messages'][-1])
+        at = ui.send('Count the file.\r')
+        ui.wait('Type yes to approve', at, 15)
+        assert b'/usr/bin/wc' in ui.data[at:] and b'note.txt' in ui.data[at:]
+        at = ui.send('yes\r')
+        ui.wait('Retrying model', at, 15)
+        ui.wait('COMMAND_RECOVERED', at, 15)
+        ui.wait('READY', at)
+        assert len(server.requests) == 5
+        messages = server.requests[3]['messages']
+        assert '3 note.txt' in str(messages[-1])
+        assert messages == server.requests[4]['messages']
+        assert b'RECOVERY REQUIRED' not in ui.data
+        ui.send(b'\x11')
+        ui.finish_terminal()
+        record('runtime_recovery', dict(model_requests=5, approvals=1, model_retries=1))
+    finally:
+        ui.close()
+        server.shutdown()
+        server.server_close()
+
+
+def providers(runtime):
+    """Real TUI and loopback HTTP. A new provider is saved without contacting it."""
+    global OUT
+    OUT = Path(tempfile.mkdtemp(prefix='nomo-providers-'))
+    project = OUT / 'project'
+    project.mkdir()
+    print(f'Evidence: {OUT}', flush=True)
+    server = ThreadingHTTPServer(('127.0.0.1', 0), Model)
+    server.requests = []
+    server.conversation_title = 'Synthetic title'
+    server.answers = {1: 'First route answered', 2: 'Second route answered'}
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    def choose(name):
+        at = ui.send(b'\x10')
+        ui.wait('Choose model', at)
+        ui.wait('Filter: ' + name, ui.send(name))
+        ui.wait('READY', ui.send('\r'))
+        ui.wait(name, at)
+    def exit_ui():
+        ui.send(b'\x11')
+        deadline = time.monotonic() + 25
+        while ui.process.poll() is None and time.monotonic() < deadline:
+            ui.pump()
+        assert ui.process.returncode == 0
+    secret = 'synthetic-only-provider-test'
+    ui = provider_terminal('provider', project, server, runtime)
+    try:
+        ui.wait('READY', timeout=600)
+        ui.command('First test', 'First route answered')
+        before = len(ui.data)
+        choose('beta-test')
+        ui.command('Second test', 'Second route answered')
+        assert [r['model'] for r in server.requests] == ['alpha-test', 'beta-test']
+        assert b'\x1b[?1049l' not in ui.data[before:] and b'OPENING' not in ui.data[before:]
+        at = ui.send('/provider\r')
+        ui.wait('Choose provider', at)
+        for preset in ('MiniMax', 'DeepSeek', 'Kimi'):
+            ui.wait(preset, at)
+        # The first row is this test's loopback provider. The next one is
+        # Coding Plan, whose suggestions are available without networking.
+        ui.wait('Provider settings', ui.send(b'\x1b[B\r'), 600)
+        ui.paste(secret)
+        ui.wait('Ark Coding Plan  ·  local suggestions', ui.send('\r'), 90)
+        ui.wait('READY', ui.send(b'\x1b'), 30)
+        assert not list((OUT/'config/nomo/providers').glob('*/key'))
+        ui.wait('Choose provider', ui.send('/provider\r'))
+        ui.wait('› + Add provider', ui.send(b'\x1b[B' * 8))
+        ui.wait('Provider settings', ui.send('\r'), 60)
+        for field in ['Test service', 'https://example.invalid/v1', 'one-test,two-test', secret]:
+            ui.paste(field)
+            at = ui.send('\r')
+        ui.wait('READY', at)
+        ui.wait('one-test', at)
+        assert secret.encode() not in ui.data
+        key, = (OUT/'config/nomo/providers').glob('*/key')
+        assert key.stat().st_mode & 0o777 == 0o600 and key.read_text() == secret
+        assert secret not in (key.parent/'provider.json').read_text()
+        choose('two-test')
+        exit_ui()
+        ui.close()
+        ui = provider_terminal('reopen', project, server, runtime)
+        ui.wait('READY')
+        ui.wait('two-test')
+        exit_ui()
+        assert len(server.requests) == 2
+        assert all(secret.encode() not in file.read_bytes() for file in OUT.rglob('*') if file.is_file() and file != key)
+        record('providers', dict(runtime=runtime, models=[r['model'] for r in server.requests],
+                                 masked=True, mode='0600', restored=True))
+    finally:
+        ui.close()
+        server.shutdown()
+        server.server_close()
+
+
 def host(mode):
+    if mode == 'runtime-permissions':
+        return runtime_permissions()
+    if mode == 'runtime-recovery':
+        return runtime_recovery()
+    if mode in ('runtime-providers', 'providers'):
+        return providers(mode == 'runtime-providers')
+    if mode == 'runtime-terminal':
+        return runtime_terminal()
     if mode == 'write-approval':
         return write_approval_recovery()
     if mode == 'approval':
@@ -3052,6 +3373,10 @@ def host(mode):
 def container(mode, evidence):
     root = Path(__file__).resolve().parents[1]
     uid, gid = os.getuid(), os.getgid()
+    cache = Path(os.environ.get('NOMO_TEST_APP_CACHE', evidence / 'cache'))
+    if mode in ('recovery', 'tool'):
+        # Match the launcher. A cold HIR build can exceed the 4 GiB runtime limit.
+        subprocess.run([root / 'scripts/nomo-application', '--prepare', 'native_tui', cache], check=True)
     command = ['docker', 'run', '--rm', '--network', 'none', '--init',
                '--cpus', '8', '--memory', '4g', '--memory-swap', '4g', '--pids-limit', '256',
                '--user', f'{uid}:{gid}', '--group-add', '10001', '--read-only',
@@ -3059,10 +3384,9 @@ def container(mode, evidence):
                '--tmpfs', '/tmp:rw,nosuid,nodev,noexec,size=512m,mode=1777']
     if mode in ('streaming', 'switch-scroll', 'pending-scroll', 'markdown', 'markdown-long') and os.environ.get('NOMO_TUI_TRACE') == '1':
         command += ['-e', 'NOMO_TUI_TRACE=1']
-    for cache in ['/workspace/.etas']:
-        command += ['--tmpfs', f'{cache}:rw,nosuid,nodev,noexec,size=16m,uid={uid},gid={gid},mode=0700']
+    command += ['--tmpfs', f'/workspace/.etas:rw,nosuid,nodev,noexec,size=16m,uid={uid},gid={gid},mode=0700']
     mounts = [(root, '/workspace', True), (evidence / 'project', '/project', False),
-              (Path(os.environ.get('NOMO_TEST_APP_CACHE', evidence / 'cache')), '/native-code-cache', False),
+              (cache, '/native-code-cache', False),
               (evidence / 'state', '/native-state', False), (evidence / 'control', '/native-launch', False),
               (evidence / 'proof', '/proof', False), (evidence / 'proof', '/native-evidence', False)]
     for source, target, readonly in mounts:
@@ -3075,101 +3399,58 @@ def container(mode, evidence):
     return subprocess.call(command)
 
 
-def startup_inside():
-    workspace = os.environ['NOMO_TEST_WORKSPACE']
-    environment = {'NOMO_MODEL_BASE_URL': 'http://127.0.0.1:1/v1',
-                   'NOMO_MODEL_ALLOW_PRIVATE': 'true', 'MINIMAX_API_KEY': 'synthetic-unused'}
-    cases = [('cold_artifact', ['--import', 'history.json']),
-             ('source_0264', ['--latest']), ('warm_artifact', ['--latest'])]
-    for name, args in cases:
-        if name == 'source_0264':
-            command = [SOURCE_CLI, '--no-config', '--cache', 'read-write',
-                       '--cache-root', '/proof/source-cache',
-                       '--profile-out', '/proof/' + name + '.profile.json',
-                       'run', '/workspace', '--flow', 'native_tui', '--profile', 'nomo-tui',
-                       '--allow-effects', '--trace-out', '/proof/' + name + '.trace.json',
-                       '--args', '--workspace', workspace, *args]
-            native = dict(environment, ETAS_HOST_MODEL_API_KEY='synthetic-unused',
-                          ETAS_HOST_MODEL_BASE_URL=environment['NOMO_MODEL_BASE_URL'],
-                          ETAS_HOST_MODEL_ALLOW_PRIVATE='true')
-            ui = Terminal(name, 'live', [], native, command=command)
-        else:
-            ui = Terminal(name, 'live', ['--workspace', workspace, *args], environment)
-        try:
-            ui.wait('n o m o')
-            frame = time.monotonic() - ui.started
-            ui.wait('READY')
-            ready = time.monotonic() - ui.started
-            ui.wait('Two saved messages · 鹈鹕 café.')
-            ui.send(b'\x11')
-            result = ui.finish()
-            profile = json.loads((OUT / (name + '.profile.json')).read_text())
-            frontend = sum(s['duration_ns'] for s in profile['spans'] if s['name'] == 'frontend.check') / 1e9
-            result.update(first_frame_s=round(frame, 3), ready_s=round(ready, 3),
-                          frontend_check_s=round(frontend, 3), restored_messages=2)
-            compile_path = OUT / (name + '.compile.profile.json')
-            if compile_path.exists():
-                build = json.loads(compile_path.read_text())
-                result['compile_s'] = round(build['total_duration_ns'] / 1e9, 3)
-                result['artifact_hit'] = next(c['value'] for c in build['counters'] if c['name'] == 'compile.artifact_hit')
-                result['exec_load_s'] = round(sum(s['duration_ns'] for s in profile['spans']
-                    if s['name'] == 'exec.load_artifact') / 1e9, 3)
-                assert not frontend, 'exec entered frontend.check'
-            record(name, result)
-        finally:
-            ui.close()
-    assert STAGES['warm_artifact']['artifact_hit'] == 1
-    assert STAGES['warm_artifact']['first_frame_s'] < STAGES['source_0264']['first_frame_s']
-    record('requests', {'model': 0, 'external_provider': 0})
-    record('artifact', {'bytes': Path('/native-code-cache/artifacts/native_tui.artifact').stat().st_size})
+def assert_prepared_tui(run):
+    assert (run / 'compile.log').read_text().strip() == 'Using prepared native_tui image.'
+    assert not (run / 'compile.profile.json').exists()
 
 
 def startup():
+    """Measure gui/run including Docker startup, first with an import, then a restore."""
     global OUT
     root = Path(__file__).resolve().parents[1]
-    OUT = evidence = Path(tempfile.mkdtemp(prefix='nomo-0300-startup-'))
-    for name in ['project', 'state', 'cache', 'control', 'proof']:
-        (evidence / name).mkdir()
+    OUT = evidence = Path(tempfile.mkdtemp(prefix='nomo-tui-startup-'))
+    project = evidence / 'project'
+    project.mkdir()
+    cache = Path(os.environ.get('NOMO_APPLICATION_CACHE_DIR', evidence / 'cache')).resolve()
     packet = {'format': 'nomo-native-conversation-1',
               'session': {'id': 'source', 'workspace': 'synthetic', 'title': 'Small saved conversation', 'metadata': '{}'},
               'events': [{'id': '0', 'role': 'user', 'name': '', 'text': 'Keep my short request.'},
                          {'id': '1', 'role': 'assistant', 'name': '', 'text': 'Two saved messages · 鹈鹕 café.'}]}
     (evidence / 'project/history.json').write_text(json.dumps(packet, ensure_ascii=False))
     print(f'Evidence: {evidence}', flush=True)
-    status = container('startup', evidence)
-    if status:
-        return status
-    return startup_launcher(evidence)
-
-
-def startup_launcher(evidence):
-    global OUT
-    root = Path(__file__).resolve().parents[1]
-    OUT = evidence
-    STAGES.update(json.loads((evidence / 'proof/result.json').read_text()))
-    previous_runs = set((evidence / 'state/traces').glob('run-*'))
-    ui = Terminal('launcher_warm', 'live', [], environment={
-        'MINIMAX_API_KEY': 'synthetic-unused', 'NOMO_MODEL_API_KEY_FILE': '', 'NOMO_MODEL_API_KEY': '',
+    env = {
         'NOMO_MODEL_BASE_URL': 'http://127.0.0.1:1/v1', 'NOMO_MODEL_ALLOW_PRIVATE': 'true',
-        'NOMO_APPLICATION_CACHE_DIR': str(evidence / 'cache'), 'NOMO_NATIVE_STATE': str(evidence / 'state')},
-        command=[str(root / 'gui/run'), str(evidence / 'project'), '--latest'], cwd=root)
-    try:
-        ui.wait('n o m o')
-        frame = time.monotonic() - ui.started
-        ui.wait('READY')
-        ready = time.monotonic() - ui.started
-        ui.wait('Two saved messages · 鹈鹕 café.')
-        ui.send(b'\x11')
-        result = finish_launcher(ui, evidence)
-        run, = set((evidence / 'state/traces').glob('run-*')) - previous_runs
-        build = json.loads((run / 'compile.profile.json').read_text())
-        assert next(c['value'] for c in build['counters'] if c['name'] == 'compile.artifact_hit') == 1
-        assert (run / 'exec.profile.json').exists() == (os.environ.get('NOMO_TUI_TRACE') == '1')
-        record('launcher_warm', dict(result, first_frame_s=round(frame, 3), ready_s=round(ready, 3), artifact_hit=1))
-    finally:
-        ui.close()
+        'NOMO_MODEL_NAME': 'smoke-test', 'NOMO_MODEL_API_KEY': 'synthetic', 'NOMO_MODEL_API_KEY_FILE': '',
+        'ARK_API_KEY_FILE': '/dev/null', 'MINIMAX_API_KEY_FILE': '/dev/null',
+        'XDG_CONFIG_HOME': str(evidence / 'config'), 'NOMO_NATIVE_STATE': str(evidence / 'state'),
+        'NOMO_NATIVE_TRACE_ROOT': str(evidence / 'state/traces'), 'NOMO_APPLICATION_CACHE_DIR': str(cache),
+    }
+    stamp = cache / 'artifacts/native_tui.artifact.source'
+    profile = cache / 'profiles/native_tui/compile.profile.json'
+    for name, args in [('launcher_import', ['--import', 'history.json']), ('launcher_warm', ['--latest'])]:
+        previous_runs = set((evidence / 'state/traces').glob('run-*'))
+        ui = Terminal(name, 'live', [], environment=env,
+                      command=[str(root / 'gui/run'), str(project), *args], cwd=root)
+        try:
+            ui.wait('n o m o', timeout=300)
+            frame = time.monotonic() - ui.started
+            ui.wait('READY')
+            ready = time.monotonic() - ui.started
+            ui.wait('Two saved messages · 鹈鹕 café.')
+            ui.send(b'\x11')
+            result = finish_launcher(ui, evidence)
+            run, = set((evidence / 'state/traces').glob('run-*')) - previous_runs
+            assert_prepared_tui(run)
+            assert (run / 'exec.profile.json').exists() == (os.environ.get('NOMO_TUI_TRACE') == '1')
+            build = (stamp.stat().st_mtime_ns, profile.stat().st_mtime_ns)
+            if name == 'launcher_import':
+                prepared = build
+            else:
+                assert build == prepared, 'warm launch repeated the prepare step'
+            record(name, dict(result, first_frame_s=round(frame, 3), ready_s=round(ready, 3)))
+        finally:
+            ui.close()
     return 0
-
 
 
 def finish_launcher(ui, evidence, failed=0):
@@ -3199,7 +3480,7 @@ def finish_launcher(ui, evidence, failed=0):
 def draft_shortcuts(ui):
     at = ui.paste('abc123abc')
     ui.wait('abc123abc', at)
-    assert re.search(b'abc123abc' + rb'\x1b\[\d+X', ui.data[at:]), 'draft padding was printed as spaces'
+    assert ' ▸ \x1b[97X'.encode() in ui.data[at:] and b'abc123abc\x1b' in ui.data[at:], 'draft padding was printed as spaces'
     # Both gestures were captured on Terminal.app. Send actual control bytes to
     # the public launcher, including its host PTY and Docker Compose transport.
     at = ui.send(b'\x1b[<0;90;47M\x1b[<32;91;47M\x1b[<32;92;47M\x1b[<32;93;47M\x1b[<0;93;47m')

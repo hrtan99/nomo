@@ -26,21 +26,21 @@ import nomo.domain.harness.work.context_error;
 import nomo.domain.harness.work.WorkLedger;
 
 type Check = { label: string, passed: bool };
-flow slash() -> string { return std.text.from_char('\\'); }
-flow checks() -> Array<Check> { return __CHECKS__; }
-flow evidence(value: Evidence, accepted: bool) -> bool { return (evidence_error(value) == "") == accepted; }
+flow slash() -> string = std.text.from_char('\\');
+flow checks() -> Array<Check> = __CHECKS__;
+flow evidence(value: Evidence, accepted: bool) -> bool = (evidence_error(value) == "") == accepted;
 flow finish(value: Evidence, summary: string, expected: Evidence, denied: bool) -> bool {
     return match finish_evidence(value, summary) { Ok(item) => !denied && item == expected, Err(_) => denied };
 }
-flow contextual(value: Context, accepted: bool) -> bool { return (context_error(value) == "") == accepted; }
+flow contextual(value: Context, accepted: bool) -> bool = (context_error(value) == "") == accepted;
 flow roundtrip(value: Context) -> bool {
     if context_error(value) != "" { return false; }
-    let message = Message.new(value); let conversion: Option<Message<JsonValue>> = message.cast<JsonValue>();
+    let message = Message::new(value); let conversion: Option<Message<JsonValue>> = message.cast<JsonValue>();
     let data = match conversion { Some(item) => item.body, None() => { return false; } };
     let encoded = match stringify(data) { Ok(item) => item, Err(_) => { return false; } };
     if byte_count(utf8_encode(encoded)) > 65536 { return false; }
     let parsed = match parse(encoded) { Ok(item) => item, Err(_) => { return false; } };
-    let parsed_message = Message.new(parsed); let converted: Option<Message<Context>> = parsed_message.cast<Context>();
+    let parsed_message = Message::new(parsed); let converted: Option<Message<Context>> = parsed_message.cast<Context>();
     return match converted { Some(item) => item.body == value, None() => false };
 }
 flow arguments(args: Array<string>, expected: Work, denied: bool) -> bool {

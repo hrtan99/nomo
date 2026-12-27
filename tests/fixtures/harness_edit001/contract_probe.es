@@ -21,8 +21,8 @@ import nomo.domain.harness.edit.decode_plan;
 import nomo.domain.harness.edit.EditLedger;
 
 type Check = { label: string, passed: bool };
-flow slash() -> string { return std.text.from_char('\\'); }
-flow checks() -> Array<Check> { return __CHECKS__; }
+flow slash() -> string = std.text.from_char('\\');
+flow checks() -> Array<Check> = __CHECKS__;
 flow child(raw: string, target: string, replacement: string, denied: bool) -> bool {
     return match decode_edit(raw) { Ok(value) => !denied && value.target == target && value.replacement == replacement, Err(_) => denied };
 }
@@ -32,16 +32,16 @@ flow plan(raw: string, expected: string, denied: bool) -> bool {
 flow arguments(args: Array<string>, expected: Input, denied: bool) -> bool {
     return match parse_args(args) { Ok(value) => !denied && value == expected, Err(_) => denied };
 }
-flow contextual(value: Context, accepted: bool) -> bool { return (context_error(value) == "") == accepted; }
+flow contextual(value: Context, accepted: bool) -> bool = (context_error(value) == "") == accepted;
 flow roundtrip(value: Context) -> bool {
     if context_error(value) != "" { return false; }
-    let message = Message.new(value);
+    let message = Message::new(value);
     let converted: Option<Message<JsonValue>> = message.cast<JsonValue>();
     let data = match converted { Some(item) => item.body, None() => { return false; } };
     let encoded = match stringify(data) { Ok(item) => item, Err(_) => { return false; } };
     if byte_count(utf8_encode(encoded)) > 65536 { return false; }
     let parsed = match parse(encoded) { Ok(item) => item, Err(_) => { return false; } };
-    let parsed_message = Message.new(parsed);
+    let parsed_message = Message::new(parsed);
     let decoded: Option<Message<Context>> = parsed_message.cast<Context>();
     return match decoded { Some(item) => item.body == value, None() => false };
 }

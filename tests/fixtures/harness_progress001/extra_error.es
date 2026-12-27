@@ -1,6 +1,6 @@
 module app.callable_negative;
 import nomo.application.harness.ports.ProgressSink;
 flow bad(value: string) -> unit ![Error<string>] ~ ProgressSink {
-    if value != "" { perform Error<string>.raise("intentional outside-bound error"); }
+    if value != "" { perform Error<string>::raise("intentional outside-bound error"); }
 }
-public flow observe(args: Array<string>) -> i32 { return 0; }
+public flow observe(args: Array<string>) -> i32 = 0;

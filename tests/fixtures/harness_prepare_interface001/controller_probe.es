@@ -81,10 +81,10 @@ flow run_case(label: string, mode: string, chain: bool) -> Result<Pending, Failu
         println("PORT " + label + " stage " + name);
     };
     return prepare_with(input(), original, chain, false, false) with {
-        HarnessWorkStage.write(name, state) => log(name, state);
-        HarnessProgress.write(_) => ();
-        DiagnosticOutput.write(_) => ();
-        LegacyStringStages.main(value) => {
+        HarnessWorkStage::write(name, state) => log(name, state);
+        HarnessProgress::write(_) => ();
+        DiagnosticOutput::write(_) => ();
+        LegacyStringStages::main(value) => {
             let expected = ReadContext { phase = value.phase, request = "Q", task = if value.phase == "plan" { "" } else { "T" },
                 result = if value.phase == "plan" { "" } else { "Seen blue" }, tool = if value.phase == "plan" { "" } else { "read" },
                 outcome = if value.phase == "plan" { "" } else { "complete: blue<LF>" }, allowed = ["a.txt"] };
@@ -93,28 +93,28 @@ flow run_case(label: string, mode: string, chain: bool) -> Result<Pending, Failu
             let answer = if value.phase == "plan" { if mode == "bad_plan" { "broken" } else { "[\"delegate\",\"T\"]" } } else { "Answer" };
             answer
         }
-        LegacyStringStages.child(task, allowed, selected) => {
+        LegacyStringStages::child(task, allowed, selected) => {
             let expected = add(empty_history(), event("user", "context", "original", "Q"));
             if task != "T" || allowed != ["a.txt"] || selected != expected { abort("read child inputs changed"); }
             println("PORT " + label + " read-child");
             child(if mode == "bad_child" { "WRONG" } else { "Q" })
         }
-        EditOriginal.read(path) => {
+        EditOriginal::read(path) => {
             if path != "dir/file.txt" { abort("original path changed"); }
             println("PORT " + label + " read-original " + path);
             if mode == "abort" { abort("D9_EXPECTED_READ_ABORT"); }
             let answer: Result<string, string> = if mode == "read_error" { Err("synthetic read refused") } else { Ok("old\n") };
             answer
         }
-        LegacyEditStages.plan(value) => {
+        LegacyEditStages::plan(value) => {
             if value != edit_context("plan", "") { abort("edit plan context changed"); }
             println("PORT " + label + " edit-plan"); "[\"delegate\",\"edit T\"]"
         }
-        LegacyEditStages.child(value) => {
+        LegacyEditStages::child(value) => {
             if value != edit_context("child", "edit T") { abort("edit child context changed"); }
             println("PORT " + label + " edit-child"); "[\"edit\",\"old\",\"blue\"]"
         }
-        LegacyEditStages.aggregate(_) => abort("unexpected edit aggregate");
+        LegacyEditStages::aggregate(_) => abort("unexpected edit aggregate");
     };
 }
 flow verify(label: string, mode: string, chain: bool, expected: string, read: ReadLedger, edit: EditLedger) -> unit {
@@ -147,12 +147,12 @@ public flow abort_probe(args: Array<string>) -> i32 {
 
 flow prepare_stages<S ~ WorkModelStages>(stages: S) -> Result<Pending, Failure> {
     return prepare_legacy(stages, input()) with {
-        EditOriginal.read(path) => {
+        EditOriginal::read(path) => {
             if path != "dir/file.txt" { abort("injected original path changed"); }
             Ok("old\n")
         }
-        HarnessProgress.write(_) => ();
-        DiagnosticOutput.write(_) => ();
+        HarnessProgress::write(_) => ();
+        DiagnosticOutput::write(_) => ();
     };
 }
 

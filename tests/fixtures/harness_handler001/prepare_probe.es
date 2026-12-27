@@ -18,7 +18,7 @@ import nomo.application.resources.EditableRoot;
 
 // Production composition only: no source Model handler, admission, execution,
 // summary or synthetic completion. The input supplies no file contents.
-public flow observe(args: Array<string>) -> i32 ![Console, Fs.read<ReadOnlyRoot>, Fs.stat<EditableRoot>, Fs.read<EditableRoot>, Error<IndexError>, Error<ConsoleError>, Error<FileError>] {
+public flow observe(args: Array<string>) -> i32 ![Console, Fs::read<ReadOnlyRoot>, Fs::stat<EditableRoot>, Fs::read<EditableRoot>, Error<IndexError>, Error<ConsoleError>, Error<FileError>] {
     let input = match parse(args) { Ok(value) => value, Err(error) => { println("REFUSED " + error); return 1; } };
     if input.edit.help { println("REFUSED prepare component requires explicit selectors and task"); return 1; }
     let pending = match prepare_work(input) {
@@ -30,7 +30,7 @@ public flow observe(args: Array<string>) -> i32 ![Console, Fs.read<ReadOnlyRoot>
     }
     // Observe the complete actual Pending. This is not a replacement record
     // comparator or a change to the original E17 full-record-equality oracle.
-    let message = Message.new(pending);
+    let message = Message::new(pending);
     let converted: Option<Message<JsonValue>> = message.cast<JsonValue>();
     let body = match converted { Some(value) => value.body, None() => abort("Pending JSON projection failed"), };
     let encoded = match stringify(body) { Ok(value) => value, Err(_) => abort("Pending JSON encoding failed"), };

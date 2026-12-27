@@ -27,7 +27,7 @@ import nomo.bootstrap.harness.model_tool_run_loop as run_loop;
 import nomo.domain.workspace.valid_path;
 
 flow emit_action(value: Action) -> unit {
-    let message = Message.new(value);
+    let message = Message::new(value);
     let converted: Option<Message<JsonValue>> = message.cast<JsonValue>();
     let json = match converted { Some(item) => item.body, None() => abort("test action conversion"), };
     let encoded = match stringify(json) { Ok(item) => item, Err(_) => abort("test action JSON"), };
@@ -42,7 +42,7 @@ flow limits(steps: i32, calls: usize, tokens: usize, scan: usize) -> Limits {
     return Limits { steps = steps, calls = calls, tokens = tokens, scan = scan };
 }
 
-flow pure_path(args: Array<string>) -> bool { return valid_path(args[0]); }
+flow pure_path(args: Array<string>) -> bool = valid_path(args[0]);
 
 // No Model/File action is needed for the pure protocol and reservation cases.
 flow probe(args: Array<string>) -> i32 {
@@ -59,7 +59,7 @@ flow probe(args: Array<string>) -> i32 {
     if mode == "context" {
         let context = Context { history = [Event { role = "tool", kind = "complete", name = "search", text = args[1] }],
             allowed = [args[2], args[3]], final_only = true };
-        let message = Message.new(context);
+        let message = Message::new(context);
         let converted: Option<Message<JsonValue>> = message.cast<JsonValue>();
         let json = match converted { Some(item) => item.body, None() => abort("test context conversion"), };
         let encoded = match stringify(json) { Ok(item) => item, Err(_) => abort("test context JSON"), };

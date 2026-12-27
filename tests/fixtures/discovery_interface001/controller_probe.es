@@ -162,7 +162,7 @@ flow token_bound(token: string, accepted: bool) -> bool {
     return match successor(parent, token, "child-op", "update target from context", ["context.txt"], turn_caps()) { Ok(_) => accepted, Err(_) => !accepted };
 }
 
-flow slash() -> string { return std.text.from_char('\\'); }
+flow slash() -> string = std.text.from_char('\\');
 flow copied_journal(row: Record, phase: string) -> Result<Journal, string> {
     let captured = match row.work {
         Some(value) => value,
@@ -232,52 +232,52 @@ flow changed(view: Snapshot, mode: string) -> Snapshot {
 }
 flow selected(kind: string, requested: string, expected: Array<string>) -> bool {
     let view = match frame(kind) { Ok(value) => value, Err(_) => { return false; } };
-    let selector = match requested { "all" => Selector.All, "latest" => Selector.Latest, "parent" => Selector.Parent, _ => Selector.Exact(requested) };
+    let selector = match requested { "all" => Selector::All, "latest" => Selector::Latest, "parent" => Selector::Parent, _ => Selector::Exact(requested) };
     let rows = match choose(view, "owned", "target.txt", selector) { Ok(value) => value, Err(_) => { return false; } };
     var ids: Array<string> = []; for row in rows limit Iterations(2) { ids = ids.push(row.id); }
     return ids == expected;
 }
 flow selection_refused(kind: string, requested: string) -> bool {
     let view = match frame(kind) { Ok(value) => value, Err(_) => { return false; } };
-    return match choose(view, "owned", "target.txt", if requested == "parent" { Selector.Parent } else { Selector.Exact(requested) }) { Ok(_) => false, Err(_) => true };
+    return match choose(view, "owned", "target.txt", if requested == "parent" { Selector::Parent } else { Selector::Exact(requested) }) { Ok(_) => false, Err(_) => true };
 }
 flow latest_metadata(kind: string, phase: string, journal: string, can_continue: bool) -> bool {
     let view = match frame(kind) { Ok(value) => value, Err(_) => { return false; } };
-    let rows = match choose(view, "owned", "target.txt", Selector.Latest) { Ok(value) => value, Err(_) => { return false; } };
+    let rows = match choose(view, "owned", "target.txt", Selector::Latest) { Ok(value) => value, Err(_) => { return false; } };
     return rows[0].phase == phase && journal_phase(view, rows[0].turn) == journal && eligible(view, "owned", "target.txt") == can_continue;
 }
 flow invalid_graph(kind: string, mode: string) -> bool {
     let view = match frame(kind) { Ok(value) => changed(value, mode), Err(_) => { return false; } };
     return selection_error(view, "owned", "target.txt") != "" && !eligible(view, "owned", "target.txt") &&
-        match choose(view, "owned", "target.txt", Selector.Latest) { Ok(_) => false, Err(_) => true };
+        match choose(view, "owned", "target.txt", Selector::Latest) { Ok(_) => false, Err(_) => true };
 }
 
 flow selector(value: string) -> Selector {
-    return match value { "all" => Selector.All, "latest" => Selector.Latest, "parent" => Selector.Parent, _ => Selector.Exact(value) };
+    return match value { "all" => Selector::All, "latest" => Selector::Latest, "parent" => Selector::Parent, _ => Selector::Exact(value) };
 }
 flow discover_case(label: string, kind: string, requested: string, authority: string, fail_at: i32, drift_at: i32, difference: string, workspace: string, expected_error: string) -> bool {
     let view = match frame(kind) { Ok(value) => value, Err(_) => { return false; } };
     var captures: i32 = 0;
     let result = discover_controller(workspace, "target.txt", selector(requested)) with { 
-        SessionObservation.capture(pass) => {
+        SessionObservation::capture(pass) => {
             captures = captures + 1;
-            let phase = match pass { ObservationPass.First => "first", ObservationPass.Recheck => "recheck" };
+            let phase = match pass { ObservationPass::First => "first", ObservationPass::Recheck => "recheck" };
             println("PORT " + label + " capture " + from_i32(captures) + " " + phase);
             let selected = if captures == drift_at { changed(view, difference) } else { view };
             let answer: Result<Snapshot, string> = if captures == fail_at { Err("capture refused") } else { Ok(selected) };
             answer
         }
-        DiscoveryAuthority.inspect(id, workspace, path) => {
+        DiscoveryAuthority::inspect(id, workspace, path) => {
             println("PORT " + label + " inspect " + id);
             if workspace != "owned" || path != "target.txt" { abort("incorrect authority binding"); }
-            let rows = match choose(view, workspace, path, Selector.Exact(id)) { Ok(value) => value, Err(_) => abort("unexpected inspect"), };
+            let rows = match choose(view, workspace, path, Selector::Exact(id)) { Ok(value) => value, Err(_) => abort("unexpected inspect"), };
             var answer: Result<Option<Record>, string> = Ok(Some(rows[0]));
             if authority == "error" || (authority == "second_error" && id == "child-op") { answer = Err("inspect refused"); }
             else if authority == "missing" { answer = Ok(None()); }
             else if authority == "row" || (authority == "second_row" && id == "child-op") { answer = Ok(Some(patched(rows[0], "parent_id"))); }
             resume answer;
         }
-        DiscoveryAuthority.confirmed_parent(id, workspace, path) => {
+        DiscoveryAuthority::confirmed_parent(id, workspace, path) => {
             println("PORT " + label + " parent " + id);
             if id != "root-op" || workspace != "owned" || path != "target.txt" { abort("incorrect parent binding"); }
             let root = match view.root { Some(value) => value, None() => abort("unexpected parent"), };
@@ -294,25 +294,25 @@ flow parent_case(label: string, kind: string, authority: string, fail_at: i32, d
     let view = match frame(kind) { Ok(value) => value, Err(_) => { return false; } };
     var captures: i32 = 0;
     let result = latest_controller(workspace, "target.txt") with { 
-        SessionObservation.capture(pass) => {
+        SessionObservation::capture(pass) => {
             captures = captures + 1;
-            let phase = match pass { ObservationPass.First => "first", ObservationPass.Recheck => "recheck" };
+            let phase = match pass { ObservationPass::First => "first", ObservationPass::Recheck => "recheck" };
             println("PORT " + label + " capture " + from_i32(captures) + " " + phase);
             let selected = if captures == drift_at { changed(view, difference) } else { view };
             let answer: Result<Snapshot, string> = if captures == fail_at { Err("capture refused") } else { Ok(selected) };
             answer
         }
-        DiscoveryAuthority.inspect(id, workspace, path) => {
+        DiscoveryAuthority::inspect(id, workspace, path) => {
             println("PORT " + label + " inspect " + id);
             if workspace != "owned" || path != "target.txt" { abort("incorrect authority binding"); }
-            let rows = match choose(view, workspace, path, Selector.Exact(id)) { Ok(value) => value, Err(_) => abort("unexpected inspect"), };
+            let rows = match choose(view, workspace, path, Selector::Exact(id)) { Ok(value) => value, Err(_) => abort("unexpected inspect"), };
             var answer: Result<Option<Record>, string> = Ok(Some(rows[0]));
             if authority == "error" || (authority == "second_error" && id == "child-op") { answer = Err("inspect refused"); }
             else if authority == "missing" { answer = Ok(None()); }
             else if authority == "row" || (authority == "second_row" && id == "child-op") { answer = Ok(Some(patched(rows[0], "parent_id"))); }
             resume answer;
         }
-        DiscoveryAuthority.confirmed_parent(id, workspace, path) => {
+        DiscoveryAuthority::confirmed_parent(id, workspace, path) => {
             println("PORT " + label + " parent " + id);
             if id != "root-op" || workspace != "owned" || path != "target.txt" { abort("incorrect parent binding"); }
             let root = match view.root { Some(value) => value, None() => abort("unexpected parent"), };
@@ -325,7 +325,7 @@ flow parent_case(label: string, kind: string, authority: string, fail_at: i32, d
  };
     return match result { Ok(value) => expected_error == "" && value == "root-op", Err(error) => error == expected_error };
 }
-public flow discovery_unhandled() -> bool { return match discover_controller("owned", "target.txt", Selector.All) { Ok(_) => true, Err(_) => false }; }
+public flow discovery_unhandled() -> bool { return match discover_controller("owned", "target.txt", Selector::All) { Ok(_) => true, Err(_) => false }; }
 public flow latest_unhandled() -> bool { return match latest_controller("owned", "target.txt") { Ok(_) => true, Err(_) => false }; }
 public flow exercise(args: Array<string>) -> i32 {
     let checks: Array<Check> = [__CHECKS__];

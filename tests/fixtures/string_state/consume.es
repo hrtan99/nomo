@@ -304,69 +304,69 @@ public flow main(args: Array<string>) -> i32 ![
         Some(value) => value,
         None() => abort("missing migrated row")
     };
-    expect(row_1.phase == JournalPhase.Applying, "journal applying retained");
-    expect(row_2.phase == StepPhase.Applying, "step applying retained");
-    expect(row_3.phase == JobPhase.Started, "job state retained");
-    expect(row_4.phase == JobEventKind.Output && row_4.exit_code == Some(37), "output event retained");
-    expect(row_6.phase == ChatPhase.Running, "chat reservation retained");
-    expect(row_8.slot == CheckSlot.First, "check slot typed");
-    expect(row_9.phase == DemoClaimPhase.ContinueClaimed, "one-shot claim retained");
+    expect(row_1.phase == JournalPhase::Applying, "journal applying retained");
+    expect(row_2.phase == StepPhase::Applying, "step applying retained");
+    expect(row_3.phase == JobPhase::Started, "job state retained");
+    expect(row_4.phase == JobEventKind::Output && row_4.exit_code == Some(37), "output event retained");
+    expect(row_6.phase == ChatPhase::Running, "chat reservation retained");
+    expect(row_8.slot == CheckSlot::First, "check slot typed");
+    expect(row_9.phase == DemoClaimPhase::ContinueClaimed, "one-shot claim retained");
     expect(
-        row_10.history[0].result.phase == SummaryState.Complete(SummaryProvenance.V5(SummarySource.Model)),
+        row_10.history[0].result.phase == SummaryState::Complete(SummaryProvenance::V5(SummarySource::Model)),
         "historical provenance retained"
     );
     expect(
-        row_10.current.result.phase == SummaryState.Running(WorkProfile.HighInputV2),
+        row_10.current.result.phase == SummaryState::Running(WorkProfile::HighInputV2),
         "configured reservation retained"
     );
     expect(
-        row_10.history[0].check.phase == CheckState.Complete(CheckOutcome.Failed(37)),
+        row_10.history[0].check.phase == CheckState::Complete(CheckOutcome::Failed(37)),
         "failed check numeric code"
     );
-    expect(row_10.current.check.phase == CheckState.Running, "running check remains unresolved");
-    expect(row_11.phase == LiteralEditPhase.Intent, "literal edit intent retained");
+    expect(row_10.current.check.phase == CheckState::Running, "running check remains unresolved");
+    expect(row_11.phase == LiteralEditPhase::Intent, "literal edit intent retained");
     expect(
-        row_13.events[0].role == TraceRole.User
-            && row_13.events[0].kind == TraceKind.Input,
+        row_13.events[0].role == TraceRole::User
+            && row_13.events[0].kind == TraceKind::Input,
         "fixed trace vocabulary"
     );
-    expect(row_14.phase == CheckpointRecordPhase.Claimed, "checkpoint claim retained");
-    expect(row_15.phase == SuccessorRecordPhase.Admitted, "successor admission retained");
-    expect(row_16.phase == CheckState.Running, "check reservation retained");
-    expect(row_17.phase == CheckState.Complete(CheckOutcome.Passed), "passed result typed");
-    expect(row_18.phase == WorkPhase.Abandoned, "abandoned work not completed");
-    expect(row_19.phase == FollowupPhase.Running, "followup reservation retained");
+    expect(row_14.phase == CheckpointRecordPhase::Claimed, "checkpoint claim retained");
+    expect(row_15.phase == SuccessorRecordPhase::Admitted, "successor admission retained");
+    expect(row_16.phase == CheckState::Running, "check reservation retained");
+    expect(row_17.phase == CheckState::Complete(CheckOutcome::Passed), "passed result typed");
+    expect(row_18.phase == WorkPhase::Abandoned, "abandoned work not completed");
+    expect(row_19.phase == FollowupPhase::Running, "followup reservation retained");
     expect(
-        row_26.choice == RecoveryChoice.Abandon
-            && row_18.phase == WorkPhase.Abandoned,
+        row_26.choice == RecoveryChoice::Abandon
+            && row_18.phase == WorkPhase::Abandoned,
         "recovery decision does not settle effect"
     );
     expect(
-        row_27.snapshot.mode == SessionMode.Stub
-            && row_27.snapshot.lifecycle == SessionLifecycle.RecoveryRequired,
+        row_27.snapshot.mode == SessionMode::Stub
+            && row_27.snapshot.lifecycle == SessionLifecycle::RecoveryRequired,
         "session mode and recovery state"
     );
-    expect(row_28.phase == ChainEditPhase.Intent, "journal intent retained");
-    expect(row_29.phase == ChainPhase.Admitted, "chain admission retained");
-    expect(row_30.phase == StoredWorkPhase.SummaryUnconfirmed, "unconfirmed summary retained");
+    expect(row_28.phase == ChainEditPhase::Intent, "journal intent retained");
+    expect(row_29.phase == ChainPhase::Admitted, "chain admission retained");
+    expect(row_30.phase == StoredWorkPhase::SummaryUnconfirmed, "unconfirmed summary retained");
     expect(row_31 == 9007199254740993, "exact large integer counter");
     expect(row_1.call == 9007199254740993, "exact large integer journal call");
-    expect(row_36.kind == CopyKind.Fork && row_36.phase == CopyPhase.Copying, "copy progress retained");
-    expect(row_37.phase == ArchivedJobPhase.Unknown, "archived job has no live claim");
+    expect(row_36.kind == CopyKind::Fork && row_36.phase == CopyPhase::Copying, "copy progress retained");
+    expect(row_37.phase == ArchivedJobPhase::Unknown, "archived job has no live claim");
     expect(row_38 == utf8_encode("鹈鹕\0\n"), "raw bytes exact");
     expect(row_39 == 9007199254740993, "exact large integer attempt counter");
-    expect(row_40.phase == AttemptPhase.ClosedUnknown, "unknown attempt remains unknown");
+    expect(row_40.phase == AttemptPhase::ClosedUnknown, "unknown attempt remains unknown");
     expect(
-        row_41.phase == ChainEditPhase.Intent
-            && row_42.base.phase == ChainPhase.Admitted,
+        row_41.phase == ChainEditPhase::Intent
+            && row_42.base.phase == ChainPhase::Admitted,
         "v4 root namespace retained"
     );
     expect(row_34.role == "鹈鹕\\nreserved: role", "open imported role retained verbatim");
     protocol(
         "trace",
         wire_trace(TraceEvent {
-            role = TraceRole.User,
-            kind = TraceKind.Input,
+            role = TraceRole::User,
+            kind = TraceKind::Input,
             name = "",
             text = "鹈鹕\n"
         })
@@ -376,20 +376,20 @@ public flow main(args: Array<string>) -> i32 ![
         wire_check_attempt(
             CheckAttempt {
                 format = 1,
-                phase = CheckState.Complete(CheckOutcome.Failed(37)),
+                phase = CheckState::Complete(CheckOutcome::Failed(37)),
                 id = "check",
                 digest = "digest"
             }
         )
     );
-    protocol("reference", wire_reference(EventReference.Bound("operation", ReferencePhase.Request)));
+    protocol("reference", wire_reference(EventReference::Bound("operation", ReferencePhase::Request)));
     protocol("continuous", wire_continuous(row_10.current));
     let context: ReadContext = ReadContext {
-        phase = ReadStage.Aggregate,
+        phase = ReadStage::Aggregate,
         request = "question",
         task = "task",
         result = "result",
-        tool = Some(ReadOperation.Search),
+        tool = Some(ReadOperation::Search),
         outcome = "complete: result",
         allowed = ["a.txt"]
     };

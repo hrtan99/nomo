@@ -17,8 +17,8 @@ import nomo.domain.editing.same_binding;
 import nomo.domain.editing.same_record;
 
 type Check = { label: string, passed: bool };
-flow slash() -> string { return std.text.from_char('\\'); }
-flow checks() -> Array<Check> { return __CHECKS__; }
+flow slash() -> string = std.text.from_char('\\');
+flow checks() -> Array<Check> = __CHECKS__;
 
 flow arguments(input: Array<string>, applying: bool, expected: Options, error: string) -> bool {
     return match parse(input, applying) {
@@ -32,7 +32,7 @@ flow encoded(values: Array<string>, expected: string, error: string) -> bool {
         Ok(value) => {
             if error != "" || value != expected { return false; }
             let parsed = match parse_json(value) { Ok(item) => item, Err(_) => { return false; } };
-            let message = Message.new(parsed);
+            let message = Message::new(parsed);
             let converted: Option<Message<Array<string>>> = message.cast<Array<string>>();
             return match converted { Some(item) => item.body == values, None() => false };
         }

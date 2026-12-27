@@ -45,7 +45,7 @@ public flow main(args: Array<string>) -> i32 {
     let too_many = Bundle { format = 1, session_id = "session", save_id = "save", bodies = many };
     match encode(too_many) { Ok(_) => { return 3; }, Err(_) => { println("PASS encode count"); } }
     let input = match parse(read_all()) { Ok(value) => value, Err(_) => { return 4; } };
-    let message = Message.new(input);
+    let message = Message::new(input);
     let converted: Option<Message<Array<string>>> = message.cast<Array<string>>();
     let candidates = match converted {
         Some(converted) => converted.body, None => { return 5; }

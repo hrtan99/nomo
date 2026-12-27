@@ -11,7 +11,7 @@ public type CommandJournal = { kind: string, role: string, name: string, label: 
 
 public flow journal(mode: CommandMode, program: string) -> CommandJournal {
     return match mode {
-        CommandMode.Mutating => CommandJournal { kind = "command", role = "tool_call", name = "command", label = program },
-        CommandMode.Observation(name) => CommandJournal { kind = "observation", role = "observation_call", name = name, label = name }
+        CommandMode::Mutating => CommandJournal { kind = "command", role = "tool_call", name = "command", label = program },
+        CommandMode::Observation(name) => CommandJournal { kind = "observation", role = "observation_call", name = name, label = name }
     };
 }

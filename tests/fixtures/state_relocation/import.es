@@ -27,7 +27,7 @@ impl Destination ~ RelocatedStateDestination {
 }
 
 public flow main(args: Array<string>) -> i32 ![
-    Fs.read<MigrationRoot>,
+    Fs::read<MigrationRoot>,
     Memory,
     Console,
     Error<std.fs.IOError>,

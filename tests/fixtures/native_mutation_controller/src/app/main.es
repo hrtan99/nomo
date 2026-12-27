@@ -65,12 +65,12 @@ flow execute(history: NativeHistory, session: string, mode: string, edit: string
     let journals = NativeChangeJournals {};
     return handle if mode == "apply" { apply_plan("write_file", [Change { operation = "write", path = "note.txt", target = "", text = "before new\n" }]) }
         else { if mode == "undo" { undo_changes(edit) } else { rollback_changes(edit) } } with {
-        SessionContext.current() => session;
-        MutationFiles.backup(id) => "/fixture-snapshots/" + id;
-        MutationFiles.normalize(path) => path;
-        MutationFiles.exists(path) => file(path).exists;
-        MutationFiles.read(path) => file(path).text;
-        MutationFiles.replace(preview) => {
+        SessionContext::current() => session;
+        MutationFiles::backup(id) => "/fixture-snapshots/" + id;
+        MutationFiles::normalize(path) => path;
+        MutationFiles::exists(path) => file(path).exists;
+        MutationFiles::read(path) => file(path).text;
+        MutationFiles::replace(preview) => {
             let path = preview.path;
             let text = preview.after;
             let pending = match pending_request(session) { Some(value) => value, None() => abort("write had no pending owner"), };
@@ -85,20 +85,20 @@ flow execute(history: NativeHistory, session: string, mode: string, edit: string
             Data.Files.put(path, FileState { exists = true, text = text });
             true
         }
-        MutationFiles.command(program, arguments, call) => if command(program, arguments) { MutationCommand.Succeeded } else { MutationCommand.Failed };
-        ChangeJournal.lookup(id) => journals.lookup(id);
-        ChangeJournal.insert(value) => journals.insert(value);
-        ChangeJournal.save(value) => journals.save(value);
-        ChangeJournal.step(key) => journals.step(key);
-        ChangeJournal.save_step(key, value) => journals.save_step(key, value);
-        ChangeJournal.list(selected) => journals.list(selected);
-        MutationHistory.record(role, name, value, call) => handle save_record(role, name, value, call) with { SessionContext.current() => session; };
-        MutationHistory.finish(name, call, value) => handle tool_finished(name, call, value) with { SessionContext.current() => session; };
-        MutationHistory.session(id) => history.load(id);
-        MutationHistory.pending(id) => pending_request(id);
-        MutationHistory.message(id, index) => history.message(id, index);
-        MutationHistory.published(id, call, name) => result_published(id, call, name);
-        MutationOutput.write(line) => println(line);
+        MutationFiles::command(program, arguments, call) => if command(program, arguments) { MutationCommand::Succeeded } else { MutationCommand::Failed };
+        ChangeJournal::lookup(id) => journals.lookup(id);
+        ChangeJournal::insert(value) => journals.insert(value);
+        ChangeJournal::save(value) => journals.save(value);
+        ChangeJournal::step(key) => journals.step(key);
+        ChangeJournal::save_step(key, value) => journals.save_step(key, value);
+        ChangeJournal::list(selected) => journals.list(selected);
+        MutationHistory::record(role, name, value, call) => handle save_record(role, name, value, call) with { SessionContext::current() => session; };
+        MutationHistory::finish(name, call, value) => handle tool_finished(name, call, value) with { SessionContext::current() => session; };
+        MutationHistory::session(id) => history.load(id);
+        MutationHistory::pending(id) => pending_request(id);
+        MutationHistory::message(id, index) => history.message(id, index);
+        MutationHistory::published(id, call, name) => result_published(id, call, name);
+        MutationOutput::write(line) => println(line);
     };
 }
 

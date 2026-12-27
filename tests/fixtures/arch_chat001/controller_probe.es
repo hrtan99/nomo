@@ -45,7 +45,7 @@ type OriginalCheck = { label: string, mode: string, ledger: ReadLedger, usage: R
 type Vector = { label: string, request: string, allowed: Array<string>, before: Invocation, plan: Context,
     aggregate: Context, task: string, selected: State, child: LoopTurn, raw_plan: string, answer: string,
     expected: TurnResult };
-flow slash() -> string { return std.text.from_char('\\'); }
+flow slash() -> string = std.text.from_char('\\');
 flow event(role: string, kind: string, name: string, text: string) -> Event {
     return Event { role = role, kind = kind, name = name, text = text };
 }
@@ -55,7 +55,7 @@ flow sample(events: Array<Event>, spent: i32, calls: usize, tokens: usize, tools
     return Session { history = State { events = events, characters = characters, spent = spent, stopped = false },
         calls = calls, tokens = tokens, tools = tools, scan = scan };
 }
-flow original_zero_check() -> OriginalCheck { return __ORIGINAL_ZERO_CHECK__; }
+flow original_zero_check() -> OriginalCheck = __ORIGINAL_ZERO_CHECK__;
 flow vector_zero() -> Vector {
     let original = original_zero_check();
     let prior = original.prior;
@@ -67,7 +67,7 @@ flow vector_zero() -> Vector {
     let selected = selected_session.history;
     return __ZERO_VECTOR__;
 }
-flow vectors() -> Array<Vector> { return __VECTORS__; }
+flow vectors() -> Array<Vector> = __VECTORS__;
 
 // The same actual controller interprets both stages. No local workflow clone,
 // native inference, File, store, admission or additional child is used here.
@@ -75,7 +75,7 @@ flow exercise(item: Vector, invocation: Invocation) -> TurnResult {
     println("CASE " + item.label);
     if invocation != item.before { abort("first actual Invocation changed before second turn"); }
     let actual = run_turn_controller(item.request, item.allowed, invocation) with {
-        LegacyChatStages.main(value) => {
+        LegacyChatStages::main(value) => {
             let expected = if value.phase == "plan" { item.plan } else { item.aggregate };
             if value != expected { abort("complete main Context differs"); }
             if value.phase != "plan" && value.phase != "aggregate" { abort("unknown main phase"); }
@@ -83,7 +83,7 @@ flow exercise(item: Vector, invocation: Invocation) -> TurnResult {
             let response = if value.phase == "plan" { item.raw_plan } else { item.answer };
             response
         }
-        LegacyChatStages.child(task, files, selected, _, _, _, _) => {
+        LegacyChatStages::child(task, files, selected, _, _, _, _) => {
             if task != item.task || files != item.allowed || selected != item.selected { abort("complete child task/allowed/State differs"); }
             println("PORT " + item.label + " child");
             item.child
@@ -120,13 +120,13 @@ public flow backend_abort(args: Array<string>) -> i32 {
     println("CASE source_abort");
     let invocation = fresh_invocation();
     let actual = run_turn_controller("Q", ["a.txt"], invocation) with {
-        LegacyChatStages.main(value) => {
+        LegacyChatStages::main(value) => {
             let expected = __ABORT_CONTEXT__;
             if value != expected { abort("abort main Context differs"); }
             println("PORT source_abort main.plan");
             abort("D7_EXPECTED_SOURCE_STAGE_ABORT");
         }
-        LegacyChatStages.child(_, _, _, _, _, _, _) => abort("UNEXPECTED child after source abort");
+        LegacyChatStages::child(_, _, _, _, _, _, _) => abort("UNEXPECTED child after source abort");
     };
     println("UNREACHABLE source abort returned TurnResult");
     return 0;
@@ -140,8 +140,8 @@ public flow production_child(args: Array<string>) -> i32 {
     let result = child_turn("T", ["a.txt"], seed("Q", empty())); return result.status;
 }
 public flow entry_checkpoint_init(args: Array<string>) -> i32 ![Console, Memory, Error<StorageError>, Error<IndexError>, Error<ConsoleError>] { return run_init(args); }
-public flow entry_checkpoint_save(args: Array<string>) -> i32 ![Console, Memory, Fs.read<ReadOnlyRoot>, Error<StorageError>, Error<IndexError>, Error<ConsoleError>, Error<FileError>] { return run_save(args); }
-public flow entry_checkpoint_show(args: Array<string>) -> i32 { return run_show(args); }
-public flow entry_successor_continue(args: Array<string>) -> i32 ![Console, Memory, Fs.read<ReadOnlyRoot>, Error<StorageError>, Error<IndexError>, Error<ConsoleError>, Error<FileError>] { return run_continue(args); }
-public flow entry_successor_show(args: Array<string>) -> i32 { return successor_show(args); }
-public flow entry_chat(args: Array<string>) -> i32 { return chat_run(args); }
+public flow entry_checkpoint_save(args: Array<string>) -> i32 ![Console, Memory, Fs::read<ReadOnlyRoot>, Error<StorageError>, Error<IndexError>, Error<ConsoleError>, Error<FileError>] { return run_save(args); }
+public flow entry_checkpoint_show(args: Array<string>) -> i32 = run_show(args);
+public flow entry_successor_continue(args: Array<string>) -> i32 ![Console, Memory, Fs::read<ReadOnlyRoot>, Error<StorageError>, Error<IndexError>, Error<ConsoleError>, Error<FileError>] { return run_continue(args); }
+public flow entry_successor_show(args: Array<string>) -> i32 = successor_show(args);
+public flow entry_chat(args: Array<string>) -> i32 = chat_run(args);

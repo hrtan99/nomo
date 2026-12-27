@@ -11,9 +11,9 @@ import nomo.domain.editing.Selector as CoordinatorSelector;
 import nomo.domain.editing.Confirmed as CoordinatorConfirmed;
 import nomo.domain.editing.Binding;
 
-flow adapter_value(value: AdapterPrepared) -> Prepared { return value; }
-flow selector_value(value: CoordinatorSelector) -> Selector { return value; }
-flow confirmed_value(value: CoordinatorConfirmed) -> Confirmed { return value; }
+flow adapter_value(value: AdapterPrepared) -> Prepared = value;
+flow selector_value(value: CoordinatorSelector) -> Selector = value;
+flow confirmed_value(value: CoordinatorConfirmed) -> Confirmed = value;
 public flow pure_probe() -> bool {
     let direct = match prepare_original("note.txt", "old", "old", "new") { Ok(value) => value, Err(_) => { return false; } };
     let facade = match adapter_prepare_original("note.txt", "old", "old", "new") { Ok(value) => value, Err(_) => { return false; } };

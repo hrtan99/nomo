@@ -5,5 +5,5 @@ import nomo.domain.sessions.chain.ParentFacts;
 import nomo.application.harness.ports.ReadMainStage;
 import nomo.application.harness.ports.EditTextStage;
 import nomo.application.harness.ports.ChainEditStage;
-flow bad(context: WorkContext) -> string ![Error<string>] ~ EditTextStage { if context.edit.request != "" { perform Error<string>.raise("intentional outside-bound error"); } return "unused"; }
-public flow observe(args: Array<string>) -> i32 { return 0; }
+flow bad(context: WorkContext) -> string ![Error<string>] ~ EditTextStage { if context.edit.request != "" { perform Error<string>::raise("intentional outside-bound error"); } return "unused"; }
+public flow observe(args: Array<string>) -> i32 = 0;

@@ -30,29 +30,29 @@ import nomo.application.harness.ports.LegacyChildModel;
 
 flow integration() -> bool {
     let result = run_context("请总结文件", ["sample.txt"], fresh(), "fixture-", true, false, false, false) with {
-        LegacyStringStages.main(context) => {
+        LegacyStringStages::main(context) => {
             if context.request != "请总结文件" { abort("parent request changed"); }
             if context.phase == "plan" { resume "[\"delegate\",\"读取文件\"]"; }
             if context.task != "读取文件" || context.result != "内容是蓝色" ||
                 context.tool != "read" || context.outcome != "complete: 蓝色%n" { abort("parent evidence changed"); }
             resume "文件内容是蓝色";
         }
-        LegacyStringStages.child(task, allowed, selected) => {
+        LegacyStringStages::child(task, allowed, selected) => {
             if task != "读取文件" || allowed != ["sample.txt"] { abort("child dispatch changed"); }
             let initial = Session { history = selected, calls = 0, tokens = 0, tools = 0, scan = 0 };
             let child = run_loop_controller(task, allowed, default_limits(), initial, false, false) with {
-                LegacyChildModel.infer(context) => {
+                LegacyChildModel::infer(context) => {
                     if context.final_only {
                         if context.history[4].text != "complete: 蓝色%n" { abort("child evidence changed"); }
                         resume "[\"final\",\"内容是蓝色\"]";
                     }
                     resume "[\"read\",\"sample.txt\"]";
                 }
-                ReadTools.read(name) => {
+                ReadTools::read(name) => {
                     if name != "sample.txt" { abort("unexpected read"); }
                     resume outcome("complete", "蓝色" + decoded("u000a"), 7);
                 }
-                ReadTools.search(_, _) => abort("unexpected search");
+                ReadTools::search(_, _) => abort("unexpected search");
             };
             child
         }
@@ -66,7 +66,7 @@ flow integration() -> bool {
 flow decoded(code: string) -> string {
     let raw = "\"" + std.text.from_char('\\') + code + "\"";
     let data = match parse(raw) { Ok(value) => value, Err(_) => abort("bad synthetic JSON"), };
-    let converted: Option<Message<string>> = Message.new(data).cast<string>();
+    let converted: Option<Message<string>> = Message::new(data).cast<string>();
     return match converted { Some(value) => value.body, None() => abort("bad synthetic string"), };
 }
 

@@ -42,7 +42,7 @@ flow work_for(id: string, before: string, target: string, replacement: string) -
         ledger = ReadLedger { steps = 7, calls = 4, tokens = 8192, tools = 1, scan = 4096 } };
     return partial(binding, evidence, "replace selected text", prepared);
 }
-flow work() -> Result<StoredWorkRecord, string> { return work_for("root-op", "old", "old", "blue"); }
+flow work() -> Result<StoredWorkRecord, string> = work_for("root-op", "old", "old", "blue");
 public flow user_context_v4_store_probe(args: Array<string>) -> i32 ![Console, Memory, Error<StorageError>, Error<IndexError>, Error<IOError>] {
     let root = identity("root-a");
     if args[0] == "legacy-first" || args[0] == "v2-first" {
@@ -60,14 +60,14 @@ public flow user_context_v4_store_probe(args: Array<string>) -> i32 ![Console, M
     if args[0] == "legacy-restart" {
         let shown = match legacy_inspect("root-op", "owned", "target.txt") { Ok(Some(value)) => value, _ => { abort("legacy show failed"); } };
         if shown.format != 3 || shown.phase != "summary-confirmed" { abort("legacy show changed"); }
-        match read_parent_access("root-op", "owned", "target.txt") { ParentAccess.UserContext => {} _ => { abort("legacy continuation not refused"); } }
+        match read_parent_access("root-op", "owned", "target.txt") { ParentAccess::UserContext => {} _ => { abort("legacy continuation not refused"); } }
         match inspect("root-op", "owned", "target.txt", root) { Ok(None()) => {} _ => { abort("legacy record silently upgraded"); } }
         println("LEGACY_SHOW_AND_REFUSAL"); return 0;
     }
     if args[0] == "v2-restart" {
         let shown = match legacy_inspect("root-op", "owned", "target.txt") { Ok(Some(value)) => value, _ => { abort("v2 show failed"); } };
         if shown.format != 2 || shown.phase != "summary-confirmed" { abort("v2 show changed"); }
-        let parent = match read_parent_access("root-op", "owned", "target.txt") { ParentAccess.Found(value) => value, _ => { abort("v2 parent refused"); } };
+        let parent = match read_parent_access("root-op", "owned", "target.txt") { ParentAccess::Found(value) => value, _ => { abort("v2 parent refused"); } };
         match v2_continue("root-op", "child-op", "owned", "target.txt", "update target from context", ["context.txt"], turn_caps(), parent) {
             Ok(_) => {} Err(_) => { abort("v2 continuation refused"); }
         }

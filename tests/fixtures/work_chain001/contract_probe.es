@@ -150,7 +150,7 @@ flow token_bound(token: string, accepted: bool) -> bool {
     let parent = match first(true) { Ok(value) => value, Err(_) => { return false; } };
     return match successor(parent, token, "child-op", "update target from context", ["context.txt"], turn_caps()) { Ok(_) => accepted, Err(_) => !accepted };
 }
-flow checks() -> Array<Check> { return __CHECKS__; }
+flow checks() -> Array<Check> = __CHECKS__;
 public flow pure_probe() -> bool { for item in checks() limit Iterations(32) { if !item.passed { return false; } } return true; }
 public flow observe(args: Array<string>) -> i32 {
     for item in checks() limit Iterations(32) { if !item.passed { println("FAIL " + item.label); abort("chain contract failed"); } println("PASS " + item.label); }

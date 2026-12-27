@@ -81,7 +81,7 @@ flow patched(row: Record, mode: string) -> Record {
         remaining = if mode == "remaining" { maximum() } else { row.remaining },
         reserved = if mode == "reserved" { turn_caps() } else { row.reserved }, work = if mode == "work" { None() } else { row.work } };
 }
-flow slash() -> string { return std.text.from_char('\\'); }
+flow slash() -> string = std.text.from_char('\\');
 flow copied_journal(row: Record, phase: string) -> Result<Journal, string> {
     let captured = match row.work {
         Some(value) => value,
@@ -150,38 +150,38 @@ flow changed(view: Snapshot, mode: string) -> Snapshot {
 }
 flow selected(kind: string, requested: string, expected: Array<string>) -> bool {
     let view = match frame(kind) { Ok(value) => value, Err(_) => { return false; } };
-    let selector = match requested { "all" => Selector.All, "latest" => Selector.Latest, "parent" => Selector.Parent, _ => Selector.Exact(requested) };
+    let selector = match requested { "all" => Selector::All, "latest" => Selector::Latest, "parent" => Selector::Parent, _ => Selector::Exact(requested) };
     let rows = match choose(view, "owned", "target.txt", selector) { Ok(value) => value, Err(_) => { return false; } };
     var ids: Array<string> = []; for row in rows limit Iterations(2) { ids = ids.push(row.id); }
     return ids == expected;
 }
 flow selection_refused(kind: string, requested: string) -> bool {
     let view = match frame(kind) { Ok(value) => value, Err(_) => { return false; } };
-    return match choose(view, "owned", "target.txt", if requested == "parent" { Selector.Parent } else { Selector.Exact(requested) }) { Ok(_) => false, Err(_) => true };
+    return match choose(view, "owned", "target.txt", if requested == "parent" { Selector::Parent } else { Selector::Exact(requested) }) { Ok(_) => false, Err(_) => true };
 }
 flow latest_metadata(kind: string, phase: string, journal: string, can_continue: bool) -> bool {
     let view = match frame(kind) { Ok(value) => value, Err(_) => { return false; } };
-    let rows = match choose(view, "owned", "target.txt", Selector.Latest) { Ok(value) => value, Err(_) => { return false; } };
+    let rows = match choose(view, "owned", "target.txt", Selector::Latest) { Ok(value) => value, Err(_) => { return false; } };
     return rows[0].phase == phase && journal_phase(view, rows[0].turn) == journal && eligible(view, "owned", "target.txt") == can_continue;
 }
 flow invalid_graph(kind: string, mode: string) -> bool {
     let view = match frame(kind) { Ok(value) => changed(value, mode), Err(_) => { return false; } };
     return selection_error(view, "owned", "target.txt") != "" && !eligible(view, "owned", "target.txt") &&
-        match choose(view, "owned", "target.txt", Selector.Latest) { Ok(_) => false, Err(_) => true };
+        match choose(view, "owned", "target.txt", Selector::Latest) { Ok(_) => false, Err(_) => true };
 }
 flow binding_refused(workspace: string, path: string) -> bool {
     let value = match frame("confirmed") { Ok(value) => value, Err(_) => { return false; } };
-    return match choose(value, workspace, path, Selector.Latest) { Ok(_) => false, Err(_) => true };
+    return match choose(value, workspace, path, Selector::Latest) { Ok(_) => false, Err(_) => true };
 }
 flow parsed(args: Array<string>, listing: bool, expected: string) -> bool {
-    let result = selection_args(args, if listing { Command.Sessions } else { Command.Show });
+    let result = selection_args(args, if listing { Command::Sessions } else { Command::Show });
     return match result {
         Err(_) => expected == "refused",
         Ok(value) => {
             if value.help { return expected == "help"; }
             let chosen = match value.selector {
-                Selector.All => expected == "all", Selector.Latest => expected == "latest",
-                Selector.Exact(id) => expected == id, Selector.Parent => false,
+                Selector::All => expected == "all", Selector::Latest => expected == "latest",
+                Selector::Exact(id) => expected == id, Selector::Parent => false,
             };
             chosen && value.workspace == "owned" && value.path == "target.txt"
         },
@@ -217,7 +217,7 @@ flow copied_empty_presence() -> bool {
     let after = match frame("confirmed") { Ok(value) => value, Err(_) => { return false; } };
     return consistent(before, after) != "";
 }
-flow checks() -> Array<Check> { return __CHECKS__; }
+flow checks() -> Array<Check> = __CHECKS__;
 public flow pure_probe() -> bool {
     for item in checks() limit Iterations(32) { if !item.passed { return false; } }
     return true;

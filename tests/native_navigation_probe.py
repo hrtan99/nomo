@@ -11,7 +11,7 @@ import tempfile
 import threading
 
 ROOT = Path(__file__).resolve().parents[1]
-COMMON = ['--hidden', '--no-require-git', '--color', 'never']
+COMMON = ['--no-config', '--no-follow', '--hidden', '--no-require-git', '--color', 'never']
 EXCLUDE = ['--glob', '!**/.git/**', '--glob', '!**/.nomo/**']
 COMMANDS = [
     COMMON + ['--files', '--sort', 'path'] + EXCLUDE + ['--', '.'],

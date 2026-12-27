@@ -13,8 +13,8 @@ import nomo.adapters.cli.edit_input.edit_args_parse as show_args;
 import nomo.adapters.cli.edit_input.harness_work_args_parse as work_args;
 
 type Check = { label: string, path: string, canonical: bool, allowed: bool };
-flow slash() -> string { return std.text.from_char('\\'); }
-flow checks() -> Array<Check> { return __CHECKS__; }
+flow slash() -> string = std.text.from_char('\\');
+flow checks() -> Array<Check> = __CHECKS__;
 flow evaluate(item: Check) -> bool {
     if valid_path(item.path) != item.canonical || (selector_error("op", "owned", item.path) == "") != item.canonical ||
         (allowed_error([item.path]) == "") != item.allowed { return false; }

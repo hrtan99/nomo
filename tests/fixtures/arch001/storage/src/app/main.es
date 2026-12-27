@@ -76,7 +76,7 @@ flow main(args: Array<string>) -> i32 {
             State.Workspaces.put_versioned("root", record(2, "completed", "bounded-public-fixture"), version("1"));
             true
         } with {
-            Error<MemoryConflict>.raise(conflict) => {
+            Error<MemoryConflict>::raise(conflict) => {
                 if unwrap(conflict.expected).opaque != "1" { abort("wrong expected version"); }
                 if unwrap(conflict.actual).opaque != "2" { abort("wrong actual version"); }
                 finish false;

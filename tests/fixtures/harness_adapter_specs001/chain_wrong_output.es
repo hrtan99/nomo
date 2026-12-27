@@ -5,5 +5,5 @@ import nomo.domain.sessions.chain.ParentFacts;
 import nomo.application.harness.ports.ReadMainStage;
 import nomo.application.harness.ports.EditTextStage;
 import nomo.application.harness.ports.ChainEditStage;
-flow bad(context: WorkContext, parent: Array<ParentFacts>) -> bool ~ ChainEditStage { return true; }
-public flow observe(args: Array<string>) -> i32 { return 0; }
+flow bad(context: WorkContext, parent: Array<ParentFacts>) -> bool ~ ChainEditStage = true;
+public flow observe(args: Array<string>) -> i32 = 0;
