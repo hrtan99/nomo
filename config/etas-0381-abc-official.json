@@ -1,0 +1,64 @@
+{
+  "selector": "latest0381abc",
+  "version": "0.38.1",
+  "source_overrides": [],
+  "repositories": {
+    "cli": {
+      "repository": "etas",
+      "revision": "d23efe10d00d1cd6212a3d30f5c23ef53fd7494a",
+      "tree": "d543c2a9b791672f0883e3fd1102737664c83400"
+    },
+    "core": {
+      "repository": "etas-core",
+      "revision": "a9a279138778d6f5363da0611ab38d4c18b94791",
+      "tree": "c114fc381a3aa4babb1ca3b6d01afa1ba3315ea2"
+    },
+    "frontend": {
+      "repository": "etas-frontend",
+      "revision": "1ba03e18838928b638affa8dbb5e56517e42ca0f",
+      "tree": "35128e4446aaeb3a5ebf3533c5355afeda1848b8"
+    },
+    "interpreter": {
+      "repository": "etas-interpreter",
+      "revision": "c4da4f6d40f512386532b53e6653319b67cd3540",
+      "tree": "b5fa7326dcd2033fcdeb340a25e24f49b0f00428"
+    },
+    "optimizing": {
+      "repository": "etas-optimizing",
+      "revision": "e34a2203afd5f3d63073c6c8e2f1746c728ffa6c",
+      "tree": "44db606b73fb70d5cea98921e093ac519adb0a7c"
+    },
+    "runtime": {
+      "repository": "https://github.com/hrtan99/agent-runtime",
+      "revision": "f1792f595c2aa37bdcebd9fdf335d984d45996fb",
+      "tree": "ebc0f89300a30d0a8caf8b056178dca00363388a"
+    }
+  },
+  "cache_root": "etas-0381-abc-release",
+  "build_target": "etas-0330-abc-release/target",
+  "source": "Etas 0.38.1 and optimizing 0.11.0, release build with the upstream CLI lock. No source patches.",
+  "installed_sdk": true,
+  "build_profile": "release",
+  "installed_binary": "etas-0381-abc-release/install/bin/etas",
+  "sdk_prefix": "etas-0381-abc-release/install",
+  "cargo_lock_sha256": "b085718b9f3bd8ac5e7546511c35739aa1cd3de81b53dfadd48c21142e4f44d1",
+  "rust_version": "1.98.0",
+  "llvm_version": "21.1.8",
+  "std_version": "0.16.0",
+  "installed_std_manifest_sha256": "0afb19d139a4ddedea953bc6edf4aee2448ea15998a1795ad91b1282dcf1ca5a",
+  "verified_seed_binary_sha256": "b712b23582ad2f55d445356365ef6c3358e0a929d20eff06062414f083df8a56",
+  "build_image": "nomo-dev:etas-abc-0330",
+  "application_targets": [
+    "interpreter",
+    "abc"
+  ],
+  "abc_engines": [
+    "interp",
+    "auto",
+    "jit"
+  ],
+  "notes": [
+    "Official compiler with agent-runtime 0.13.0 from packaging/cli/Cargo.lock.",
+    "Existing Memory v1 databases require bytecode compiled with Etas 0.35.1."
+  ]
+}

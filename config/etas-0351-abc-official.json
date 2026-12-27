@@ -1,0 +1,67 @@
+{
+  "selector": "latest0351abc",
+  "version": "0.35.1",
+  "source_overrides": [],
+  "repositories": {
+    "cli": {
+      "repository": "etas",
+      "revision": "52760f1adc7df866ff9479dd23963ac3d302960d",
+      "tree": "922228a4eec06d1c99f64c332933b8d504f9f02f"
+    },
+    "core": {
+      "repository": "etas-core",
+      "revision": "6d93cdca3b1ebeba74d230c9df8a44ed34b5ba1d",
+      "tree": "996a52e9d1392eb97e209e9810480355b48f8ddd"
+    },
+    "frontend": {
+      "repository": "etas-frontend",
+      "revision": "6e6e51f8be8e7cb9d118fa1c23999e32a20ba034",
+      "tree": "436b4dae39d3c8e641ffa1fb8edde130fb69d79e"
+    },
+    "interpreter": {
+      "repository": "etas-interpreter",
+      "revision": "65210387167174ce344b8f1929a03553a2236bd0",
+      "tree": "2814f57e9c627145ba5267861d68e86716706792"
+    },
+    "optimizing": {
+      "repository": "etas-optimizing",
+      "revision": "4354b071ed296f5119257f995ee5595718e0bf99",
+      "tree": "0c3bbbb1a1de638258f50bcdc7885a41b1128633"
+    },
+    "runtime": {
+      "repository": "https://github.com/hrtan99/agent-runtime",
+      "revision": "0516ebdbf2e8b6be6e0553dbfaac7f1372e7337b",
+      "tree": "485fff7041400657149920d28a8e4cf115ab5968"
+    }
+  },
+  "cache_root": "etas-0351-abc-release",
+  "build_target": "etas-0330-abc-release/target",
+  "source": "Official optimizing scripts/cli.py with packaging/cli/Cargo.lock; release, eight Cargo workers; no compiler/runtime source patches.",
+  "installed_sdk": true,
+  "build_profile": "release",
+  "installed_binary": "etas-0351-abc-release/install/bin/etas",
+  "sdk_prefix": "etas-0351-abc-release/install",
+  "cargo_lock_sha256": "b29d503328af506893c41ed0217d0f10629649a931219e29c5a22f050759072c",
+  "rust_version": "1.98.0",
+  "llvm_version": "21.1.8",
+  "std_version": "0.14.1",
+  "installed_std_manifest_sha256": "9e668d1bb83fe1e3ef7eb16754838a39ea95d092c0d6e74a2dfbc92c1afccb48",
+  "verified_seed_binary_sha256": "02808725be5bab88b05cac9d8b1d708402923dbc0e0e4710b6eaf903b8e82e4e",
+  "build_image": "nomo-dev:etas-abc-0330",
+  "application_targets": [
+    "interpreter",
+    "abc"
+  ],
+  "abc_engines": [
+    "interp",
+    "auto",
+    "jit"
+  ],
+  "notes": [
+    "Official combined CLI 0.35.1, optimizing 0.5.1, agent-runtime 0516ebd. No SDK source patches.",
+    "ABC terminal policy supports an explicit VT baseline without capability queries.",
+    "ABC supports statically declared model tool loops. Local qualification is separate from production-provider qualification.",
+    "Instruction and task quotas are opt-in; memory, view and buffer quotas remain bounded by the runtime.",
+    "Keep ABC application state separate from HIR conversation stores. Existing data is not migrated by this SDK selector."
+  ]
+}

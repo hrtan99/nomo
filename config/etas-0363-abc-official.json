@@ -1,0 +1,64 @@
+{
+  "selector": "latest0363abc",
+  "version": "0.36.3",
+  "source_overrides": [],
+  "repositories": {
+    "cli": {
+      "repository": "etas",
+      "revision": "a6975dbe62a317aded1cc149e49695ea4e754b08",
+      "tree": "ecd9b0803929667f46bf26ac477f3794ea52a362"
+    },
+    "core": {
+      "repository": "etas-core",
+      "revision": "6463b2fcfdf9d503f94f172979b30ef84d8ff6a5",
+      "tree": "26b28a41708e98e961383668123d32892805db0e"
+    },
+    "frontend": {
+      "repository": "etas-frontend",
+      "revision": "6710fa808e4b8ba06a4029a9a6db084c90de3e3d",
+      "tree": "469aeeb1c5e67b1e1718fa4d33a215376c9a9fc5"
+    },
+    "interpreter": {
+      "repository": "etas-interpreter",
+      "revision": "5d37180c48cf2fbcafef77f0bc6729c345ac41aa",
+      "tree": "a9a663a598f055c1884f6b2eb6bda9e0c477bd0f"
+    },
+    "optimizing": {
+      "repository": "etas-optimizing",
+      "revision": "6f89ad6721e4abf8e4bc5754dce4105dab770bba",
+      "tree": "9eb7792dce18865403ef5c7d6864069169c70ccf"
+    },
+    "runtime": {
+      "repository": "https://github.com/hrtan99/agent-runtime",
+      "revision": "4266c95477297afd42e7b39942e4f2f161ecc7a0",
+      "tree": "86fc60e5a7a8b00aa98bed8f281f497786f59ebc"
+    }
+  },
+  "cache_root": "etas-0363-abc-release",
+  "build_target": "etas-0330-abc-release/target",
+  "source": "Etas 0.36.3 and optimizing 0.8.3, release build using scripts/cli.py. Unmodified upstream packaging/cli/Cargo.lock. No source patches.",
+  "installed_sdk": true,
+  "build_profile": "release",
+  "installed_binary": "etas-0363-abc-release/install/bin/etas",
+  "sdk_prefix": "etas-0363-abc-release/install",
+  "cargo_lock_sha256": "a5647356f2e6a3e2163aa4179757acb707746f3a8ad8457eda748dd0791c25c8",
+  "rust_version": "1.98.0",
+  "llvm_version": "21.1.8",
+  "std_version": "0.15.2",
+  "installed_std_manifest_sha256": "6f3811637b529e7f1a30ab680a3e4f496875cf3175cd43b21ed940edff8fe324",
+  "verified_seed_binary_sha256": "17af015f4162de79d37c8d04fa6a5e975bf18aa3a246b61d347160b3264518cb",
+  "build_image": "nomo-dev:etas-abc-0330",
+  "application_targets": [
+    "interpreter",
+    "abc"
+  ],
+  "abc_engines": [
+    "interp",
+    "auto",
+    "jit"
+  ],
+  "notes": [
+    "Official agent-runtime 0.9.0 and optimizer 0.8.3 from the upstream CLI lock.",
+    "Recompiled applications use dynamically sized agent snapshots. Existing Memory v1 data still needs the 0.35.1 application artifact."
+  ]
+}

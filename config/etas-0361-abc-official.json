@@ -1,0 +1,64 @@
+{
+  "selector": "latest0361abc",
+  "version": "0.36.1",
+  "source_overrides": [],
+  "repositories": {
+    "cli": {
+      "repository": "etas",
+      "revision": "85929f286bddbee02c6dbcc3252367be8f9bd448",
+      "tree": "23c756960937fbb11a52f40b1fea8a8f8ff222b2"
+    },
+    "core": {
+      "repository": "etas-core",
+      "revision": "4db6830c880a06d17d2a71213bd72095e212e463",
+      "tree": "da9fc35faad973094d933c73983ed4c058d36bc8"
+    },
+    "frontend": {
+      "repository": "etas-frontend",
+      "revision": "73acb12bba536705998838bdc84ac9f8da6b88e2",
+      "tree": "21cc29bdd00464bdbec2fd60f250ac7121de6e55"
+    },
+    "interpreter": {
+      "repository": "etas-interpreter",
+      "revision": "264e774c1bebe3446a7c7c51caf240b82cd6be69",
+      "tree": "2aa9cb5d2da11b984ee5de669417d90eb06d8dad"
+    },
+    "optimizing": {
+      "repository": "etas-optimizing",
+      "revision": "41f7776127ce9fe08f4c45f0eb18d3d2983fc1f5",
+      "tree": "5dd265edd901248c14279a42b4f2bd20ceef15c2"
+    },
+    "runtime": {
+      "repository": "https://github.com/hrtan99/agent-runtime",
+      "revision": "c11b51e5537bd4fb7d673efc1bec2a0cb062d6b7",
+      "tree": "d6662d4c7381d7aa369f2810b64b3d6e4b9462b0"
+    }
+  },
+  "cache_root": "etas-0361-abc-release",
+  "build_target": "etas-0330-abc-release/target",
+  "source": "Etas 0.36.1 and optimizing 0.7.6, release build using scripts/cli.py. Unmodified upstream packaging/cli/Cargo.lock. No source patches.",
+  "installed_sdk": true,
+  "build_profile": "release",
+  "installed_binary": "etas-0361-abc-release/install/bin/etas",
+  "sdk_prefix": "etas-0361-abc-release/install",
+  "cargo_lock_sha256": "3a02f77fabada540911cdab678d714468a78fe41b20b018d8731243be3bf73e5",
+  "rust_version": "1.98.0",
+  "llvm_version": "21.1.8",
+  "std_version": "0.15.1",
+  "installed_std_manifest_sha256": "6ba06336a193c6440b727be9088c60399cf01b7d6dee6657888d9260bba718fc",
+  "verified_seed_binary_sha256": "93145b8bfe31115a85d3e9eac1745c13da44fc5dbda884cd47735b469c69607d",
+  "build_image": "nomo-dev:etas-abc-0330",
+  "application_targets": [
+    "interpreter",
+    "abc"
+  ],
+  "abc_engines": [
+    "interp",
+    "auto",
+    "jit"
+  ],
+  "notes": [
+    "Agent runtime 0.2.0 (c11b51e5), upstream lock.",
+    "This Host can execute both Memory v1 and v2 artifacts. Existing v1 data needs v1 bytecode."
+  ]
+}

@@ -1,0 +1,65 @@
+{
+  "selector": "latest0360abc",
+  "version": "0.36.0",
+  "source_overrides": [],
+  "repositories": {
+    "cli": {
+      "repository": "etas",
+      "revision": "522c5d1a3d84b75092b3e5a842ea164b91a1d34e",
+      "tree": "80228eb1e2fce12d2489da699c93b4ebc0494639"
+    },
+    "core": {
+      "repository": "etas-core",
+      "revision": "e937becd7c4c3558ecc87d57f2d90c681bce1fa7",
+      "tree": "9178779af0e83a596cfb6d0b3aee73aa3e17c451"
+    },
+    "frontend": {
+      "repository": "etas-frontend",
+      "revision": "6723f93b013bd44108d2c98f2a9b2bf50a0019fc",
+      "tree": "046598a77a3de34747c8a4a498410ff151188701"
+    },
+    "interpreter": {
+      "repository": "etas-interpreter",
+      "revision": "782c0e412698b066b8329bbf77e1f4e9c760f2b5",
+      "tree": "2e236314d5145c1a2dc2220065199faa752f8554"
+    },
+    "optimizing": {
+      "repository": "etas-optimizing",
+      "revision": "a63683efc75184d26f59932707cac63fed8a7c75",
+      "tree": "e572a3d80851bc8af9d27dfa75c492508e02d8ab"
+    },
+    "runtime": {
+      "repository": "https://github.com/hrtan99/agent-runtime",
+      "revision": "62c14bce7152556a884ce804a9ad9e19ef2ebc6f",
+      "tree": "e2480ea4a73d13cc0103cb67591d17b6ec5a6d4a"
+    }
+  },
+  "cache_root": "etas-0360-abc-release",
+  "build_target": "etas-0330-abc-release/target",
+  "source": "Official optimizing scripts/cli.py and packaging/cli/Cargo.lock. Release with two Cargo workers and no SDK patches.",
+  "installed_sdk": true,
+  "build_profile": "release",
+  "installed_binary": "etas-0360-abc-release/install/bin/etas",
+  "sdk_prefix": "etas-0360-abc-release/install",
+  "cargo_lock_sha256": "eea69e9f4dd4c5b9ce2afd8bb503e6f86eb5e91e2d62899fe0ab28a202363563",
+  "rust_version": "1.98.0",
+  "llvm_version": "21.1.8",
+  "std_version": "0.15.0",
+  "installed_std_manifest_sha256": "8e255a0e087a4d27463cf1469087d0fc826a56b8506ff0e86f1eda425cf253bc",
+  "verified_seed_binary_sha256": "477e20ec106e8fa4d919d356df86f85c951c775659a7f2e2b6f8bb8aba8340f8",
+  "build_image": "nomo-dev:etas-abc-0330",
+  "application_targets": [
+    "interpreter",
+    "abc"
+  ],
+  "abc_engines": [
+    "interp",
+    "auto",
+    "jit"
+  ],
+  "notes": [
+    "Official combined CLI 0.36.0, optimizing 0.7.1, agent-runtime 62c14bce.",
+    "A model policy with allowed_models enables explicit per-request model selection.",
+    "Use this Host to execute ABC Memory v1 artifacts. Recompiling with this SDK emits Memory v2 and requires a separate migration."
+  ]
+}

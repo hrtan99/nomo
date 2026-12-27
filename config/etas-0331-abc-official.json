@@ -1,0 +1,64 @@
+{
+  "selector": "latest0331abc",
+  "version": "0.33.1",
+  "source_overrides": [],
+  "repositories": {
+    "cli": {
+      "repository": "etas",
+      "revision": "7f3e16294a91a96f20fa40488609b3d99e41d802",
+      "tree": "fd937fe0a8cc03e3caa26a1d6ddafd4b5d9168eb"
+    },
+    "core": {
+      "repository": "etas-core",
+      "revision": "6d93cdca3b1ebeba74d230c9df8a44ed34b5ba1d",
+      "tree": "996a52e9d1392eb97e209e9810480355b48f8ddd"
+    },
+    "frontend": {
+      "repository": "etas-frontend",
+      "revision": "18f56e02d9ac5352eb8f891b21de9a38c0a696cb",
+      "tree": "90299c65593d6da33e09ae058686c530600e6472"
+    },
+    "interpreter": {
+      "repository": "etas-interpreter",
+      "revision": "66ddf08f10d996123ef0f0795e774464f81b9d62",
+      "tree": "9d0cbc0ab01eca10158c567f8f04d868b8d14ed4"
+    },
+    "optimizing": {
+      "repository": "etas-optimizing",
+      "revision": "0ff4486c7c2d108704211cd61a96fe21e5c2e393",
+      "tree": "55c42e8735f0ca578b5bfafa8964622acca17e89"
+    },
+    "runtime": {
+      "repository": "https://github.com/hrtan99/agent-runtime",
+      "revision": "41c9c2df36a34bc699245ab3263783b486ec7132",
+      "tree": "56c1d544ea5460bee992437100d746d671f5177c"
+    }
+  },
+  "cache_root": "etas-0331-abc-release",
+  "build_target": "etas-0330-abc-release/target",
+  "source": "Official optimizing scripts/cli.py with packaging/cli/Cargo.lock; release, eight Cargo workers; no compiler/runtime source patches.",
+  "installed_sdk": true,
+  "build_profile": "release",
+  "installed_binary": "etas-0331-abc-release/install/bin/etas",
+  "sdk_prefix": "etas-0331-abc-release/install",
+  "cargo_lock_sha256": "c2dbaf3cbba7ad9946fc340de40eeabc94ca8759b661eed0f3b3cb805455fc5f",
+  "rust_version": "1.98.0",
+  "llvm_version": "21.1.8",
+  "std_version": "0.14.1",
+  "installed_std_manifest_sha256": "e188037939e9ea4e55ae040b0ad7b64e6e54e9959c897667894e767b28faacf4",
+  "verified_seed_binary_sha256": "0f30de90ee065488880be0a89369c3d79e5d72c46599f4820c2f9a7f9bb17906",
+  "build_image": "nomo-dev:etas-abc-0330",
+  "application_targets": [
+    "interpreter",
+    "abc"
+  ],
+  "abc_engines": [
+    "interp",
+    "auto",
+    "jit"
+  ],
+  "notes": [
+    "ABC uses its own encoded storage; use a separate Linux filesystem state directory.",
+    "ABC supports single model inference; complete model tool callbacks are not covered."
+  ]
+}

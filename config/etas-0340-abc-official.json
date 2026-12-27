@@ -1,0 +1,65 @@
+{
+  "selector": "latest0340abc",
+  "version": "0.34.0",
+  "source_overrides": [],
+  "repositories": {
+    "cli": {
+      "repository": "etas",
+      "revision": "faafb40fd8cda57d38ad0148fdb8691a073134fa",
+      "tree": "2be7e3189e2ca284df61421ad506822017e5179a"
+    },
+    "core": {
+      "repository": "etas-core",
+      "revision": "6d93cdca3b1ebeba74d230c9df8a44ed34b5ba1d",
+      "tree": "996a52e9d1392eb97e209e9810480355b48f8ddd"
+    },
+    "frontend": {
+      "repository": "etas-frontend",
+      "revision": "bfac0083a3bf217cb45b9bf885f2bf0a59327401",
+      "tree": "21d5d4fad5707faa1f9e82efe1c97b121e963202"
+    },
+    "interpreter": {
+      "repository": "etas-interpreter",
+      "revision": "966e0972b7ad3e7a8cfc8107fa63ceb83d4edfbe",
+      "tree": "f2d22c63c6a3a4dce0cce99aaa832a68905932bf"
+    },
+    "optimizing": {
+      "repository": "etas-optimizing",
+      "revision": "ef13d7bff498ab047ac980360477b75ea9058f2c",
+      "tree": "ae96f06a7ee06b835f39b4a549489c8c4be7d5c0"
+    },
+    "runtime": {
+      "repository": "https://github.com/hrtan99/agent-runtime",
+      "revision": "126af33e932976609977786899d34d20ad3d5a17",
+      "tree": "2bade7a782bffc7af7f75155bd727b85c124d8f8"
+    }
+  },
+  "cache_root": "etas-0340-abc-release",
+  "build_target": "etas-0330-abc-release/target",
+  "source": "Official optimizing scripts/cli.py with packaging/cli/Cargo.lock; release, eight Cargo workers; no compiler/runtime source patches.",
+  "installed_sdk": true,
+  "build_profile": "release",
+  "installed_binary": "etas-0340-abc-release/install/bin/etas",
+  "sdk_prefix": "etas-0340-abc-release/install",
+  "cargo_lock_sha256": "fb9d336515e93f665796845737ca00748b29dfcffd2f190a5708ca0641eaaebd",
+  "rust_version": "1.98.0",
+  "llvm_version": "21.1.8",
+  "std_version": "0.14.1",
+  "installed_std_manifest_sha256": "b3f7d848bfdf7289c233c9ec9b2437c0b939b610dae82df0089637eac8d88cf8",
+  "verified_seed_binary_sha256": "f9cb667f1c9cf7989ae79d12ccf8a6c5584be3b8e01ddc7fb231a33f8bf9798e",
+  "build_image": "nomo-dev:etas-abc-0330",
+  "application_targets": [
+    "interpreter",
+    "abc"
+  ],
+  "abc_engines": [
+    "interp",
+    "auto",
+    "jit"
+  ],
+  "notes": [
+    "ABC 0.34.0 keeps procedure state in memory. Only application Memory persists; old procedures cannot be resumed. Recompile older bundles.",
+    "Use separate ABC application storage; existing HIR conversation stores are not migrated.",
+    "ABC supports single model inference; complete model tool callbacks are not covered."
+  ]
+}
